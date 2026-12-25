@@ -50,12 +50,12 @@ impl Case {
     }
     fn plan(&self) -> Result<Toolpath, String> {
         let (r, d) = (0.5 * self.d, self.d);
+        let flute = Band { name: "flute".into(), lo: 0.0, hi: 20.0, r };
         let bands = [
-            Band { name: "flute".into(), lo: 0.0, hi: 20.0, r },
             Band { name: "shank".into(), lo: 20.0, hi: 60.0, r: 0.25 * d },
             Band { name: "holder".into(), lo: 60.0, hi: 100.0, r: r + 15.0 },
         ];
-        face_v2(&self.params(), &FaceV2Job { stock: self.stock, stock_bottom: self.cut_z - 20.0, flat_width: self.flat, lead_height: self.lead, bands: &bands, obstacles: &[] }).map_err(|e| e.to_string())
+        face_v2(&self.params(), &FaceV2Job { stock: self.stock, stock_bottom: self.cut_z - 20.0, flat_width: self.flat, lead_height: self.lead, flute: Some(flute), bands: &bands, obstacles: &[] }).map_err(|e| e.to_string())
     }
     fn job(&self) -> Job {
         Job {

@@ -6,9 +6,9 @@
 use super::*;
 
 /// A keyless drill chuck on a BT40 mount (nose 50, sleeve 52 over the
-/// first 70 mm): a wall 25.5 mm off the axis, 22 to 32 mm above the closed
+/// first 70 mm): a wall 25.9 mm off the axis, 22 to 32 mm above the closed
 /// jaws' nose face, is missed by the catalog's Ø44 holder cylinder and struck by the
-/// sleeve; a wall 27 mm off the axis clears it. The shipped table is read:
+/// sleeve; a wall 26.1 mm off the axis clears it. The shipped table is read:
 /// the chuck is the entry a user picks by name.
 #[test]
 fn a_drill_chuck_sleeve_strikes_a_wall_the_holder_cylinder_misses() {
@@ -17,14 +17,14 @@ fn a_drill_chuck_sleeve_strikes_a_wall_the_holder_cylinder_misses() {
     let wall_z = CUT_Z + projection + 22.0;
 
     let (world, mut history) = face_world();
-    plant_wall(&world, &mut history, 25.5, wall_z, 10.0);
+    plant_wall(&world, &mut history, 25.9, wall_z, 10.0);
     assert_eq!(holder_hits(&world), 0, "the plain holder cylinder misses the wall");
     history.execute(&world, SetToolBody::library(&world, TOOL, chuck, None, Some(projection)).expect("pick"));
     regenerate(&world, &mut history);
     assert!(holder_hits(&world) > 0, "the sleeve strikes it");
 
     let (world, mut history) = face_world();
-    plant_wall(&world, &mut history, 27.0, wall_z, 10.0);
+    plant_wall(&world, &mut history, 26.1, wall_z, 10.0);
     history.execute(&world, SetToolBody::library(&world, TOOL, chuck, None, Some(projection)).expect("pick"));
     regenerate(&world, &mut history);
     assert_eq!(holder_hits(&world), 0, "a wall outside the sleeve is clear");

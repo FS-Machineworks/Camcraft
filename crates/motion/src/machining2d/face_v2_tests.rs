@@ -33,11 +33,11 @@ fn bands() -> Vec<Band> {
 }
 
 fn job<'a>(b: &'a [Band], o: &'a [Obstacle]) -> FaceV2Job<'a> {
-    FaceV2Job { stock: [0.0, 0.0, 80.0, 50.0], stock_bottom: -50.0, flat_width: 8.0, lead_height: None, bands: b, obstacles: o }
+    FaceV2Job { stock: [0.0, 0.0, 80.0, 50.0], stock_bottom: -50.0, flat_width: 8.0, lead_height: None, flute: b.first().cloned(), bands: b.get(1..).unwrap_or(&[]), obstacles: o }
 }
 
 fn jaw(who: &str, bx: [f64; 6]) -> Obstacle {
-    Obstacle { who: who.into(), bx }
+    Obstacle { who: who.to_string().into(), bx }
 }
 
 fn refusal(p: &FaceParams, j: &FaceV2Job<'_>) -> String {
@@ -107,13 +107,15 @@ fn an_obstacle_is_kept_off_by_the_band_that_reaches_it_and_nothing_is_dropped_fo
     assert!(why.contains("no safe air entry beside the stock") && why.contains("the fixture 'jaw' at X81.000 to X90.000"), "{why}");
     // A clamp standing inside the stock rectangle, 6 mm over the cut: refused as well.
     let clamp = [jaw("fixture 'clamp'", [36.0, 1.0, -1.0, 44.0, 5.0, 5.0])];
-    assert!(refusal(&params(), &job(&b, &clamp)).contains("the fixture 'clamp'"));
+    let why = refusal(&params(), &job(&b, &clamp));
+    assert!(why.contains("would cut into the fixture 'clamp'") && !why.contains("safe air entry"), "{why}");
     // A part inside the stock that stops at Cut Z is no obstacle.
     let part = [jaw("part", [20.0, 10.0, -50.0, 60.0, 40.0, -1.0])];
     assert!(face_v2(&params(), &job(&b, &part)).is_ok());
     // A jaw on the low side along the first row that hangs over the edge.
     let low = [jaw("fixture 'low'", [-10.0, -9.0, 0.0, 90.0, -0.5, 40.0])];
     assert!(refusal(&params(), &job(&b, &low)).contains("safe air entry"));
+    assert!(refusal(&params(), &job(&b, &near)).contains("no safe air entry beside the stock"));
     // Steel beyond the reach of the disc, and none, plan.
     let far = [jaw("far", [90.0, -10.0, 0.0, 99.0, 60.0, 40.0])];
     assert!(face_v2(&params(), &job(&b, &far)).is_ok());
@@ -184,4 +186,15 @@ fn a_connector_is_read_along_its_segments_not_at_its_ends() {
     assert!(entry::outside(&l, &[a]) && entry::outside(&l, &[b]), "each end alone is clear");
     assert!(!entry::outside(&l, &[a, b]), "the segment between them is not");
     assert!(entry::outside(&l, &[Point2::new(-5.0, 0.0), Point2::new(-5.0, 30.0)]), "a straight connector along the air corridor is clear");
+}
+
+#[test]
+fn a_stack_with_no_flute_is_refused_and_the_shank_is_never_the_edge() {
+    let b = bands();
+    // The shank alone, as the first band: it is not the flute, so there is no usable edge.
+    let no_flute = FaceV2Job { flute: None, bands: &b[1..], ..job(&b, &[]) };
+    let why = refusal(&params(), &no_flute);
+    assert!(why.contains("needs the flute of the tool"), "{why}");
+    // With the flute the same job plans.
+    assert!(face_v2(&params(), &job(&b, &[])).is_ok());
 }

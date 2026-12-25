@@ -16,10 +16,10 @@ use camcraft_pathkernel::load::{LimitInput, load_limit};
 use camcraft_pathkernel::plan::{Cut, Plan};
 use camcraft_pathkernel::{ToolShape, Verdict, WorkPlane};
 
-use super::face::{FaceParams, GenError};
-use super::face_holes::FaceHoles;
-use super::face_stage::levels;
-use super::v2_shared::{named, refused};
+use crate::machining2d::face::{FaceParams, GenError};
+use crate::machining2d::face_holes::FaceHoles;
+use crate::machining2d::face_stage::levels;
+use crate::machining2d::v2_shared::{named, refused};
 use crate::cl::Toolpath;
 use crate::geo2d::Point2;
 use crate::kernel_emit::{EmitFeeds, EmitHeights, LevelPlan, emit_levels};
@@ -38,7 +38,7 @@ mod stock;
 mod tests;
 
 /// One band of the tool assembly, from the tip up: its height range (`lo` to `hi` above the tip) and its radius.
-/// The flute is the first band of a job; the shank, the holder and the spindle follow.
+/// The flute is a field of the job of its own; the shank, the holder and the spindle are the other bands.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Band {
     pub name: String,
@@ -51,19 +51,21 @@ pub struct Band {
 /// its name, a part, another model). The recipe keeps the assembly off it.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Obstacle {
-    pub who: String,
+    pub who: std::borrow::Cow<'static, str>,
     pub bx: [f64; 6],
 }
 
 /// The tool and the stock of one V2 Face, beyond [`FaceParams`] (whose `tool_diameter` is the LARGEST swept
 /// diameter of the cutter): the box stock footprint `[x0, y0, x1, y1]` and its bottom, the width of the flat that the
-/// tool leaves at its tip, the usable height of a lead edge (an indexable body), the assembly and the obstacles.
+/// tool leaves at its tip, the usable height of a lead edge (an indexable body), the flute, the other bands and the obstacles.
 #[derive(Clone, Debug, PartialEq)]
 pub struct FaceV2Job<'a> {
     pub stock: [f64; 4],
     pub stock_bottom: f64,
     pub flat_width: f64,
     pub lead_height: Option<f64>,
+    /// The flute of the tool (its length is the usable edge) and the other bands above it. A job with no flute is refused.
+    pub flute: Option<Band>,
     pub bands: &'a [Band],
     pub obstacles: &'a [Obstacle],
 }
@@ -127,8 +129,8 @@ const MAX_CUTS: f64 = 100_000.0;
 /// The assembly against the stock that stands when each level is cut: each bite within the usable edge (the flute,
 /// or the lead edge where it is shorter), and the shank, the holder and the rest above the standing stock, so that
 /// no band touches it on the descent beside the stock or along the row. Refused by name with the depth.
-fn assembly(p: &FaceParams, job: &FaceV2Job<'_>, zs: &[f64], stock_top: f64) -> Result<(), GenError> {
-    let Some(flute) = job.bands.first() else { return Err(refuse("needs the assembly of the tool (its flute, shank and holder)")) };
+fn assembly(job: &FaceV2Job<'_>, zs: &[f64], stock_top: f64) -> Result<(), GenError> {
+    let Some(flute) = &job.flute else { return Err(refuse("needs the flute of the tool: its length is the usable edge, and none is known")) };
     let usable = job.lead_height.map_or(flute.hi, |l| l.min(flute.hi));
     let mut standing = stock_top;
     for z in zs {
@@ -136,13 +138,12 @@ fn assembly(p: &FaceParams, job: &FaceV2Job<'_>, zs: &[f64], stock_top: f64) -> 
         if bite > usable + 1e-6 {
             return Err(refuse(&format!("cannot cut a level of {bite:.3} mm at Z{z:.3}: it is deeper than the usable edge of this cutter ({usable:.3} mm)")));
         }
-        if let Some(b) = job.bands.iter().skip(1).find(|b| z + b.lo < standing - 1e-6) {
+        if let Some(b) = job.bands.iter().find(|b| z + b.lo < standing - 1e-6) {
             let into = standing - (z + b.lo);
             return Err(refuse(&format!("cannot cut at Z{z:.3}: the {} (Ø{:.1}) would stand {into:.3} mm in the stock that stands at Z{standing:.3}", b.name, 2.0 * b.r)));
         }
         standing = standing.min(*z);
     }
-    let _ = p;
     Ok(())
 }
 
@@ -166,13 +167,13 @@ pub fn face_v2(p: &FaceParams, job: &FaceV2Job<'_>) -> Result<Toolpath, GenError
     if layout.n > MAX_ROWS || (zs.len() as f64) * (layout.n as f64) > MAX_CUTS {
         return Err(refuse(&format!("needs too much work ({} rows on {} levels): use a larger stepover or stepdown", layout.n, zs.len())));
     }
-    assembly(p, job, &zs, stock_top)?;
-    let flute = job.bands.first().map_or(layout.r, |b| b.hi);
+    assembly(job, &zs, stock_top)?;
+    let flute = job.flute.as_ref().map_or(layout.r, |b| b.hi);
     let tool = named(V2_FACE, ToolShape::disc(layout.r, 0.0, false, flute.max(1e-3)))?;
     let air = rows::air(V2_FACE, &layout)?;
     let region = rows::region(V2_FACE, &layout, named(V2_FACE, WorkPlane::setup_xy(p.cut_z))?, tool, &air)?;
     let cuts = rows::cuts(V2_FACE, &layout, &region, p.climb)?;
-    if let Some(why) = rows::obstacle_in_reach(&layout, &cuts, job.obstacles, job.bands, p.cut_z) {
+    if let Some(why) = rows::obstacle_in_reach(&layout, &cuts, job.obstacles, job.flute.iter().chain(job.bands), p.cut_z) {
         return Err(refuse(&why));
     }
     // The proof of complete: the stock rectangle against the sweep of the flat.

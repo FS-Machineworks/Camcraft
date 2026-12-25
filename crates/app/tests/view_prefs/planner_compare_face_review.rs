@@ -4,9 +4,8 @@
 //! measure (real tool assembly, real stock, steel boxes). A job that V2 plans and the measure faults is a fault.
 //! Provenance: our own tests, specced from the failures of a first version.
 
-use super::planner_compare::Planned;
-use super::planner_compare_face::{Cutter, Fix, measure, under};
-use super::planner_compare_face_cases::with_jaw;
+use super::cases::with_jaw;
+use super::{Cutter, Fix, Planned, measure, under};
 
 const EM6: Cutter = Cutter::Mill("EM-0600-4FL");
 const EM8: Cutter = Cutter::Mill("EM-0800-4FL");
@@ -75,17 +74,17 @@ fn the_old_planner_reads_the_five_jobs_through_the_whole_road() {
         ("B5", Fix { cut: Some(-1.0), clear: Some(12.0), step: Some(4.0), one_level: true, ..Fix::new(80.0, 50.0, 2.0, EM8) }, None),
     ];
     for (label, f, clamp) in jobs {
-        let (world, mut h) = super::planner_compare_face::world_of(&f);
+        let (world, mut h) = super::world_of(&f);
         if let Some((lo, hi)) = clamp {
             h.execute(&world, ImportModel::from_mesh("clamp", cube(Point3::new(lo[0], lo[1], lo[2]), Point3::new(hi[0], hi[1], hi[2]))));
             h.execute(&world, TagFixture::new(&world, "clamp", None).expect("tag"));
         }
         set_planner_choice(&world, false);
-        let said = match GenerateOperation::new(&world, super::planner_compare::OP) {
+        let said = match GenerateOperation::new(&world, super::OP) {
             Err(e) => format!("REFUSED at generation: {e}"),
             Ok(cmd) => {
                 h.execute(&world, cmd);
-                let e = camcraft_app::model::find_by_name(&world, super::planner_compare::OP).expect("op");
+                let e = camcraft_app::model::find_by_name(&world, super::OP).expect("op");
                 let tp = camcraft_app::model::toolpath_of(&world, &e).expect("path");
                 let gate = posting::verification_gate(&world);
                 let out = std::env::temp_dir().join(format!("camcraft-4885-inh-{label}-{}.nc", std::process::id()));

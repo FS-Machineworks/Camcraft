@@ -3,8 +3,7 @@
 //! read by the independent measure (`planner_compare_face::measure`).
 //! Provenance: our own tests, specced from the matrix of the plan.
 
-use super::planner_compare::{OP, Planned, cached};
-use super::planner_compare_face::{Cutter, Fix, measure, path_of, under, world_of};
+use super::{Cutter, Fix, OP, Planned, cached, measure, path_of, under, world_of};
 use camcraft_app::commands::{GenerateOperation, ImportModel, SetUnits, TagFixture};
 use camcraft_app::geometry::{Point3, cube};
 use camcraft_app::operation::planner_choice::{DEBUG_V2_PATHS, V2_EXPERIMENTAL, set_planner_choice};
@@ -99,7 +98,7 @@ fn a_face_after_an_earlier_cut_is_refused_not_staged_from_a_fresh_box() {
     let (world, mut h) = world_of(&f);
     set_planner_choice(&world, true);
     h.execute(&world, GenerateOperation::new(&world, OP).expect("the first Face"));
-    let p = super::planner_compare_face::params(&world, "EM-0600-4FL", &f);
+    let p = super::params(&world, "EM-0600-4FL", &f);
     h.execute(&world, camcraft_app::commands::CreateOperation::new(&world, "Op2", "EM-0600-4FL", operation::SrcRef::Stock, p).expect("create"));
     let why = GenerateOperation::new(&world, "Op2").err().map(|e| e.to_string()).expect("refused");
     assert!(why.contains("remaining stock top") && why.contains("earlier operation"), "{why}");

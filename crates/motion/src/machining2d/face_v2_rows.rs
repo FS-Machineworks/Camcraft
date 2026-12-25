@@ -162,17 +162,25 @@ fn check_rows(lead: &str, l: &Layout, guide: &GuideSet, curves: &[Curve]) -> Res
 /// it is. An obstacle reaches the bands whose lowest point at the lowest cut is under its top: the cutter, then the
 /// shank and the holder, each with its own radius. Exact contact counts as touching. Nothing is dropped for lying
 /// inside the stock rectangle: a part or a fixture standing there is read as it is.
-pub(super) fn obstacle_in_reach(l: &Layout, cuts: &[Cut], obstacles: &[super::Obstacle], bands: &[super::Band], lowest: f64) -> Option<String> {
+pub(super) fn obstacle_in_reach<'a>(l: &Layout, cuts: &[Cut], obstacles: &[super::Obstacle], bands: impl Iterator<Item = &'a super::Band> + Clone, lowest: f64) -> Option<String> {
     let pts: Vec<_> = cuts.iter().flat_map(|c| c.curve().pts().iter().map(|q| q.at())).collect();
     let (u_lo, u_hi) = pts.iter().fold((f64::INFINITY, f64::NEG_INFINITY), |(a, b), q| (a.min(q.x), b.max(q.x)));
     let (v_lo, v_hi) = pts.iter().fold((f64::INFINITY, f64::NEG_INFINITY), |(a, b), q| (a.min(q.y), b.max(q.y)));
+    let [sx0, sy0, sx1, sy1] = l.stock;
     obstacles.iter().find_map(|o| {
         let [x0, y0, z0, x1, y1, z1] = o.bx;
-        let band = bands.iter().filter(|b| lowest + b.lo < z1 - 1e-6).max_by(|a, b| a.r.total_cmp(&b.r))?;
+        let band = bands.clone().filter(|b| lowest + b.lo < z1 - 1e-6).max_by(|a, b| a.r.total_cmp(&b.r))?;
         let reach = band.r.max(l.r);
         let (dx, dy) = ((x0 - u_hi).max(u_lo - x1).max(0.0), (y0 - v_hi).max(v_lo - y1).max(0.0));
-        (dx.hypot(dy) <= reach + 1e-6).then(|| {
-            format!("has no safe air entry beside the stock: the {} at X{x0:.3} to X{x1:.3}, Y{y0:.3} to Y{y1:.3}, Z{z0:.3} to Z{z1:.3} is within {:.3} mm of the cutter's path (the {} of the tool reaches {reach:.3} mm; rows run X{u_lo:.3} to X{u_hi:.3}, Y{v_lo:.3} to Y{v_hi:.3})", o.who, dx.hypot(dy), band.name)
+        if dx.hypot(dy) > reach + 1e-6 {
+            return None;
+        }
+        let inside = x0 < sx1 && x1 > sx0 && y0 < sy1 && y1 > sy0;
+        let place = format!("{} at X{x0:.3} to X{x1:.3}, Y{y0:.3} to Y{y1:.3}, Z{z0:.3} to Z{z1:.3}", o.who);
+        Some(if inside {
+            format!("would cut into the {place}: it stands over the stock above the cut (the face cuts down to Z{lowest:.3})")
+        } else {
+            format!("has no safe air entry beside the stock: the {place} is within {:.3} mm of the cutter's path (the {} of the tool reaches {reach:.3} mm; rows run X{u_lo:.3} to X{u_hi:.3}, Y{v_lo:.3} to Y{v_hi:.3})", dx.hypot(dy), band.name)
         })
     })
 }

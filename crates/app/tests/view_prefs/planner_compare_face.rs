@@ -20,7 +20,9 @@ use camcraft_app::tools::catalog;
 use camcraft_app::world::new_world;
 use flecs_ecs::prelude::World;
 
-use super::planner_compare::{OP, Planned, cached};
+pub(super) use super::super::{OP, Planned, cached};
+#[path = "planner_compare_face_cases.rs"] mod cases;
+#[path = "planner_compare_face_review.rs"] mod review;
 
 #[path = "../../../motion/tests/kernel_laws/face_measure.rs"]
 pub(super) mod measure;

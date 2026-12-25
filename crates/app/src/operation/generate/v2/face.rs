@@ -31,8 +31,9 @@ pub(in crate::operation::generate) struct Job<'a> {
     pub stock: StockFacts,
     /// An earlier operation of the setup cuts the stock (or the stock is in doubt).
     pub ahead: bool,
-    /// The assembly of the tool (flute first, then the shank, the holder and the spindle) and what stands near the
-    /// stock: each fixture by its name, each part, each other model. Nothing is dropped for lying inside the stock.
+    /// The flute of the tool, its other bands (shank, holder, spindle) and what stands near the stock: each fixture
+    /// by its name, each part, each other model. Nothing is dropped for lying inside the stock.
+    pub flute: Option<Band>,
     pub bands: Vec<Band>,
     pub obstacles: Vec<Obstacle>,
     /// The bottom of the stock in the frame of the rows, and the tagged fixtures whose steel could not be read.
@@ -125,27 +126,69 @@ fn open_rim(envelope: [f64; 4]) -> Result<Region, GenError> {
     Loop::new(ring).and_then(|l| Region::new(vec![l])).map_err(|e| GenError::Invalid(format!("{V2_FACE} cannot read the open edge of the stock ({e})")))
 }
 
-/// The assembly bands (flute first) of the tool stack that the verifier reads, and the obstacles near the stock: the
-/// fixtures by name, then the parts held in the stock and the setup's other parts, one box for each facet.
+/// What `generate` hands the V2 Face arm: its own locals, borrowed or copied.
+pub(in crate::operation::generate) struct Gen<'a> {
+    pub d: f64,
+    pub hl: ResolvedHeights,
+    pub lk: &'a crate::links::Links,
+    pub tool: &'a Tool,
+    pub frame: bool,
+    pub yaw: bool,
+    pub planner: &'a crate::operation::planner_choice::JobPlanner,
+    pub avoid: bool,
+    pub from_stock: bool,
+    pub analytic: bool,
+    pub fidelity: bool,
+    pub carried: bool,
+    pub allowance: Option<f64>,
+    pub aabb: Option<(crate::geometry::Point3, crate::geometry::Point3)>,
+    pub ahead: bool,
+    pub stack: Vec<crate::verify::SteelBand>,
+    pub fixtures: &'a [crate::fixture::FixtureBox],
+    pub names: &'a [String],
+    pub parts: [&'a [Triangle]; 2],
+    pub unread: &'a [String],
+}
+
+/// The V2 Face of a job: the footprint and the path, or the refusal by name.
+pub(in crate::operation::generate) fn plan(params: &OpParams, g: Gen<'_>, region: impl FnOnce() -> Result<Region, GenError>) -> Result<(Region, Toolpath), GenError> {
+    let lowest = g.hl.bottom.unwrap_or(f64::NEG_INFINITY);
+    let (flute, bands, obstacles) = steel_of(&g.stack, g.fixtures, g.names, g.parts, lowest);
+    let upright = !g.frame && !g.yaw;
+    let job = Job {
+        d: g.d, hl: g.hl, stock_top: g.lk.approach.stock_top, tool: g.tool, framed: g.frame, yawed: g.yaw, sketch: g.planner.sketch, boundary: g.planner.boundary,
+        avoid: g.avoid, from_stock: g.from_stock, ahead: g.ahead, flute, bands, obstacles, unread: g.unread.to_vec(),
+        stock_bottom: g.aabb.filter(|_| !g.frame).map(|(lo, _)| lo.z),
+        stock: StockFacts { analytic: g.analytic, fidelity_known: g.fidelity, carried: g.carried, exact_box: g.allowance == Some(0.0), aabb_xy: g.aabb.filter(|_| upright).map(|(lo, hi)| [lo.x, lo.y, hi.x, hi.y]) },
+    };
+    plan_job(params, job, region)
+}
+
+/// The flute (found by its part, never by its place in the list), the other bands of the tool stack that the verifier
+/// reads, and the obstacles near the stock: the fixtures by name, then the parts held in the stock and the setup's other
+/// parts, one box for each facet whose top is above the lowest cut (the others can never be touched). The names of the
+/// parts are shared, not made for each facet.
 pub(in crate::operation::generate) fn steel_of(
     stack: &[crate::verify::SteelBand],
     fixtures: &[crate::fixture::FixtureBox],
     names: &[String],
-    parts: [(&str, &[Triangle]); 2],
-) -> (Vec<Band>, Vec<Obstacle>) {
+    parts: [&[Triangle]; 2],
+    lowest: f64,
+) -> (Option<Band>, Vec<Band>, Vec<Obstacle>) {
+    use crate::verify::FixturePart;
     let band = |b: &crate::verify::SteelBand| Band { name: format!("{:?}", b.part).to_lowercase(), lo: b.lo, hi: b.hi, r: b.r };
-    let (flute, rest): (Vec<_>, Vec<_>) = stack.iter().partition(|b| format!("{:?}", b.part) == "Flute");
-    let bands = flute.into_iter().chain(rest).map(band).collect();
-    let boxes = fixtures.iter().enumerate().map(|(i, b)| Obstacle { who: format!("fixture '{}'", names.get(i).map_or("?", String::as_str)), bx: [b.min.x, b.min.y, b.min.z, b.max.x, b.max.y, b.max.z] });
-    let facets = parts.into_iter().flat_map(|(who, tris)| {
-        tris.iter().map(move |t| {
+    let flute = stack.iter().find(|b| matches!(b.part, FixturePart::Flute)).map(band);
+    let rest = stack.iter().filter(|b| !matches!(b.part, FixturePart::Flute)).map(band).collect();
+    let boxes = fixtures.iter().enumerate().map(|(i, b)| Obstacle { who: format!("fixture '{}'", names.get(i).map_or("?", String::as_str)).into(), bx: [b.min.x, b.min.y, b.min.z, b.max.x, b.max.y, b.max.z] });
+    let facets = ["part", "model"].into_iter().zip(parts).flat_map(|(who, tris)| {
+        tris.iter().filter(move |t| t.a.z.max(t.b.z).max(t.c.z) > lowest + 1e-6).map(move |t| {
             let (a, b, c) = (t.a, t.b, t.c);
             let lo = |f: fn(&crate::geometry::Point3) -> f64| f(&a).min(f(&b)).min(f(&c));
             let hi = |f: fn(&crate::geometry::Point3) -> f64| f(&a).max(f(&b)).max(f(&c));
-            Obstacle { who: who.to_string(), bx: [lo(|p| p.x), lo(|p| p.y), lo(|p| p.z), hi(|p| p.x), hi(|p| p.y), hi(|p| p.z)] }
+            Obstacle { who: std::borrow::Cow::Borrowed(who), bx: [lo(|p| p.x), lo(|p| p.y), lo(|p| p.z), hi(|p| p.x), hi(|p| p.y), hi(|p| p.z)] }
         })
     });
-    (bands, boxes.chain(facets).collect())
+    (flute, rest, boxes.chain(facets).collect())
 }
 
 /// The footprint and the V2 path of one Face job. `region` gives the stock
@@ -184,7 +227,7 @@ pub(in crate::operation::generate) fn plan_job(
     };
     // A body wider at its top than at its tip has a lead edge: no level may be deeper than it.
     let lead_height = job.tool.indexable.as_ref().filter(|_| job.d - job.tool.face_width() > 1e-6).map(|f| f.apmx);
-    let v2job = FaceV2Job { stock: rect, stock_bottom: job.stock_bottom.unwrap_or(f64::NEG_INFINITY), flat_width: job.tool.face_width(), lead_height, bands: &job.bands, obstacles: &job.obstacles };
+    let v2job = FaceV2Job { stock: rect, stock_bottom: job.stock_bottom.unwrap_or(f64::NEG_INFINITY), flat_width: job.tool.face_width(), lead_height, flute: job.flute.clone(), bands: &job.bands, obstacles: &job.obstacles };
     let mut path = machining2d::face_v2(&fp, &v2job)?;
     path.notes.push(format!("{V2_EXPERIMENTAL} the path kernel planned this Face; it can be shown and simulated, and it cannot be posted"));
     Ok((open_rim(machining2d::face_v2_envelope(&fp, &v2job)?)?, path))
@@ -213,6 +256,7 @@ mod tests {
             from_stock: true,
             stock: StockFacts { analytic: true, fidelity_known: true, carried: false, aabb_xy: None, exact_box: true },
             ahead: false,
+            flute: None,
             bands: Vec::new(),
             obstacles: Vec::new(),
             stock_bottom: Some(0.0),
@@ -298,5 +342,22 @@ mod tests {
         let mut off = job(&t);
         off.stock.aabb_xy = Some([-20.0, -20.0, 21.0, 20.0]);
         assert!(box_of(&rect, &off).expect_err("a footprint that is not the box").to_string().contains("plain box"));
+    }
+}
+
+#[cfg(test)]
+mod steel_tests {
+    use super::*;
+    use crate::verify::{FixturePart, SteelBand};
+
+    #[test]
+    fn the_flute_is_found_by_its_part_and_a_stack_without_one_gives_none() {
+        let band = |part, lo, hi, r| SteelBand { part, lo, hi, r };
+        let stack = [band(FixturePart::Shank, 15.0, 55.0, 4.0), band(FixturePart::Holder, 55.0, 90.0, 22.0), band(FixturePart::Flute, 0.0, 15.0, 3.0)];
+        let (flute, rest, _) = steel_of(&stack, &[], &[], [&[], &[]], 0.0);
+        assert_eq!(flute.map(|f| (f.lo, f.hi, f.r)), Some((0.0, 15.0, 3.0)), "the flute is last in the stack and is still the flute");
+        assert_eq!(rest.len(), 2);
+        let (none, rest, _) = steel_of(&stack[..2], &[], &[], [&[], &[]], 0.0);
+        assert!(none.is_none() && rest.len() == 2, "a stack with no flute has none: the shank is never the edge");
     }
 }

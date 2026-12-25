@@ -184,6 +184,17 @@ pub(super) fn per_op_for_post(
     post_per_op_with(world, (dir, PerOpMode::Write), program, ScriptPost::Explicit(post), extra, script)
 }
 
+/// A native job is one directory, not one file for each operation.
+pub(super) const NATIVE: &str = "Choose One program to create an Agie Wire EDM job directory";
+
+/// #3012: a by-part pattern folder posts an operation in several sections;
+/// one file per operation cannot hold that order. `verify` asks here too (#8606).
+pub(super) fn repeated<'a>(names: impl IntoIterator<Item = &'a str>) -> Option<String> {
+    let mut seen = std::collections::HashSet::new();
+    let dup = names.into_iter().find(|n| !seen.insert(*n))?;
+    Some(format!("{dup}: a by-part pattern folder posts it once per copy - post one program, or set the folder to by tool"))
+}
+
 /// The per-op post with each op's script chosen by its effective setup
 /// name (`""` for the implicit setup) with its label (a post file's
 /// path, for a refusal to name); the machine is always the op's own
@@ -205,17 +216,8 @@ fn post_per_op_with(
     // operations' streams are never held during stock simulation.
     let prepared = prepare_streams(world, true).map_err(|why| Refusal::of_walk(world, why))?;
     let units = prepared.units();
-    // #3012: a by-part pattern folder posts an operation in several
-    // sections; one file per operation cannot hold that order.
-    if let Some(dup) = units
-        .iter()
-        .enumerate()
-        .find_map(|(i, u)| units[..i].iter().find(|m| m.name == u.name).map(|m| m.name.as_str()))
-    {
-        return Err(format!(
-            "{dup}: a by-part pattern folder posts it once per copy - post one program, or set the folder to by tool"
-        )
-        .into());
+    if let Some(why) = repeated(units.iter().map(|u| u.name.as_str())) {
+        return Err(why.into());
     }
     // Each op's setup and script, resolved once - and the lathe door
     // (#1190) before anything else is judged: a turning dialect opens
@@ -235,7 +237,7 @@ fn post_per_op_with(
             ScriptPost::Anonymous => false,
         };
         if native {
-            return Err("Choose One program to create an Agie Wire EDM job directory".into());
+            return Err(NATIVE.into());
         }
         let (label, cps) = script(&effective).ok_or_else(|| format!("{name}: no post resolved for its setup"))?;
         crate::lathe_voice::at_post(world, [name.as_str()], &cps, label.as_deref())?;
