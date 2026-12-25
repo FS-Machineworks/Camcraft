@@ -296,7 +296,7 @@ fn a_number_left_on_a_page_by_a_door_without_a_hold_is_named() {
     let mut h = pair_page(&POCKETS);
     type_in(&mut h, "Stepover", "0.7");
     h.state_mut().state.ui_target = UiTarget::Operation("P2".into());
-    h.run_steps(4);
+    h.run_steps(10);
     assert!(h.state().state.status.contains("P1: the number that was typed there was not applied"), "{}", *h.state().state.status);
     assert_eq!(stored(&h, &POCKETS, "P2"), 3.0);
 }

@@ -113,4 +113,27 @@ mod tests {
         }
         assert_eq!(ctx.data(|d| d.count::<First>()), 1);
     }
+
+    /// The first number of one operation is not the first number of the next
+    /// one: P1 at 12.7001 and then 1.0, and 12.7 typed in P2 that stores 1.0.
+    #[test]
+    fn the_first_number_of_one_operation_is_not_given_to_the_next() {
+        let ctx = egui::Context::default();
+        let pass = |owner: &str, v: &mut f64, typed: Option<f64>| {
+            let mut out = ctx.run_ui(egui::RawInput::default(), |ui| {
+                super::super::owner::owned(ui, owner, owner, |ui| {
+                    kept(ui, v, Slot::Height, 1, |v| format!("{v:.1}"), |_, v| *v = typed.unwrap_or(*v));
+                });
+            });
+            out.textures_delta.clear();
+        };
+        let mut p1 = 12.7001;
+        pass("P1", &mut p1, None);
+        pass("P1", &mut p1, Some(1.0));
+        assert_eq!(p1, 1.0);
+        let mut p2 = 1.0;
+        pass("P2", &mut p2, None);
+        pass("P2", &mut p2, Some(12.7));
+        assert_eq!(p2, 12.7, "the number that was typed in P2, not the stored number of P1");
+    }
 }
