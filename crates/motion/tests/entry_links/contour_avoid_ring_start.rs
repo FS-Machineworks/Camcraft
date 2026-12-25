@@ -159,18 +159,19 @@ fn samples(m: &Move) -> Vec<Point3> {
 /// Deepest engagement of a cutting move and of a rapid, each with its
 /// move index. The stock of a move is what the moves before it left.
 fn deepest(t: &Toolpath) -> [(f64, usize); 2] {
-    deepest_in(t, 0.0, R)
+    deepest_in(t, 0.0, R, 0)
 }
 
 /// [`deepest`] for stock that stands to `top` and a tool of radius `r`.
-fn deepest_in(t: &Toolpath, top: f64, r: f64) -> [(f64, usize); 2] {
+/// Each move cuts the stock; only the moves from `since` on are measured.
+fn deepest_in(t: &Toolpath, top: f64, r: f64, since: usize) -> [(f64, usize); 2] {
     let mut grid = Grid::new(top);
     let mut worst = [(0.0_f64, 0usize); 2];
     for (k, m) in t.moves.iter().enumerate() {
         let w = &mut worst[usize::from(m.kind == MoveKind::Rapid)];
         let cuts: Vec<(Vec<usize>, f64)> =
             samples(m).iter().filter(|q| q.z < top).map(|q| (grid.under(q.x, q.y, r), q.z)).collect();
-        for (cells, z) in &cuts {
+        for (cells, z) in cuts.iter().filter(|_| k >= since) {
             for &c in cells {
                 if grid.h[c] - z > w.0 {
                     *w = (grid.h[c] - z, k);

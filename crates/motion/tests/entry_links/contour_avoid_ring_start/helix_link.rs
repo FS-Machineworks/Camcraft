@@ -7,7 +7,7 @@
 //! Provenance: the inputs of issue #8870 and of the pre-reads of its pull
 //! request, our own test; no vendor material.
 
-use camcraft_motion::cl::Toolpath;
+use camcraft_motion::cl::{MoveKind, Toolpath};
 use camcraft_motion::entry::Entry3D;
 use camcraft_motion::geo2d::{Loop, Point2, Region};
 use camcraft_motion::links::Link;
@@ -23,11 +23,11 @@ fn ell() -> Region {
     Region::new(vec![Loop::new(points.map(|(x, y)| Point2::new(x, y)).to_vec()).unwrap()]).unwrap()
 }
 
-/// No rapid in stock and no feed deeper than one stepdown, for stock that
-/// stands to `top`.
-fn assert_one_stepdown(t: &Toolpath, p: &ContourParams, top: f64, what: &str) {
+/// No rapid in stock and no feed deeper than one stepdown from move `since`
+/// on, for stock that stands to `top`.
+fn assert_one_stepdown(t: &Toolpath, p: &ContourParams, top: f64, since: usize, what: &str) {
     assert!(t.is_chained() && t.all_finite(), "{what}: the motion is kept");
-    let [(feed, k), (rapid, j)] = deepest_in(t, top, p.tool_diameter * 0.5);
+    let [(feed, k), (rapid, j)] = deepest_in(t, top, p.tool_diameter * 0.5, since);
     let at = |k: usize| format!("move {k} {:?} -> {:?}", t.moves[k].from, t.moves[k].to);
     assert!(rapid <= EPS, "{what}: {} is a rapid in {rapid:.3} mm of stock", at(j));
     assert!(feed <= p.stepdown + EPS, "{what}: {} cuts {feed:.3} mm, stepdown {}", at(k), p.stepdown);
@@ -51,7 +51,7 @@ fn a_linear_arc_or_tangential_lead_leaves_a_helix_transition_within_one_stepdown
             p.bottom_z = -4.0;
             let t = contour(&ell(), &p).expect("the L-shaped pocket of issue #8870");
             let what = format!("{lead:?}, D{diameter}, {level:?}");
-            assert_one_stepdown(&t, &p, 0.0, &what);
+            assert_one_stepdown(&t, &p, 0.0, 0, &what);
             // Keep down takes a way that never had the deep link.
             if level != Link::KeepDown {
                 assert!(t.moves.iter().any(|m| m.arc.is_some() && m.to.z < m.from.z), "{what}: the transition is still a helix");
@@ -63,6 +63,8 @@ fn a_linear_arc_or_tangential_lead_leaves_a_helix_transition_within_one_stepdown
 
 /// The planes of the link start at the top of the carried stock. Read from
 /// Top Z, the first cut of the link went in at Z-4 at once: 7 and 11 mm.
+/// The first level is not measured: it takes the carried stock and one
+/// stepdown in one cut, by the law of `contour_pass_floor`.
 #[test]
 fn the_link_is_stepped_down_from_the_top_of_the_carried_stock() {
     for (top, bottom) in [(3.0, -8.0), (7.0, -12.0)] {
@@ -75,7 +77,13 @@ fn the_link_is_stepped_down_from_the_top_of_the_carried_stock() {
         p.bottom_z = bottom;
         let t = contour(&square(20.0), &p).expect("carried stock over Top Z");
         let what = format!("stock to Z{top}, bottom Z{bottom}");
-        assert_one_stepdown(&t, &p, top, &what);
+        // The first level ends with the retract after its first cut.
+        let cut = t.moves.iter().position(|m| m.to.z < 0.0).expect("a cut");
+        let since = cut + t.moves[cut..].iter().position(|m| m.kind == MoveKind::Rapid).expect("a retract");
+        let first = p.top_z - p.stepdown;
+        assert!(t.moves[..since].iter().all(|m| m.to.z >= first - EPS), "{what}: one level before move {since}");
+        assert!(t.moves[since..].iter().any(|m| m.arc.is_some() && m.to.z < m.from.z), "{what}: the helix comes after it");
+        assert_one_stepdown(&t, &p, top, since, &what);
         assert!(t.notes.iter().any(|n| n.contains(STEPPED)), "{what}: the extra cut is named: {:?}", t.notes);
     }
 }
