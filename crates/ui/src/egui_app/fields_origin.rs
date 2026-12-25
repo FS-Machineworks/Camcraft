@@ -147,7 +147,7 @@ mod tests {
         for owner in ["P1", "P2"] {
             let mut out = ctx.run_ui(egui::RawInput::default(), |ui| {
                 super::super::owner::owned(ui, owner, owner, |ui| {
-                    seen.push((ui.id(), ui.next_auto_id(), ui.make_persistent_id(("camcraft.group", "Levels"))));
+                    seen.push((ui.scope_id(), ui.next_auto_id(), ui.make_persistent_id(("camcraft.group", "Levels"))));
                 });
             });
             out.textures_delta.clear();
