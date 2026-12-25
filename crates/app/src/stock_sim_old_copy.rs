@@ -70,7 +70,13 @@ pub(super) fn own_other_block(world: &World, from: &str, setup: &str) -> bool {
         return false;
     }
     let origin = setup_stock::effective_stock_setup(world, Some(from)).unwrap_or_else(|| from.to_owned());
-    crate::setup_relative::transform_between(world, &origin, setup).map_or(true, |turn| !same_block(world, Some(setup), &origin, turn))
+    differs(world, &origin, setup)
+}
+
+/// Whether the own block of `setup` is another one than the own block of
+/// `from`, whoever set it. Two holds with no turn between them read `true`.
+pub(super) fn differs(world: &World, from: &str, setup: &str) -> bool {
+    crate::setup_relative::transform_between(world, from, setup).map_or(true, |turn| !same_block(world, Some(setup), from, turn))
 }
 
 /// Whether the own block of `setup` is the one of `from`, turned by `turn`.

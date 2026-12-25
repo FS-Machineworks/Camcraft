@@ -11,6 +11,10 @@ use camcraft_app::setup_stock::incoming;
 #[path = "probe_program_cuts.rs"]
 mod program_cuts;
 
+// #8911: a setup with its own block and no operation before the clip.
+#[path = "probe_empty_setup_block.rs"]
+mod empty_setup;
+
 /// The top of the stock that the simulation reaches `setup` with. The program
 /// has to be generated.
 fn top(world: &World, setup: &str) -> f64 {
