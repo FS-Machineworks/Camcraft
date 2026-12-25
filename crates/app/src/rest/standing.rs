@@ -38,7 +38,12 @@ fn cuts_behind_a_clip(world: &World, name: &str, setup: Option<&str>) -> Result<
         match carry::entry(world, from, to) {
             Ok(Entry::Clip) if !other_machine() => behind_clip |= cut,
             Ok(Entry::Carry(turn)) => segments[i].turn = Some(turn),
-            Ok(Entry::Clip | Entry::NewBlock) => (start, cut, behind_clip, refused) = (i, false, false, None),
+            Ok(entry) => match taken_along(world, from, to).filter(|_| matches!(entry, Entry::Clip)) {
+                // The cuts go with the part to the other machine, by a carry
+                // that nothing can judge.
+                Some(why) => (behind_clip, refused) = (behind_clip | cut, refused.or(Some(why))),
+                None => (start, cut, behind_clip, refused) = (i, false, false, None),
+            },
             Err(why) => refused = refused.or(Some(why)),
         }
     }
@@ -46,6 +51,16 @@ fn cuts_behind_a_clip(world: &World, name: &str, setup: Option<&str>) -> Result<
         Some(why) if behind_clip => Err(why),
         _ => Ok(behind_clip.then(|| segments.split_off(start))),
     }
+}
+
+/// The refusal of the carry that takes the part to the machine of `to`, when a
+/// setup between the two takes what the one before it leaves.
+fn taken_along(world: &World, from: Option<&str>, to: Option<&str>) -> Option<String> {
+    let names = crate::setup::names(world);
+    let at = |name: Option<&str>| names.iter().position(|n| Some(n.as_str()) == name);
+    let way = names.get(at(from)?..=at(to)?)?;
+    let change = way.windows(2).rfind(|w| carry::one_machine(world, &w[0], &w[1]).is_err())?;
+    carry::entry(world, Some(&change[0]), Some(&change[1])).err()
 }
 
 /// The digest of the program ahead, when a cut ahead stands in the stock of

@@ -29,8 +29,9 @@ fn mounted(world: &World) -> Result<f64, String> {
 
 fn second_machine(world: &World, h: &mut History, setup: &str, on: bool) {
     if camcraft_app::setup_mount::own_machine(world, Some(setup)).is_some() != on {
-        let mount = if on { SetSetupMachine::builtin(world, setup, "Tormach 770M") } else { SetSetupMachine::new(world, setup, None) };
-        h.execute(world, mount.expect("the machine"));
+        let other = camcraft_app::machine::Machine { model: "Second".into(), ..Default::default() };
+        let mount = on.then(|| ("second.mch".to_owned(), Some(other)));
+        h.execute(world, SetSetupMachine::new(world, setup, mount).expect("the machine"));
     }
 }
 
@@ -82,8 +83,14 @@ fn after_a_turn_the_probe_goes_to_the_middle_of_what_stands() {
         let part = camcraft_app::geometry::cube(Point3::new(-25.0, -25.0, 0.0), Point3::new(25.0, 25.0, 5.0));
         h.execute(&world, ImportModel::from_mesh("part", part));
         pick(&world, &mut h, "Setup2", source);
-        h.execute(&world, CreateOperation::new(&world, "Face2", "EM-0400-2FL", SrcRef::Stock, face(7.5, 45.0)).expect("face"));
-        generate(&world, &mut h, "Face2").expect("generates");
+        let long = camcraft_app::tools::Tool { flute_len: 40.0, ..catalog_tool("DR-0400") };
+        h.execute(&world, AddTool::new(&world, "LONG", long).expect("a long drill"));
+        let mut hole = one_hole();
+        if let OpParams::Drill { holes, .. } = &mut hole {
+            (holes[0].entry_z, holes[0].floor_z) = (8.0, 6.0);
+        }
+        h.execute(&world, CreateOperation::new(&world, "Drill2", "LONG", SrcRef::Stock, hole).expect("drill"));
+        generate(&world, &mut h, "Drill2").expect("generates");
         next(&world, &mut h, "Setup2", "Setup3", None);
         h.execute(&world, AlignPartToSetup::angles(&world, "Setup3", [90.0, 0.0, 0.0]).expect("on its side"));
         pick(&world, &mut h, "Setup3", StockSource::FromPrevious);
@@ -136,8 +143,8 @@ fn table(second: bool, third: bool) {
         if cut1 == Cut::Cuts { z = 19.5; }
         let empty = cut2 != Cut::Cuts;
         // A setup that nothing enters, with the untouched copy of the block in
-        // the same hold, is no word of the user.
-        let skipped = empty && !turn && source2 == StockSource::Own;
+        // the same hold, is no word of the user: Setup3 has the part of Setup1.
+        let skipped = empty && !turn;
         let mut enter = |z: &mut f64, own: bool, new_hold: bool, change: bool| {
             if own && (new_hold || change) {
                 (*z, cut_ahead, lost) = (20.0, false, false);
