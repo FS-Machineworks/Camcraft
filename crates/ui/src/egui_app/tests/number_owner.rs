@@ -191,6 +191,82 @@ fn a_number_typed_in_the_blank_tab_never_lands_in_the_document_that_opens() {
     });
 }
 
+/// Two tabs with the Stock page open: the same page of two documents.
+#[test]
+fn a_number_typed_in_one_tab_never_lands_in_the_other_tab() {
+    let mut h = shell(ShellUi::seeded());
+    let one = h.state().state.document_id();
+    crate::actions::new_document(&mut h.state_mut().state);
+    target(&mut h, UiTarget::Stock);
+    let two = h.state().state.document_id();
+    crate::actions::activate_document(&mut h.state_mut().state, one);
+    target(&mut h, UiTarget::Stock);
+    let key = |h: &H| h.state().state.document_key();
+    let first = key(&h);
+    crate::actions::activate_document(&mut h.state_mut().state, two);
+    h.run_steps(2);
+    assert_ne!(first, key(&h), "two tabs are two documents");
+    crate::actions::activate_document(&mut h.state_mut().state, one);
+    h.run_steps(2);
+    assert_eq!(first, key(&h), "and a tab stays itself");
+}
+
+/// A page with one number field: whether it draws, its number, and the words
+/// that were said.
+type Small = (bool, f64, Vec<String>);
+
+fn small() -> Harness<'static, Small> {
+    use crate::egui_app::fields::{numeric, owner};
+    let page = |ui: &mut egui::Ui, (shown, v, said): &mut Small| {
+        if *shown {
+            owner::owned(ui, "one", "One", |ui| numeric::add(ui, v, numeric::UNBOUNDED, numeric::Field::new(0.1)));
+        }
+        said.extend(owner::left_behind(ui.ctx()));
+    };
+    let mut h = Harness::builder().with_size(egui::vec2(300.0, 100.0)).build_ui_state(page, (true, 7.0, Vec::new()));
+    h.run_steps(2);
+    h.get_by_role(Role::SpinButton).focus();
+    h.run_steps(2);
+    h.key_press_modifiers(egui::Modifiers::COMMAND, egui::Key::A);
+    h.run_steps(1);
+    h.event(egui::Event::Text(TYPED.into()));
+    h.run_steps(2);
+    h
+}
+
+/// A page that is not drawn for a pass or two still has the number.
+#[test]
+fn a_field_that_comes_back_at_once_keeps_its_number_and_nothing_is_said() {
+    let mut h = small();
+    h.state_mut().0 = false;
+    h.step();
+    h.state_mut().0 = true;
+    h.run_steps(4);
+    assert_eq!((h.state().1, h.state().2.len()), (43.5, 0));
+    let mut h = small();
+    h.state_mut().0 = false;
+    h.run_steps(6);
+    h.state_mut().0 = true;
+    h.run_steps(4);
+    assert_eq!((h.state().1, h.state().2.clone()), (7.0, vec![format!("One: {LEFT}")]), "said one time, and gone");
+}
+
+/// The owner is that of its page only: the next field on the screen has none.
+#[test]
+fn an_owner_ends_with_its_page() {
+    use crate::egui_app::fields::{numeric, owner};
+    let page = |ui: &mut egui::Ui, v: &mut f64| {
+        let field = |ui: &mut egui::Ui, v: &mut f64| numeric::add(ui, v, numeric::UNBOUNDED, numeric::Field::new(0.1));
+        owner::owned(ui, "one", "One", |ui| field(ui, v));
+        field(ui, v);
+    };
+    let mut h = Harness::builder().build_ui_state(page, 1.0);
+    guard::take(&h.ctx);
+    h.step();
+    let (owned, lost) = guard::take(&h.ctx);
+    assert_eq!((owned, lost.len()), (1, 1));
+}
+
 /// Setup1 with two equal vises, the place form of the first open.
 fn vises() -> (H, Vec<String>) {
     let mut h = setups();
@@ -326,10 +402,12 @@ fn each_number_field_of_a_named_thing_has_an_owner() {
     }
     let mut h = operations(OpType::Pocket, super::super::super::op_tabs::SEC_FEEDS);
     check(&mut h, "a pocket", 1);
-    h.state_mut().state.debug_op_graph = true;
-    h.state_mut().state.panels_open.operation_graph = true;
-    h.run_steps(4);
-    check(&mut h, "the operation graph", 1);
+    let pocket = crate::egui_app::dialog_tests::opened(crate::egui_app::dialog_tests::pocket(camcraft_app::machining3d::Entry3D::Plunge));
+    let draw = |ui: &mut egui::Ui, st: &mut State| super::super::super::operation_graph::body(ui, st, &camcraft_app::operation::stage_trace::NoStages);
+    let mut graph = Harness::builder().with_size(egui::vec2(1800.0, 900.0)).build_ui_state(draw, pocket);
+    graph.run_steps(3);
+    let (owned, lost) = guard::take(&graph.ctx);
+    assert!(owned > 0 && lost.is_empty(), "the operation graph: {owned} fields with an owner, {} without", lost.len());
 
     let (mut h, _) = vises();
     check(&mut h, "Fixtures", 1);
