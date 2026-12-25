@@ -52,6 +52,8 @@ pub mod thread_callouts_cmd;
 pub mod thread_callout_ops;
 pub mod model_source;
 pub mod fixture_carried;
+// #1530, #8432: the mesh judgement, re-exported by fixture_carried.
+mod fixture_carried_mesh;
 // #561: locate the part in a fixture (or the fixture on the part) by mates.
 pub mod fixture_clash;
 pub mod fixture_housing;
@@ -118,6 +120,8 @@ pub use camcraft_post::data_dir;
 pub use camcraft_post::post;
 pub mod path_sig;
 pub mod posting;
+// #8467: the mesh-judged warnings of the carried clause, one scan with its refusals.
+mod posting_mesh_judged;
 // #6896 (partial): the post orchestration that `cam.post` and the UI's post
 // in the window share; the background post job does not use it yet.
 pub mod post_run;
@@ -263,6 +267,7 @@ pub mod stock_sim;
 // #1094: the model that is only the stock's source is not the part.
 pub mod stock_source;
 pub mod stock_material;
+pub mod stock_proposal;
 // #1538: fit-to-models measures the parts, never the fixtures.
 pub mod stock_fit;
 // #1094: the geometry fingerprint a raw-stock-only mark is checked by.
