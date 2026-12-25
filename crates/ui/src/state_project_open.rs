@@ -80,6 +80,7 @@ impl State {
         // A later command in the same drain must see the session planner.
         self.sync_planner_choice();
         self.forget_closed_document();
+        self.note_install();
         // #1997: the orbit pivot is the new document's part and stock, never
         // the old document's target (the envelope is not in the bounds).
         self.frame_all();
