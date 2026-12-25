@@ -97,6 +97,66 @@ fn only_a_body_that_can_be_the_part_of_the_box_asks() {
     assert_eq!(notes(&world, "Cut"), [LOOSE], "no body was in the box");
 }
 
+/// A body that stands out of the box has a share of it from 0.05 mm on, along
+/// each axis.
+#[test]
+fn a_body_that_sinks_less_than_the_tolerance_into_the_box_asks_nothing() {
+    let block = model::stock_world_aabb_for(&drill_on_the_box(false).0, Some("Setup1")).expect("the stock");
+    let top = [block.max.x, block.max.y, block.max.z];
+    for (axis, sink, asks) in (0..3).flat_map(|k| [(k, 0.02, false), (k, 0.08, true)]) {
+        let (world, mut h) = drill_on_the_box(false);
+        let (mut a, mut b) = ([-3.0; 3], [3.0; 3]);
+        (a[axis], b[axis]) = (top[axis] - sink, top[axis] + 20.0);
+        cube(&world, &mut h, "second", a, b);
+        let before = cut(&world);
+        h.execute(&world, MoveModel::new(&world, "second", to(1.0)).expect("move the second body"));
+        assert_eq!(notes(&world, "Cut"), vec![LOOSE; usize::from(asks)], "axis {axis}, {sink} mm in the box");
+        assert!(cut(&world) == before, "axis {axis}, {sink} mm in the box");
+    }
+}
+
+/// A review holds for the place that the user checked. The next move asks again,
+/// one time, and a move to the same place does not.
+#[test]
+fn a_second_move_asks_again_after_the_review() {
+    let (world, mut h) = drill_on_the_box(false);
+    body_beside(&world, &mut h, 0);
+    let go = |h: &mut History, x: f64| h.execute(&world, MoveModel::new(&world, "part", to(x)).expect("move the part"));
+    go(&mut h, 0.2);
+    go(&mut h, 0.4);
+    assert_eq!(notes(&world, "Cut"), [LOOSE], "two moves ask one time");
+    h.execute(&world, MarkOperationReviewed::new(&world, "Cut").expect("checked"));
+    go(&mut h, 0.4);
+    assert!(notes(&world, "Cut").is_empty(), "the part did not move");
+    posts(&world, &mut h).expect("confirmed");
+    go(&mut h, 0.6);
+    assert_eq!(notes(&world, "Cut"), [LOOSE], "a new place");
+    assert!(h.undo(&world) && notes(&world, "Cut").is_empty(), "undo");
+    assert!(h.redo(&world) && notes(&world, "Cut") == [LOOSE], "redo");
+    assert!(posts(&world, &mut h).expect_err("held").contains(LOOSE));
+}
+
+/// A setup that turns the part turns each body that can be the part. So the body
+/// is in the box when its turned place is, also when it stands beside the box in
+/// the document.
+#[test]
+fn a_body_that_the_setup_turns_into_the_box_asks() {
+    for (y, asks) in [(30.0, true), (60.0, false)] {
+        let (p, tool) = a_slot();
+        let (world, mut h) = document(Case::Baked, tool);
+        h.execute(&world, AlignPartToSetup::angles(&world, "Setup1", [0.0, 0.0, 90.0]).expect("turn the setup"));
+        let shape = StockShape::Box { dx: 80.0, dy: 40.0, dz: 10.0 };
+        let at = Location { pos: Point3::new(0.0, 0.0, -5.0), ..Default::default() };
+        h.execute(&world, SetStock::new(&world, shape, at).expect("the box in the axes of the setup"));
+        let block = model::stock_world_aabb_for(&world, Some("Setup1")).expect("the stock");
+        assert!(block.max.y < 30.0 && block.min.x < -34.0, "the body is beside the box as it stands: {block:?}");
+        cube(&world, &mut h, "second", [-3.0, y, -3.0], [3.0, y + 4.0, 3.0]);
+        h.execute(&world, CreateOperation::new(&world, "Cut", tool, SrcRef::Stock, p).expect("create"));
+        h.execute(&world, MoveModel::new(&world, "second", to(1.0)).expect("move the second body"));
+        assert_eq!(notes(&world, "Cut"), vec![LOOSE; usize::from(asks)], "Y{y}");
+    }
+}
+
 /// The box that Setup1 leaves names no part in the next setups too. Setup2 has no
 /// block of its own, a box, or a block that is made from the part. Only that last
 /// one names the part, and only in Setup2: Setup3 has no block and asks.
