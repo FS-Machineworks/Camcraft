@@ -21,6 +21,12 @@ The kerf's area is the margin because the lead-in cuts into one part only:
 without the margin, the side of the lead-in would decide between two equal
 halves.
 
+**What was decided third** (only the steel against the kerf counts; the
+rule is from the review of #8968). Only steel that stands against the kerf
+counts as plate of the cut, and a separate piece of material is not part of
+the comparison: an island beside the cut holds nothing and refuses nothing.
+The rule guards the steel that is counted and the piece that is judged.
+
 A second check stays from the first version of this fix (worker-6): the
 punch must hang on some steel that is more than one kerf width (`2 x` the
 widest pass's kerf offset) from the stock's edge and from the whole kerf. It
@@ -93,10 +99,13 @@ short end carries no product, and refusing it would break the bar job.
 of an even split count as clamped (the rule of #8356): nothing in the
 project says so, and a wrong guess drops the punch on the machine.
 
-**Cost to change later.** `weak` holds both checks and `plate_at` the plate
-rule (`crates/sim/src/verify/wire/slug.rs`); the findings are in
-`finding.rs`. The pins are `hold_split_tests.rs` (each split case, the thin
-frame and the two holds that must stay), the sliver, plug and scrap pins in
+**Cost to change later.** `weak` holds both checks, `stands_at_kerf` the
+kerf-touch rule and `plate_at` the plate rule
+(`crates/sim/src/verify/wire/slug.rs`); `cut_stock` and `PriorCut`
+(#8360) live in the same file; the findings are in `finding.rs`. The pins
+are `hold_split_tests.rs` (each split case, the thin frame, the
+separate-island rows and the two holds that must stay), the sliver, plug
+and scrap pins in
 `hold_tests.rs`, and in `crates/app/tests/wire_tabs.rs`
 `a_tab_whose_kerf_runs_off_the_plate_edge_refuses_the_post`,
 `a_tab_on_a_plug_left_in_a_notch_refuses_the_post` and

@@ -131,18 +131,23 @@ fn die_on_two_islands(stock: &Region) -> WireVerdict {
     })
 }
 
-/// #8968 (tank-tmike's BLOCKER): a separate island beside the cut is
-/// steel the kerf never touches. It is not plate the main cut can split
-/// from the piece: the good cut holds and posts, on the punch side and on
-/// the die side. A true split beside the same island is still refused:
-/// the part the kerf cuts off stands against the kerf.
+/// #8968 (tank-tmike's BLOCKER, rock-mk's BLOCKER): a separate island
+/// beside the cut is steel the kerf never touches. It is not plate the
+/// main cut can split from the piece: the good cut holds and posts, for
+/// an island smaller and for an island greater than the steel around the
+/// cut, on the punch side and on the die side. A separate strip that is
+/// nowhere one kerf width wide is not judged either. A true split beside
+/// the same island is still refused: the part the kerf cuts off stands
+/// against the kerf.
 #[test]
 fn a_separate_island_beside_the_cut_is_not_plate_steel_of_the_cut() {
-    let island = rect(20.0, -15.0, 50.0, 15.0);
-    let two = square(15.0).union(&island).expect("two islands");
-    assert_held(&tab_on_the_right(&two), "island beside a tabbed punch cut");
-    let v = die_on_two_islands(&two);
-    assert!(v.findings.is_empty() && v.held && v.slugs.len() == 1, "island beside a tabbed die cut: {v:?}");
+    for &(x1, name) in &[(24.0, "small"), (60.0, "large"), (20.5, "thin")] {
+        let island = rect(20.0, -15.0, x1, 15.0);
+        let two = square(15.0).union(&island).expect("two islands");
+        assert_held(&tab_on_the_right(&two), &format!("a {name} island beside a tabbed punch cut"));
+        let v = die_on_two_islands(&two);
+        assert!(v.findings.is_empty() && v.held && v.slugs.len() == 1, "a {name} island beside a tabbed die cut: {v:?}");
+    }
     let bar = rect(-6.25, -5.2, 20.0, 5.2).union(&rect(30.0, -15.0, 50.0, 15.0)).expect("bar and island");
     assert_split(&tab_on_the_left(&bar), "a true split beside an island");
 }

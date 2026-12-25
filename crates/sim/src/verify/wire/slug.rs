@@ -101,8 +101,9 @@ enum Weak {
 /// Judge the plate steel `held` that a product-carrying piece hangs on
 /// (#8347). The law cannot see the clamps. Only the plate steel the kerf
 /// touches is judged (#8968): the piece the main cut splits off stands
-/// against the kerf, and a separate island beside the cut never touches
-/// it, so it is not steel of this cut. The touched steel apart from
+/// against the kerf ([`stands_at_kerf`]), and a separate island beside
+/// the cut never touches it, so it is not steel of this cut. The touched
+/// steel apart from
 /// `held` must be greater by more than the kerf itself takes: at less,
 /// the side of the lead-in would decide it.
 ///
@@ -111,11 +112,20 @@ enum Weak {
 /// rounding.
 const TOUCH: f64 = 1e-6;
 
+/// A piece stands against the kerf when the piece grown by `TOUCH`
+/// overlaps the kerf (#8968): only steel that stands against the kerf is
+/// plate of this cut, and a separate piece of material that never stands
+/// against it is not part of the comparison.
+fn stands_at_kerf(piece: &Region, kerf: &Region) -> Result<bool, String> {
+    let e = |e: crate::geo2d::GeoError| e.to_string();
+    Ok(piece.offset(TOUCH).map_err(e)?.intersect(kerf).map_err(e)?.area() > 0.0)
+}
+
 fn weak(held: &Region, plate: &Region, kerf: &Region, taken: f64, firm: Option<&Region>) -> Result<Option<Weak>, String> {
     let e = |e: crate::geo2d::GeoError| e.to_string();
     let mut apart = 0.0;
     for piece in components(&plate.difference(held).map_err(e)?)? {
-        if piece.offset(TOUCH).map_err(e)?.intersect(kerf).map_err(e)?.area() > 0.0 {
+        if stands_at_kerf(&piece, kerf)? {
             apart += piece.area();
         }
     }
@@ -147,6 +157,7 @@ fn freed_at(material: &Region, product: &Region, kerf: &Region, hold: &Hold, z: 
                 if unanchored.is_none()
                     && held.area() > SLUG_AREA_TOL
                     && piece.intersect(product).map_err(e)?.area() > SLUG_AREA_TOL
+                    && stands_at_kerf(&piece, kerf)?
                 {
                     unanchored = weak(&held, plate, kerf, *taken, firm.as_ref())?.map(|why| (why, centre(&piece)));
                 }
