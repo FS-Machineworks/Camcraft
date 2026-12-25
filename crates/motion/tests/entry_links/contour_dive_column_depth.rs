@@ -9,7 +9,7 @@
 //! Gate map (#8399): covers camcraft_motion::machining2d (contour_bore).
 //! Provenance: the input of issue #8399, our own test; no vendor material.
 
-use camcraft_motion::approach::Approach;
+use camcraft_motion::approach::{Approach, refusal};
 use camcraft_motion::cl::{MoveKind, Toolpath};
 use camcraft_motion::entry::Entry3D;
 use camcraft_motion::geo2d::{Loop, Point2, Region};
@@ -124,6 +124,9 @@ fn deepest(t: &Toolpath) -> (f64, usize) {
 }
 
 fn check(t: &Toolpath, what: &str, bad: &mut Vec<String>) {
+    if let Some(why) = refusal(t) {
+        bad.push(format!("{what}: {why}"));
+    }
     let (d, k) = deepest(t);
     if d > STEPDOWN + 1e-6 {
         let m = &t.moves[k];

@@ -14,7 +14,7 @@
 //! (contour_avoid_start, contour_avoid_emit).
 //! Provenance: the input of issue #8529, our own test; no vendor material.
 
-use camcraft_motion::approach::Compensation;
+use camcraft_motion::approach::{Compensation, refusal};
 use camcraft_motion::cl::{Move, MoveKind, Toolpath};
 use camcraft_motion::entry::Entry3D;
 use camcraft_motion::geo2d::{Loop, Point2, Region};
@@ -348,7 +348,7 @@ fn an_item_anywhere_never_puts_a_rapid_in_stock_with_a_perpendicular_lead() {
 }
 
 /// #8399: the stand-in plunge of a ramp that does not fit, beside a box at any
-/// place, with a perpendicular lead and an overlap. No path here is refused.
+/// place, with a perpendicular lead and an overlap. No entry here is refused.
 #[test]
 fn the_plunge_in_place_of_a_ramp_cuts_one_stepdown_beside_a_box_at_any_place() {
     let mut p = params(Entry3D::Ramp, Lead::Perpendicular { length: 5.0 }, Link::Clearance);
@@ -357,8 +357,7 @@ fn the_plunge_in_place_of_a_ramp_cuts_one_stepdown_beside_a_box_at_any_place() {
         .chain([(-13.0, -13.0)])
         .filter_map(|(x, y)| {
             let t = contour_avoid(&square(20.0), &p, &item(x, y, -5.0)).expect("a path at each place");
-            let refused = t.notes.iter().find(|n| n.contains("refused")).map(|n| format!("({x}, {y}): {n}"));
-            refused.or_else(|| fault(&t, STEP).map(|why| format!("({x}, {y}): {why}")))
+            refusal(&t).or_else(|| fault(&t, STEP)).map(|why| format!("({x}, {y}): {why}"))
         })
         .collect();
     assert!(bad.is_empty(), "{} places\n{}", bad.len(), bad.join("\n"));
