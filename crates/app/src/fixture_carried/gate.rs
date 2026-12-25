@@ -347,6 +347,7 @@ pub fn carried_fixture_verdicts_with(world: &World, mut work: ScanWork) -> Carri
                             Some(_) if !body.has_continuous_history() => {
                                 String::from("; the box was judged: the carried stock has no continuous history, so the real faces are not read against it - a side wall between the column lines would not be seen; the recorded error keeps the box, and a stock with history judges the real faces")
                             }
+                            _ if !judge.mesh_judged => String::from("; the box was judged: the mesh did not run to its end - it is not a closed mesh, it has no facets, or its visit budget ran out - so the real faces are not read against it; re-import the model as a closed mesh, or simplify the fixture mesh"),
                             _ => String::new(),
                         };
                         problems.push(format!(

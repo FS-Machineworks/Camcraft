@@ -310,3 +310,28 @@ fn the_box_refusal_names_the_recorded_cause_and_its_advice() {
         r[0]
     );
 }
+
+/// #8467's review (m3-jay, point 3): a fixture with a recorded error
+/// within the limit, on a stock with history, whose mesh `FixtureMesh::build`
+/// refuses (an open mesh) keeps the box verdict, and the refusal names that
+/// the box was judged - the text never falls back to empty by mistake.
+#[test]
+fn an_open_mesh_fixture_is_refused_naming_the_box() {
+    let (world, mut h) = flipped_hat();
+    let closed = soft_jaws_mesh(25.05, 0.15, &[]);
+    let mut tris: Vec<Triangle> = closed.facets.to_vec();
+    tris.pop(); // one facet short: open boundary edges, build refuses it
+    add_jaws(&world, &mut h, Mesh::from_facets(tris));
+    let e = model::find_by_name(&world, "Soft jaws").expect("jaws");
+    model_fidelity::set(&world, &e, Some(0.1));
+    let r = refusals(&world);
+    assert!(
+        r.len() == 1 && r[0].contains("mm deep"),
+        "the open-mesh nest is refused by the box: {r:?}"
+    );
+    assert!(
+        r[0].contains("the box was judged"),
+        "the refusal names what was judged: {}",
+        r[0]
+    );
+}
