@@ -41,7 +41,7 @@ pub(crate) const STAR: usize = 9;
 /// The source segments of the Library page, in the order of `Browse::source`.
 pub(crate) const SOURCES: [&str; 5] = ["All", "Shipped", "My tools", "In project", "Favourites"];
 pub(crate) const ALL: usize = 0;
-const SHIPPED: usize = 1;
+pub(crate) const SHIPPED: usize = 1;
 pub(crate) const MY_TOOLS: usize = 2;
 const IN_PROJECT: usize = 3;
 pub(crate) const FAVOURITES: usize = 4;

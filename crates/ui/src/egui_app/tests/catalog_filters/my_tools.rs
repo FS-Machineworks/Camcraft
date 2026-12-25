@@ -12,12 +12,13 @@ use std::path::PathBuf;
 
 use camcraft_app::{model, my_tools as store, tool_body};
 use egui::accesskit::Role;
+use egui_kittest::kittest::NodeT;
 
 use super::super::tool_library_editor::{H, click_window_button, library_window};
 use super::super::tool_library_mockup::{HOLDER, seeded_in_holder};
 use super::*;
 use crate::egui_app::library_view::list::{ADD as STAR, REMOVE as UNSTAR};
-use crate::egui_app::tool_library_dialog::shelf_rows::{ALL, FAVOURITES, MY_TOOLS};
+use crate::egui_app::tool_library_dialog::shelf_rows::{ALL, FAVOURITES, MY_TOOLS, SHIPPED};
 use crate::egui_app::tool_library_dialog::{item_actions, list};
 use crate::state::{CommandKind, ToolSource};
 
@@ -106,6 +107,9 @@ fn a_document_tool_goes_into_my_tools_with_its_holder_and_comes_back_in_one_undo
     segment(&mut h, MY_TOOLS);
     let id = format!("mine:{name}");
     assert_eq!(ids(&h), std::slice::from_ref(&id), "My tools lists the user's tools only");
+    segment(&mut h, SHIPPED);
+    assert!(!ids(&h).is_empty() && !ids(&h).contains(&id), "Shipped lists none of them");
+    segment(&mut h, MY_TOOLS);
     select(&mut h, &id);
     let done = h.state().state.history.done_len();
     click_window_button(&mut h, list::ADD);
@@ -169,6 +173,11 @@ fn duplicate_makes_a_starred_copy_and_remove_asks_and_leaves_the_document_alone(
     open(&mut h, &dir, ToolSource::Catalog);
     let before = h.state().state.tool_names();
     select(&mut h, "EM-0800-4FL");
+    library_window(&h).get_by_role_and_label(Role::ComboBox, item_actions::MORE).click();
+    h.run_steps(3);
+    assert!(h.get_by_role_and_label(Role::Button, item_actions::REMOVE).accesskit_node().is_disabled(), "a shipped tool cannot be removed");
+    h.key_press(egui::Key::Escape);
+    h.run_steps(3);
     click_window_button(&mut h, item_actions::DUPLICATE);
     click_window_button(&mut h, item_actions::DUPLICATE);
     let names = || store::load(&store::library_path(&dir)).expect("reads").into_iter().map(|t| t.name).collect::<Vec<_>>();
@@ -186,6 +195,14 @@ fn duplicate_makes_a_starred_copy_and_remove_asks_and_leaves_the_document_alone(
     assert_eq!(names(), ["EM-0800-4FL"]);
     assert_eq!(h.state().state.session_prefs.library.favorite_tools, ["mine:EM-0800-4FL"], "its star went with it");
     assert_eq!(h.state().state.tool_names(), before);
+    // Another CamCraft changes the file: the next visit shows it.
+    segment(&mut h, ALL);
+    let mine = |h: &H| ids(h).iter().any(|id| id.starts_with("mine:"));
+    assert!(mine(&h));
+    std::fs::remove_file(store::library_path(&dir)).expect("the file goes");
+    open(&mut h, &dir, ToolSource::Catalog);
+    segment(&mut h, ALL);
+    assert!(!mine(&h) && !ids(&h).is_empty(), "a new visit reads the file again");
     let _ = std::fs::remove_dir_all(&dir);
 }
 
