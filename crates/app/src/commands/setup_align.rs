@@ -121,23 +121,31 @@ impl AlignPartToSetup {
     fn build(world: &World, setup: &str, alignment: Option<Location>, square: bool) -> Result<Self, CommandError> {
         let (prev, next) = change_of(world, setup, alignment)?;
         let stock = following_stock(world, setup, prev, next, square)?;
-        let mut carried = Vec::new();
-        for (child, c_prev, c_next) in crate::setup_relative::carried(world, setup, prev, next) {
-            let follow = |e: CommandError| {
-                let why = match e {
-                    CommandError::Invalid(m) => m,
-                    other => other.to_string(),
-                };
-                CommandError::Invalid(format!(
-                    "setup '{child}' is placed relative to '{setup}' and must follow the change, but {why}"
-                ))
+        let follow = |child: &str, e: CommandError| {
+            let why = match e {
+                CommandError::Invalid(m) => m,
+                other => other.to_string(),
             };
-            let c_next = c_next.map(|a| check_location(a, "the carried part alignment")).transpose().map_err(follow)?;
-            let stock = following_stock(world, &child, c_prev, c_next, false).map_err(follow)?;
-            let places = super::turn_places::Changes::setup(world, &child, c_prev, c_next, ride_of(&stock, c_prev, c_next)).map_err(follow)?;
+            CommandError::Invalid(format!(
+                "setup '{child}' is placed relative to '{setup}' and must follow the change, but {why}"
+            ))
+        };
+        // Each setup that turns, before any place is read: a block can come from
+        // a setup that turns in the same change (#8877).
+        let mut turned = vec![(setup.to_string(), next)];
+        let mut children = Vec::new();
+        for (child, c_prev, c_next) in crate::setup_relative::carried(world, setup, prev, next) {
+            let c_next = c_next.map(|a| check_location(a, "the carried part alignment")).transpose().map_err(|e| follow(&child, e))?;
+            turned.push((child.clone(), c_next));
+            children.push((child, c_prev, c_next));
+        }
+        let mut carried = Vec::new();
+        for (child, c_prev, c_next) in children {
+            let stock = following_stock(world, &child, c_prev, c_next, false).map_err(|e| follow(&child, e))?;
+            let places = super::turn_places::Changes::setup(world, &child, &turned, ride_of(&stock, c_prev, c_next)).map_err(|e| follow(&child, e))?;
             carried.push(Step { places, setup: child, prev: c_prev, next: c_next, stock });
         }
-        let places = super::turn_places::Changes::setup(world, setup, prev, next, ride_of(&stock, prev, next))?;
+        let places = super::turn_places::Changes::setup(world, setup, &turned, ride_of(&stock, prev, next))?;
         Ok(AlignPartToSetup { main: Step { places, setup: setup.to_string(), prev, next, stock }, carried })
     }
 

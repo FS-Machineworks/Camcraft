@@ -36,6 +36,14 @@ untag and the paste read the block in its own setup and in each setup that takes
 it. An operation in a different turned setup on that block can ask too: it is on
 the safe side.
 
+**The block can turn while the fixture stands still.** An operation on the stock
+of a fixture keeps its places at a turn, a paste and a change of the setup. Where
+its setup takes the block of the setup before it, that block turns with the part.
+The places cannot fit the fixture and the block, and nothing says which one is
+meant. So they stay, and the user is asked (`turn_places/block.rs`). A turn of the
+setup that has the block asks for the operations of the setups that take it. A
+setup with its own stock, and a linked setup that turns along, ask nothing.
+
 **A clamp asks nothing.** The user gives a tag to a clamp in most documents. So
 the tag of a body that no operation names, and that has no share of a stock with
 a part in it, asks nothing. A body that stands out of the stock has a share: the
@@ -59,6 +67,8 @@ in a turned setup: the user marks the model first, then imports it again.
 - An operation that is on the clipboard while its body gets the tag asks for its
   places at the paste. Its folder does not ask for the direction of the copies.
 - A file of an older version in which the places are already beside the body.
+- A new stock source for a setup, a new order of the setups or a new stock can
+  put a different block under the operation. These commands ask nothing, as before.
 - A tilted plane is a place of the document and stays. An operation with one is
   refused in a turned setup.
 

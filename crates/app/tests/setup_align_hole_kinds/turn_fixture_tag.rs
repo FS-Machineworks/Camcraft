@@ -4,8 +4,9 @@
 use super::turn_carried::on_the_part;
 use super::*;
 use camcraft_app::commands::turn_places::{DIRECTION, LOOSE, Places};
-use camcraft_app::commands::{ActivateSetup, CreateSetup, ImportFixture, MarkOperationReviewed, SetOperationSetup, TagFixture, UntagFixture};
+use camcraft_app::commands::{ActivateSetup, CreateSetup, ImportFixture, MarkOperationReviewed, SetOperationSetup, SetSetupStockSource, TagFixture, UntagFixture};
 use camcraft_app::schema::Operation;
+use camcraft_app::setup_stock::StockSource;
 
 const TOOL: &str = "EM-0400-2FL";
 const ENDS: [f64; 4] = [35.0, 0.0, 55.0, 0.0];
@@ -180,8 +181,9 @@ fn a_paste_reads_the_pose_of_a_fixture_without_the_turn_of_its_setup() {
 
 /// The source of the Slot is the stock of each setup: made from the jaw, or a
 /// box with the jaw in it and the part away from it. One of the setups is turned.
-/// A jaw with a tag does not turn, so its places stay. With a part that turns too,
-/// they go along and ask, as at a turn of the setup.
+/// A jaw with a tag does not turn, so its places stay. Setup2 takes the block of
+/// Setup1, and that turns, so they ask. With a part that turns too, they go along
+/// and ask, as at a turn of the setup.
 #[test]
 fn a_new_setup_reads_the_fixture_in_its_stock_without_the_turn() {
     let mut bad = Vec::new();
@@ -216,11 +218,11 @@ fn a_new_setup_reads_the_fixture_in_its_stock_without_the_turn() {
             (ends(&op), said)
         };
         let right = if away == 0.0 {
-            near(got, on_the_jaw(&world, "Setup2")) && near(got, before) == tagged && said.is_empty()
+            near(got, on_the_jaw(&world, "Setup2")) && near(got, before) == tagged && said == if tagged { vec![LOOSE] } else { vec![] }
         } else {
             !near(got, before) && said == [LOOSE]
         };
-        let held = away == 0.0 || way == "paste" || posts(&world, &mut h).is_err();
+        let held = said.is_empty() || way == "paste" || posts(&world, &mut h).is_err();
         if !(right && held) {
             bad.push(format!("tagged={tagged} away={away} {turned} turned, {way}: {before:?} to {got:?}, {said:?}, held={held}"));
         }
@@ -259,10 +261,12 @@ fn a_tag_asks_where_the_places_can_belong_to_the_body_and_only_there() {
 
 /// The stock of Setup1 is made from the jaw, which has a tag. Setup2 has a box
 /// with the jaw in it and the part away from it. No body turned in Setup1. Where
-/// Setup2 is turned, the part turns there, so the places go along and ask.
+/// Setup2 is turned, the part turns there, so the places go along and ask. Where
+/// it is not, the places stay, and they ask when Setup2 takes the turned block.
 #[test]
 fn a_new_setup_with_a_second_body_asks() {
-    for (first, second, way) in [(false, true), (true, true), (true, false)].into_iter().flat_map(|(a, b)| ["paste", "move"].map(|w| (a, b, w))) {
+    let rows = [(false, true, false), (true, true, false), (true, false, false), (true, false, true)];
+    for (first, second, own, way) in rows.into_iter().flat_map(|(a, b, o)| ["paste", "move"].map(|w| (a, b, o, w))) {
         let (world, mut h) = slot_on_a_jaw(true, if first { TURNS[0] } else { [0.0; 3] }, -120.0);
         if second {
             h.execute(&world, AlignPartToSetup::angles(&world, "Setup2", TURNS[0]).expect("turn Setup2"));
@@ -273,6 +277,9 @@ fn a_new_setup_with_a_second_body_asks() {
         for (setup, (shape, at)) in [("Setup1", made), ("Setup2", block)] {
             h.execute(&world, ActivateSetup::new(&world, Some(setup)).expect("activate"));
             h.execute(&world, SetStock::new(&world, shape, at).expect("stock"));
+        }
+        if own {
+            h.execute(&world, SetSetupStockSource::new(&world, "Setup2", StockSource::Own).expect("own stock"));
         }
         let mut op = Operation { src: SrcRef::Stock, ..op_of(&world, "Cut") };
         entity(&world, "Cut").entity_view(&world).set(op.clone());
@@ -288,8 +295,8 @@ fn a_new_setup_with_a_second_body_asks() {
             places.place(&world, "Cut2", &mut op, &mut said).expect("place");
             (ends(&op), said)
         };
-        let row = format!("turned: Setup1={first} Setup2={second}, {way}: {before:?} to {got:?}, {said:?}");
-        assert_eq!(said, if second { vec![LOOSE] } else { vec![] }, "{row}");
+        let row = format!("turned: Setup1={first} Setup2={second}, own={own}, {way}: {before:?} to {got:?}, {said:?}");
+        assert_eq!(said, if own { vec![] } else { vec![LOOSE] }, "{row}");
         assert_eq!(near(got, before), !second, "{row}");
     }
 }
