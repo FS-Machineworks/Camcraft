@@ -51,6 +51,11 @@ answered with the new link, and not with the one in the world. A turn or a link
 can also give a setup another block that stands as before. Where the operation can
 cut a fixture, this asks too. An equal block at the same place is the same one.
 
+**The delete of a setup asks the same question.** The setup after it then stands
+behind another setup, or is the first, and can take another block. It is not
+refused, as a new order of the setups is (`ReorderSetup`): the delete of an empty
+setup was always accepted, and the check of the places is what the user must do.
+
 **A clamp asks nothing.** The user gives a tag to a clamp in most documents. So
 the tag of a body that no operation names, and that has no share of a stock with
 a part in it, asks nothing. A body that stands out of the stock has a share: the
@@ -74,8 +79,9 @@ in a turned setup: the user marks the model first, then imports it again.
 - An operation that is on the clipboard while its body gets the tag asks for its
   places at the paste. Its folder does not ask for the direction of the copies.
 - A file of an older version in which the places are already beside the body.
-- A new stock source for a setup, a new order of the setups or a new stock can
-  put a different block under the operation. These commands ask nothing, as before.
+- A new stock source for a setup or a new stock can put a different block under
+  the operation. These commands ask nothing, as before. A new order of the setups
+  cannot: `ReorderSetup` refuses a move that changes which block a setup takes.
 - A turn or a link that gives a setup another block, while the operation can cut
   only parts before it. It asks nothing, as before.
 - A tilted plane is a place of the document and stays. An operation with one is

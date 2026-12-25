@@ -2,7 +2,8 @@
 //! with the part (`setup_relative::transform_between`), and a fixture stands
 //! still. An operation on the stock of a fixture keeps its places, so it can
 //! come to stand beside the block that it cuts: then the user is asked. A turn or
-//! a link can also give the setup another block: the same question.
+//! a link can also give the setup another block: the same question. So can the
+//! delete of the setup before it.
 //! Provenance: our own fixture and setup frame laws.
 
 use flecs_ecs::prelude::World;
@@ -28,6 +29,9 @@ pub(in crate::commands) struct Next {
     /// A setup that is linked to the setup before it takes the block from there,
     /// also where the two hold the part alike (`setup_stock::implicit`).
     pub(in crate::commands) link: Option<Link>,
+    /// The setup that goes away. The setup after it then stands behind another
+    /// one, or is the first.
+    pub(in crate::commands) gone: Option<String>,
 }
 
 impl Next {
@@ -38,6 +42,12 @@ impl Next {
     fn relative_to(&self, world: &World, name: &str) -> Option<String> {
         self.link.as_ref().filter(|(n, _)| n == name).map_or_else(|| setup_relative::relative_to(world, name), |(_, to)| to.clone())
     }
+
+    /// The setup before `name` (`setup_stock::previous`), past the one that goes.
+    fn previous(&self, world: &World, name: &str) -> Option<String> {
+        let before = setup_stock::previous(world, name)?;
+        if self.gone.as_ref() == Some(&before) { setup_stock::previous(world, &before) } else { Some(before) }
+    }
 }
 
 impl Changes {
@@ -45,7 +55,16 @@ impl Changes {
     /// give a setup another block.
     pub(in crate::commands) fn link(world: &World, name: &str, to: Option<&str>) -> Result<Self, CommandError> {
         let next = Next { link: Some((name.to_owned(), to.map(str::to_owned))), ..Next::default() };
-        Self::collect(world, Vec::new(), |_| Ok(None), |op| block_changes(world, op, &next), false)
+        Self::block(world, &next)
+    }
+
+    /// The delete of a setup, which turns no setup either.
+    pub(in crate::commands) fn without(world: &World, name: &str) -> Result<Self, CommandError> {
+        Self::block(world, &Next { gone: Some(name.to_owned()), ..Next::default() })
+    }
+
+    fn block(world: &World, next: &Next) -> Result<Self, CommandError> {
+        Self::collect(world, Vec::new(), |_| Ok(None), |op| block_changes(world, op, next), false)
     }
 }
 
@@ -53,8 +72,8 @@ impl Changes {
 /// that has it. A block of its own is not turned.
 ///
 /// The walk is the one of `setup_stock::walk_carried_origin`, which reads only
-/// the world as it is: a turn or a link can also make a setup take the block, or
-/// leave it.
+/// the world as it is: a turn, a link or a delete can also make a setup take the
+/// block, or leave it.
 pub(super) fn turn_in(world: &World, declared: Option<&str>, next: &Next) -> Location {
     origin_in(world, declared, next).map_or_else(Location::default, |(_, turn)| turn)
 }
@@ -64,7 +83,7 @@ fn origin_in(world: &World, declared: Option<&str>, next: &Next) -> Option<(Stri
     let target = setup::effective(world, declared)?;
     let mut origin = target.clone();
     for _ in setup::names(world) {
-        let Some(before) = setup_stock::previous(world, &origin) else { break };
+        let Some(before) = next.previous(world, &origin) else { break };
         let carries = match setup_stock::stored(world, &origin) {
             Some(pick) => pick == StockSource::FromPrevious,
             None => next.relative_to(world, &origin).as_ref() == Some(&before) || !setup_relative::same(next.held(world, &before), next.held(world, &origin)),

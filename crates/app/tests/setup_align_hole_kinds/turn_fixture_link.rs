@@ -1,12 +1,13 @@
 //! #8877: a link says which block a setup cuts (`setup_stock::implicit`). So a
-//! link or an unlink can turn the block under a fixture that stands still.
-//! Provenance: the pre-reads of #9027 at `83993ceeb7`, over the parent suite.
+//! link or an unlink can turn the block under a fixture that stands still. So can
+//! the delete of the setup before it.
+//! Provenance: the pre-reads of #9027 at `83993ceeb7` and `9391743490`, over the parent suite.
 use super::turn_fixture_tag::{TURNS, ends, entity, notes, op_of, posts, slot_on_a_jaw};
 use super::*;
 use camcraft_app::commands::turn_places::LOOSE;
-use camcraft_app::commands::{ActivateSetup, CreateSetup, SetOperationSetup, SetSetupRelative};
+use camcraft_app::commands::{ActivateSetup, CreateSetup, DeleteSetup, SetOperationSetup, SetSetupStockSource, SetSetupRelative};
 use camcraft_app::schema::{Operation, OperationMeta};
-use camcraft_app::setup_stock::uses_carried_stock;
+use camcraft_app::setup_stock::{StockSource, uses_carried_stock};
 
 /// Setup2 holds the part turned and takes the block of Setup1. The Slot is in
 /// Setup3, or in Setup4 behind it, on a stock that is made from the jaw. The jaw
@@ -24,6 +25,8 @@ fn a_link_or_an_unlink_that_turns_the_carried_block_asks() {
         ("Setup3", "link", TURNS[0], still, true, true),
         ("Setup3", "unlink", TURNS[0], still, false, true),
         ("Setup4", "link", still, still, true, true),
+        // Setup4 is linked to Setup3 and turns along.
+        ("Setup4", "link", still, TURNS[1], true, true),
         // Controls: Setup3 leaves the carried block for its own, which stands as
         // the jaw does. Setup3 takes the block of Setup1 as Setup1 holds it.
         ("Setup3", "turn", still, TURNS[0], false, false),
@@ -106,6 +109,67 @@ fn a_turn_or_a_link_that_gives_a_setup_another_block_asks() {
         let post = posts(&world, &mut h);
         if !(said == want && got == before && back && (want.is_empty() || post.is_err())) {
             bad.push(format!("{way}, block from the {source}: {before:?} to {got:?}, {said:?}, undo/redo={back}, post={:?}", post.map(|_| "posts")));
+        }
+    }
+    assert!(bad.is_empty(), "{} rows:\n{}", bad.len(), bad.join("\n"));
+}
+
+/// An empty setup before Setup3 is deleted. The Slot is in Setup3, on a stock that is made
+/// from the jaw. The jaw has a tag.
+///
+/// Each row: how Setup1, Setup2 and Setup3 hold the part, the setup that
+/// has the pick "its own stock", the setup that is deleted, whether Setup3 takes a
+/// block before and after it, and whether the block under the Slot turned.
+#[test]
+fn a_delete_of_a_setup_that_turns_the_carried_block_asks() {
+    let (still, turned) = ([0.0; 3], TURNS[0]);
+    let rows = [
+        // Setup3 cuts its own block, and then the turned one of Setup1.
+        ([still, turned, turned], None, "Setup2", false, true, true),
+        // Setup3 cuts the turned block of Setup2, and then its own.
+        ([still, turned, still], Some("Setup2"), "Setup2", true, false, true),
+        // The block of Setup1, and then the one of Setup2: another turn.
+        ([still, turned, TURNS[1]], None, "Setup1", true, true, true),
+        // Controls: the block of Setup1 as Setup1 holds it, and then an equal one.
+        ([still, turned, still], None, "Setup2", true, false, false),
+        // The block of Setup2 in the two states.
+        ([turned, turned, still], None, "Setup1", true, true, false),
+        // Setup3 has its own stock, whatever stands before it.
+        ([still, turned, turned], Some("Setup3"), "Setup2", false, false, false),
+    ];
+    let mut bad = Vec::new();
+    for (holds, own, gone, takes, then, asks) in rows {
+        let row = format!("{holds:?} own={own:?} without {gone}");
+        let (world, mut h) = slot_on_a_jaw(true, still, 0.0);
+        h.execute(&world, CreateSetup::new(&world, None, None).expect("Setup3"));
+        for name in ["Setup1", "Setup2", "Setup3"] {
+            h.execute(&world, ActivateSetup::new(&world, Some(name)).expect("activate"));
+            let shape = StockShape::FromModel { source: "jaw".into() };
+            h.execute(&world, SetStock::new(&world, shape, Location::default()).expect("stock"));
+        }
+        for (name, deg) in ["Setup1", "Setup2", "Setup3"].into_iter().zip(holds) {
+            // Only a setup that takes a block now accepts this pick.
+            if name == "Setup3" && let Some(own) = own {
+                h.execute(&world, SetSetupStockSource::new(&world, own, StockSource::Own).expect("the stock pick"));
+            }
+            if deg != still {
+                h.execute(&world, AlignPartToSetup::angles(&world, name, deg).expect("turn"));
+            }
+        }
+        let on_stock = Operation { src: SrcRef::Stock, ..op_of(&world, "Cut") };
+        entity(&world, "Cut").entity_view(&world).set(on_stock);
+        h.execute(&world, SetOperationSetup::new(&world, "Cut", Some("Setup3")).expect("Setup3"));
+        entity(&world, "Cut").entity_view(&world).set(OperationMeta::default());
+        let before = ends(&op_of(&world, "Cut"));
+        assert_eq!(uses_carried_stock(&world, Some("Setup3")), takes, "{row}");
+        h.execute(&world, DeleteSetup::new(&world, gone).expect("an empty setup"));
+        assert_eq!(uses_carried_stock(&world, Some("Setup3")), then, "{row}");
+        let (got, said) = (ends(&op_of(&world, "Cut")), notes(&world, "Cut"));
+        let want: &[&str] = if asks { &[LOOSE] } else { &[] };
+        let back = h.undo(&world) && notes(&world, "Cut").is_empty() && h.redo(&world) && notes(&world, "Cut") == said;
+        let post = posts(&world, &mut h);
+        if !(said == want && got == before && back && (!asks || post.is_err())) {
+            bad.push(format!("{row}: {before:?} to {got:?}, {said:?}, undo/redo={back}, post={:?}", post.map(|_| "posts")));
         }
     }
     assert!(bad.is_empty(), "{} rows:\n{}", bad.len(), bad.join("\n"));
