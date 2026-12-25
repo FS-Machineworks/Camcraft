@@ -14,6 +14,9 @@ use crate::tools::Tool;
 use crate::units;
 use flecs_ecs::prelude::World;
 
+/// The head of the note on a Face whose incoming stock cannot be read.
+const FLOOR_UNREAD: &str = "the stock that the earlier setups left cannot be read, so Cut Z was checked only against the bottom of the uncut stock. The real bottom can be higher: check that Cut Z is not below it";
+
 /// Two opposite corners of a box.
 type Bounds = (Point3, Point3);
 
@@ -41,18 +44,25 @@ pub(super) fn planned_tool(tool: Tool, params: &OpParams) -> Tool {
 
 /// The bounds of the body that the earlier setups left for this Face. The
 /// stock box of such a setup is the block before the first cut, so turned
-/// over it still holds what was faced away. `None` for another kind, for a
-/// setup with its own stock, and for a body that cannot be read: the uncut
-/// box judges then.
-pub(super) fn entered_bounds(world: &World, params: &OpParams, op_name: &str, setup: Option<&str>, tool_r: f64) -> Option<Bounds> {
+/// over it still holds what was faced away. `None` for another kind and for a
+/// setup with its own stock. A body that cannot be read (a tilted cut ahead)
+/// gives no bounds and the note [`FLOOR_UNREAD`] for the path: the uncut box
+/// judges then, and the real bottom can be higher.
+pub(super) fn entered_bounds(
+    world: &World,
+    params: &OpParams,
+    op_name: &str,
+    setup: Option<&str>,
+    tool_r: f64,
+) -> (Option<Bounds>, Option<String>) {
     if !matches!(params, OpParams::Face { .. }) {
-        return None;
+        return (None, None);
     }
     match crate::rest::entered_body(world, op_name, setup, tool_r) {
-        Ok(body) => body.and_then(|(_, b)| b.holding_bounds()),
+        Ok(body) => (body.and_then(|(_, b)| b.holding_bounds()), None),
         Err(e) => {
             tracing::warn!(op = %op_name, "the carried body is unreadable, Cut Z is judged against its uncut block: {e}");
-            None
+            (None, Some(format!("{FLOOR_UNREAD} ({e})")))
         }
     }
 }

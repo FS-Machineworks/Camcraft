@@ -140,6 +140,41 @@ fn second_setup(turned: bool) -> (World, History) {
     (world, h)
 }
 
+/// A Face tilted 45 degrees in Setup1, after `Top`. The column grid does not
+/// model a tilted cut, so the body that Setup1 leaves cannot be read.
+fn tilted_in_setup1(world: &World, h: &mut History) {
+    h.execute(world, ActivateSetup::new(world, Some("Setup1")).expect("activate"));
+    let mut p = face(4.0, Height::fixed(35.0), 60.0);
+    if let OpParams::Face { tilt, .. } = &mut p {
+        *tilt = Some(Tilt { basis_version: 1, a_deg: 45.0, b_deg: 0.0, origin: [0.0; 3] });
+    }
+    h.execute(world, CreateOperation::new(world, "Tilted", "T", SrcRef::Stock, p).expect("Tilted"));
+    h.execute(world, GenerateOperation::new(world, "Tilted").expect("Tilted generates"));
+    h.execute(world, ActivateSetup::new(world, Some("Setup2")).expect("activate"));
+}
+
+#[test]
+fn a_face_after_a_tilted_cut_says_that_the_stock_bottom_was_not_read() {
+    const UNREAD: &str = "cannot be read, so Cut Z was checked only against the bottom of the uncut stock";
+    let said = |p: &Toolpath| p.notes.iter().any(|n| n.contains(UNREAD));
+    for (turned, uncut) in [(false, -2.0), (true, -8.0)] {
+        // Turned over, the rows at +0 and +3.9 are under the face that Setup1
+        // made: the uncut block cannot refuse them, so the path must say so.
+        for (off, legal) in [(20.0, true), (3.9, true), (0.0, true), (-0.01, false)] {
+            let (world, mut h) = second_setup(turned);
+            tilted_in_setup1(&world, &mut h);
+            match cut(&world, &mut h, face(4.0, Height::fixed(uncut + off), uncut + 60.0)) {
+                Ok(path) => assert!(legal && said(&path), "turned {turned}, {off}: {:?}", path.notes),
+                Err(why) => assert!(!legal && why.contains(UNDER), "turned {turned}, {off}: {why}"),
+            }
+        }
+        // The control: with no tilted cut the body is read, and nothing is said.
+        let (world, mut h) = second_setup(turned);
+        let path = cut(&world, &mut h, face(4.0, Height::fixed(uncut + 20.0), uncut + 60.0)).expect("legal");
+        assert!(!said(&path), "turned {turned}: {:?}", path.notes);
+    }
+}
+
 #[test]
 fn a_face_on_the_stock_of_an_earlier_setup_reads_what_that_setup_left() {
     for turned in [false, true] {

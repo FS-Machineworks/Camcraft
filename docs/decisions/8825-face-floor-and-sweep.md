@@ -11,8 +11,10 @@
    setup, or the body that the earlier setups left. The height "Bottom of
    stock" gives the block before the first cut. Turned over, that is under the
    real bottom, so the refusal does not use it alone. If the body cannot be
-   read, the uncut block is used, and the log says so. A tilted Face reads the
-   bottom along its own tool axis. Without a stock there is no verdict.
+   read (for example after a tilted cut in the earlier setup), the uncut block
+   is used, and a note on the path says that the real bottom can be higher.
+   A tilted Face reads the bottom along its own tool axis. Without a stock
+   there is no verdict.
 3. The refusal also applies when a plate or a vise is modelled under the stock.
 4. (#8826) A Face plans with the widest diameter that the cutter sweeps, also
    when the tool is typed at the nominal size of its body. The descent, the
@@ -31,6 +33,8 @@ diameter (#8054).
   confirm. A user with wrong stock corrects the stock.
 - *Only a note, as for a through drill* - dropped: a drill must break through,
   and a Face does not.
+- *Refuse each Face when the body cannot be read* - dropped: it also stops a
+  legal Face after any 3+2 cut, and that Cut Z is wrong is not known.
 - *Refuse a diameter below the widest sweep (#8826)* - dropped: it refuses the
   size on the box, and it changes tools that other operations use.
 - *Change `Tool::diameter` for each operation* - dropped here: it moves the
