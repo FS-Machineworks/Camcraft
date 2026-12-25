@@ -25,6 +25,8 @@ use camcraft_motion::path_picks::PathPicks;
 use camcraft_motion::tools::ToolGeom;
 use camcraft_motion::verify::{AvoidItem, AvoidSpec, Cutter};
 
+#[path = "contour_avoid_ring_start/helix_transition.rs"]
+mod helix_transition;
 #[path = "contour_avoid_ring_start/lead_height.rs"]
 mod lead_height;
 
