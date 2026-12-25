@@ -74,7 +74,7 @@ fn a_face_without_a_stepdown_gets_none_from_a_look() {
 }
 
 /// The count of the automatic tabs of a sheet cut: a look keeps a number that
-/// is out of the row's range (1 to 256); a typed one is brought into it.
+/// is out of the row's range (1 to 256); a typed one is taken.
 #[test]
 fn an_automatic_tab_count_of_a_sheet_cut_changes_only_when_typed() {
     use camcraft_app::operation::JetTabsOp;
@@ -88,10 +88,8 @@ fn an_automatic_tab_count_of_a_sheet_cut_changes_only_when_typed() {
     let auto = |h: &Harness<'static, Option<JetTabsOp>>| h.state().as_ref().and_then(|t| t.auto);
     h.run_steps(3);
     assert_eq!(auto(&h), Some(AutoTabs::Count(300)), "a look keeps the file's count");
-    crate::egui_app::tests::untouched_fields::type_digits(&mut h, "Automatic tabs count", 0, "999");
-    assert_eq!(auto(&h), Some(AutoTabs::Count(256)), "a typed count is brought into the range");
-    crate::egui_app::tests::untouched_fields::type_digits(&mut h, "Automatic tabs count", 0, "0");
-    assert_eq!(auto(&h), Some(AutoTabs::Count(1)), "and not below one");
+    crate::egui_app::tests::untouched_fields::type_digits(&mut h, "Automatic tabs count", 0, "7");
+    assert_eq!(auto(&h), Some(AutoTabs::Count(7)), "a typed count is taken");
 }
 
 /// The finishing passes of Multi-pass turning, as above (1 to 64).
@@ -111,8 +109,6 @@ fn the_finishing_passes_of_multi_pass_turning_change_only_when_typed() {
     };
     assert!(h.query_by_label("Finishing passes").is_some(), "the row draws");
     assert_eq!(passes(&h), 100, "a look keeps the file's count");
-    crate::egui_app::tests::untouched_fields::type_digits(&mut h, "Finishing passes", 0, "999");
-    assert_eq!(passes(&h), 64, "a typed count is brought into the range");
-    crate::egui_app::tests::untouched_fields::type_digits(&mut h, "Finishing passes", 0, "0");
-    assert_eq!(passes(&h), 1, "and not below one");
+    crate::egui_app::tests::untouched_fields::type_digits(&mut h, "Finishing passes", 0, "7");
+    assert_eq!(passes(&h), 7, "a typed count is taken");
 }

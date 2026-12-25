@@ -297,3 +297,34 @@ fn a_typed_number_ends_when_its_unit_or_its_zero_changes() {
         assert!(h.query_by_label(FRAME_CHANGED).is_none(), "the word goes with the next number");
     }
 }
+
+/// The field of a height that is drawn and not edited writes nothing: a stored
+/// number with more digits than the field keeps every bit; an edit writes.
+#[test]
+fn an_untouched_shifted_field_keeps_the_stored_bits() {
+    let mut offset = 0.123_456_789_123_4_f64;
+    shifted_field(&mut offset, 32.1, |_| {});
+    assert_eq!(offset.to_bits(), 0.123_456_789_123_4_f64.to_bits());
+    shifted_field(&mut offset, 32.1, |typed| *typed = 1.0);
+    assert!((offset - 33.1).abs() < 1e-9, "a typed number is stored: {offset}");
+}
+
+/// Read 9, the other half: text under the caret stays when another writer (an
+/// agent, an undo) changes the field, and its number is the one that lands.
+#[test]
+fn a_typed_text_stays_when_another_writer_changes_the_field() {
+    let mut h = heights_tab(page(32.0));
+    h.run();
+    let bottom = |h: &Harness<'static, State>, f: &dyn Fn(&egui_kittest::Node<'_>)| f(&h.query_all_by_role_and_label(Role::SpinButton, "Value").nth(2).expect("the bottom"));
+    bottom(&h, &|n| n.click());
+    h.run_steps(2);
+    bottom(&h, &|n| n.type_text("-40"));
+    h.run_steps(2);
+    if let OpParams::Pocket { bottom_z, .. } = &mut h.state_mut().op_ui.params {
+        bottom_z.offset = -11.0;
+    }
+    h.run_steps(3);
+    h.key_press(egui::Key::Enter);
+    h.run_steps(3);
+    assert!((stored(h.state())[2].offset - (32.0 - 40.0)).abs() < 1e-9, "{:?}", stored(h.state()));
+}
