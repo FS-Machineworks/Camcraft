@@ -23,6 +23,8 @@ mod pattern;
 pub use pattern::{DIRECTION, review_notes};
 pub(crate) use pattern::{Folders, checked, folders as turned_folders, reviewed, waits, write as write_folders};
 pub(crate) use holes::{Review, check_loaded, follows, generation_refusal, held};
+mod shapes;
+pub use shapes::SHAPE;
 #[cfg(test)]
 mod frame_table_tests;
 #[cfg(test)]
@@ -42,6 +44,7 @@ pub struct Places {
     /// Where each body lay that the operation can cut.
     lay: bodies::Lay,
     holes: holes::Recognised,
+    shapes: shapes::Shapes,
 }
 
 /// The frame in which the places of an operation are stated. The turn, the
@@ -93,12 +96,15 @@ impl Places {
     pub fn copy(world: &World, op: &Operation) -> Self {
         let setup = op.setup.as_deref();
         let part = bodies::part_of(world, op, setup);
-        Self { pose: pose(world, op, setup, &part), part, lay: bodies::Lay::of(world, op), holes: holes::Recognised::of(world, op) }
+        let pose = pose(world, op, setup, &part);
+        Self { pose, part, lay: bodies::Lay::of(world, op), holes: holes::Recognised::of(world, op), shapes: shapes::Shapes::of(world, op) }
     }
 
     /// Re-express a copy before validating it in the target setup.
     pub fn place(&self, world: &World, name: &str, op: &mut Operation, notes: &mut Vec<String>) -> Result<(), CommandError> {
         let part = bodies::part_now(world, op, &self.part);
+        // First: a return below must not skip it.
+        self.shapes.check(world, op, (&self.part, &part), notes);
         // A body moved since the copy, or the operation goes to another one
         // that nothing names: no list of fields says what went along.
         let asks = self.lay.moved(world) || self.lay.differs(world, op, &self.part, &part);
