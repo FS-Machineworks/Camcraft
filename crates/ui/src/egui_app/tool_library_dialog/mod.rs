@@ -165,20 +165,19 @@ fn page(ui: &mut Ui, state: &mut State) {
     }
 }
 
-/// Do what the frame was asked. Back and Cancel drop the drafts of a
-/// component or a holder, as the old way back did; #8275: the tool editor
-/// asks first while one of its drafts is not applied (`leave_prompt`).
+/// Do what the frame was asked. #8275: each way out that would drop an edit
+/// that is not applied asks first, from every page, for the Holders page and
+/// a holder's form keep the open tool editor behind them (`leave_prompt`).
+/// Only Cancel of a component or a holder drops its draft: it says so.
 fn act(state: &mut State, face: &frame::Face, ask: frame::Ask) {
     use frame::{Ask, Face};
     match (ask, face) {
+        (Ask::Page(_), _) if component_edit::changed(state) => leave_prompt::leave(state, LeaveEditor::Form),
         (Ask::Page(p), _) => {
             state.show_library_page(p);
-            if let Some(v) = state.tool_library.as_mut() {
-                v.component_edit = None;
-            }
+            component_edit::close(state);
         }
-        // #8275: the tool editor asks before it drops an unapplied draft.
-        (Ask::Source(_), Face::Tool { .. }) if !state.unapplied_drafts().is_empty() => leave_prompt::leave(state, LeaveEditor::List),
+        (Ask::Source(_), _) if leave_prompt::waits(state, &LeaveEditor::List) => leave_prompt::leave(state, LeaveEditor::List),
         (Ask::Source(source), _) => {
             state.show_library_page(LibraryPage::Tools);
             state.close_tool_in_library();
@@ -188,9 +187,9 @@ fn act(state: &mut State, face: &frame::Face, ask: frame::Ask) {
                 v.source = source;
             }
         }
-        (Ask::Close, Face::Tool { .. }) => leave_prompt::leave(state, LeaveEditor::Window),
-        (Ask::Close, _) => state.close_tool_library(),
-        (Ask::Back | Ask::Cancel, Face::Component(_) | Face::UserHolder { .. }) => component_edit::close(state),
+        (Ask::Close, _) => leave_prompt::leave(state, LeaveEditor::Window),
+        (Ask::Back, Face::Component(_) | Face::UserHolder { .. }) => leave_prompt::leave(state, LeaveEditor::Form),
+        (Ask::Cancel, Face::Component(_) | Face::UserHolder { .. }) => component_edit::close(state),
         (Ask::Back | Ask::Cancel, Face::Tool { .. }) => leave_prompt::leave(state, LeaveEditor::List),
         // The component list: back to the tools that can be added.
         (Ask::Back, Face::List(..)) => {
