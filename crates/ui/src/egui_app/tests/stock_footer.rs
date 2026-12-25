@@ -8,6 +8,8 @@ use super::*;
 mod stock_confirm;
 #[path = "stock_hidden_values.rs"]
 mod stock_hidden_values;
+#[path = "setup_commit_order.rs"]
+mod setup_commit_order;
 use camcraft_app::stock::StockShape;
 
 #[test]
