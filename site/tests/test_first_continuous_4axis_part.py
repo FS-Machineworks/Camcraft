@@ -34,9 +34,11 @@ IN = 25.4
 # Each label the page prints in bold, and the source that draws it.
 UI_STRINGS = {
     "Open": UI + "panes/table.rs",
-    "Model": UI + "panes/table.rs",
-    "Stock": UI + "panes/table.rs",
+    "File": UI + "panes/table.rs",
+    "Import model…": UI + "panes/table.rs",
     "Origin": UI + "panes/table.rs",
+    "Setup": UI + "panes/table.rs",
+    "Stock": UI + "panes/table.rs",
     "Tools": UI + "panes/table.rs",
     "Post": UI + "panes/table.rs",
     "Paths": UI + "panes/table.rs",
@@ -47,7 +49,8 @@ UI_STRINGS = {
     "Program units": UI + "post_options.rs",
     "Inches": "crates/geometry/src/geometry/units.rs",
     "Box": UI + "stock_page.rs",
-    "Apply": UI + "stock_page/footer.rs",
+    "Stock": UI + "panes/table.rs",
+    "Fixed size": UI + "stock_page.rs",
     "Length (X)": UI + "stock_page.rs",
     "Width (Y)": UI + "stock_page.rs",
     "Height (Z)": UI + "stock_page.rs",
