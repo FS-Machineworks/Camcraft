@@ -310,6 +310,7 @@ impl PostWarningKind {
 /// chip load pairs (#8143), the seats that were not checked (#8305), any
 /// fixture clearance below threshold (#7223), and the fixtures the real
 /// faces judged, named with their recorded mesh error (#8467).
+#[allow(clippy::too_many_arguments)] // one list per warning kind; the order is the order every post reports them
 pub(super) fn posted_warnings(
     mismatch: Option<String>,
     notices: Vec<String>,
