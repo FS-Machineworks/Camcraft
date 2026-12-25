@@ -219,7 +219,24 @@ fn a_tilted_cut_in_the_same_hold_is_refused_by_name() {
     assert!(why.contains("posed moves are not modelled"), "{why}");
 }
 
-/// Setup1 clears the block down to Z10. In a new block of Setup2 all of it
+/// A plate 40 x 40 x 20 with a pocket 20 x 20 down to Z10, open at the top.
+fn plate_with_pocket() -> camcraft_app::geometry::Mesh {
+    use camcraft_app::geometry::{Mesh, Triangle, cube};
+    let ring = |r: f64, z: f64| [(-r, -r), (r, -r), (r, r), (-r, r)].map(|(x, y)| Point3::new(x, y, z));
+    let mut facets = cube(Point3::new(-20.0, -20.0, 0.0), Point3::new(20.0, 20.0, 20.0)).facets;
+    facets.retain(|t| !t.vertices.iter().all(|v| v.z == 20.0));
+    let (rim, edge, floor) = (ring(20.0, 20.0), ring(10.0, 20.0), ring(10.0, 10.0));
+    let mut quad = |a, b, c, d| facets.extend([Triangle::new(a, b, c), Triangle::new(a, c, d)]);
+    for k in 0..4 {
+        let n = (k + 1) % 4;
+        quad(rim[k], rim[n], edge[n], edge[k]);
+        quad(edge[k], edge[n], floor[n], floor[k]);
+    }
+    quad(floor[0], floor[1], floor[2], floor[3]);
+    Mesh::from_facets(facets)
+}
+
+/// Setup1 clears the pocket down to Z10. In a new block of Setup2 all of it
 /// stands, so the rest pocket of Setup3 cuts it again. In the same block
 /// nothing is left.
 #[test]
@@ -234,11 +251,11 @@ fn a_rest_pocket_cuts_the_new_block_and_not_the_cleared_one() {
     };
     for new_block in [true, false] {
         let (world, mut h) = two(None, StockSource::FromPrevious);
-        turned(&world, &mut h, if new_block { StockSource::Own } else { StockSource::FromPrevious });
+        turned_part(&world, &mut h, if new_block { StockSource::Own } else { StockSource::FromPrevious }, plate_with_pocket());
         next(&world, &mut h, "Setup2", "Setup3", Some(StockSource::FromPrevious));
         for (name, setup, rest) in [("Pocket1", "Setup1", false), ("Pocket3", "Setup3", true)] {
             h.execute(&world, ActivateSetup::new(&world, Some(setup)).expect("activate"));
-            h.execute(&world, CreateOperation::new(&world, name, "EM-0400-2FL", SrcRef::Stock, pocket(rest)).expect("pocket"));
+            h.execute(&world, CreateOperation::new(&world, name, "EM-0400-2FL", SrcRef::Entity("part".into()), pocket(rest)).expect("pocket"));
         }
         generate(&world, &mut h, "Pocket1").expect("the first pocket");
         let made = generate(&world, &mut h, "Pocket3");

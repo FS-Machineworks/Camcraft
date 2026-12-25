@@ -200,8 +200,11 @@ fn pick(world: &World, h: &mut History, name: &str, source: StockSource) {
 
 /// Setup2 holds the part turned by 90 degrees about Z.
 fn turned(world: &World, h: &mut History, source: StockSource) {
+    turned_part(world, h, source, camcraft_app::geometry::cube(Point3::new(-25.0, -25.0, 0.0), Point3::new(25.0, 25.0, 5.0)));
+}
+
+fn turned_part(world: &World, h: &mut History, source: StockSource, part: camcraft_app::geometry::Mesh) {
     off(world, h);
-    let part = camcraft_app::geometry::cube(Point3::new(-25.0, -25.0, 0.0), Point3::new(25.0, 25.0, 5.0));
     h.execute(world, ImportModel::from_mesh("part", part));
     h.execute(world, AlignPartToSetup::angles(world, "Setup2", [0.0, 0.0, 90.0]).expect("turn"));
     pick(world, h, "Setup2", source);
