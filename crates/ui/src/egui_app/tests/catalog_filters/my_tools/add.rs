@@ -1,6 +1,6 @@
 //! #7637: "Add to document" for a tool of My tools, through the window. A
 //! copy of a shipped tool lands as the shipped tool does (the speed of the
-//! machine, its default holder, the row of the material); a stored holder and
+//! machine, its default holder), with and without a material of the document; a stored holder and
 //! a typed speed stay; a component id or a name that the document has for
 //! something else gets a number, and nothing of the document changes.
 //! Provenance: our own tests over our own store; no HSMWorks material
@@ -85,11 +85,8 @@ fn a_copy_of_a_shipped_tool_lands_as_the_shipped_tool_does() {
         assert_eq!((own.0.rpm, own.0.feed), (shipped.0.rpm, shipped.0.feed), "{material:?}: the same speed by both ways");
         assert_eq!(own, shipped, "{material:?}: the same tool and holder by both ways");
         assert!(status(&h).contains(DEFAULT_HOLDER) && status(&h).contains("machine default"), "the holder is said: {}", status(&h));
-        if said.contains("held to the Slow mill's 6000") {
-            assert!(status(&h).contains("saved speed") && status(&h).contains("held to the Slow mill's 6000"), "the speed is said: {}", status(&h));
-        } else {
-            assert!(material.is_some(), "without a material the speed is held: {said}");
-        }
+        assert!(said.contains("catalog speed 15000 rpm held to the Slow mill's 6000"), "{said}");
+        assert!(status(&h).contains("saved speed 15000 rpm held to the Slow mill's 6000"), "the speed is said: {}", status(&h));
         assert!(shut(&h), "the document has this very tool now");
         let _ = std::fs::remove_dir_all(&dir);
     }
