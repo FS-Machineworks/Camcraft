@@ -264,6 +264,7 @@ fn stamp_full(
     super::failure::lost_salt(params, &mut h); // #7072: lost-coverage notes
     super::stamp_7442::write(params, &mut h); // #7442: the 2D Chamfer entry from its retract plane
     super::stamp_8407::write(world, tool_name, params, &mut h); // #8407: rows wider than the tip of the tool clears
+    super::stamp_8540::write(world, tool_name, params, &mut h); // #8540: a 2D Pocket stepover wider than the tip of the tool clears
     super::stamp_8136::write(world, tool_name, params, &mut h); // #8136: a Waterline stepover past one tool radius
     super::stamp_8127::write(world, tool_name, params, &mut h); // #8127: a Face whose tool's flat is narrower than its stepover or its diameter
     super::stamp_8134::write(world, tool_name, params, &mut h); // #8134: a V-Carve floor stepover that leaves ribs
@@ -278,6 +279,7 @@ fn stamp_full(
     }
     super::stamp_tool::write(world, tool_name, setup, params, &mut h)?; // #8143: a tap digests the speed of its setup's row
     super::stamp_8267::write(params, &mut h);
+    super::stamp_8444::write(params, &mut h);
     ring_feed::write(params, &mut h); // the feed law of 3D ring levels
     if let OpParams::WireContour(op) = params {
         super::wire_op::stamp_condition(world, setup, tool_name, op, &mut h);

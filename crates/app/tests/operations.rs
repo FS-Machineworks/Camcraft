@@ -45,6 +45,9 @@ mod rotary_flow_lean; // #7342
 // #4303: the 2D Contour finish sequence.
 #[path = "operations/contour_finish.rs"]
 mod contour_finish;
+// #5447: a tool's maximum ramp angle names the steeper entries into stock.
+#[path = "operations/ramp_limit.rs"]
+mod ramp_limit;
 // #5978: a 2D Contour tab taller than the cut depth is refused.
 #[path = "operations/contour_tab_depth.rs"]
 mod contour_tab_depth;
@@ -57,6 +60,9 @@ mod contour_whole_stock_start;
 #[path = "operations/waterline_stepover.rs"] mod waterline_stepover;
 #[path = "operations/vcarve_stepover.rs"] mod vcarve_stepover;
 #[path = "operations/undercut_stepover.rs"] mod undercut_stepover; // #8136, #8134, #8135
+// #8540: the 2D Pocket's stepover reads the flat at the tip.
+#[path = "operations/pocket_stepover.rs"]
+mod pocket_stepover;
 #[path = "operations/trochoid_stepover.rs"]
 mod trochoid_stepover;
 #[path = "operations/slot_round_floor.rs"]
