@@ -32,6 +32,9 @@ mod stick_out;
 // Save, Post, Quit and the other doors of the document.
 #[path = "tool_library_doors.rs"]
 mod doors;
+// #8935: a typed number stays with its tool, and with its holder.
+#[path = "tool_library_typed_number.rs"]
+mod typed_number;
 
 const TOOL: &str = "EM-0600-4FL";
 fn open_tool(h: &H) -> Option<String> {

@@ -11,7 +11,7 @@ use camcraft_app::prefs::{self, FILE_NAME, LibraryPrefs, ViewPrefs};
 fn the_marks_survive_a_restart_and_an_empty_set_is_no_key() {
     let path = dir("library-marks").join(FILE_NAME);
     let none = ViewPrefs::default().to_json();
-    for key in ["favoriteMachines", "defaultMachine", "favoritePosts", "defaultPost", "favoriteTools", "machineStarsSeeded"] {
+    for key in ["favoriteMachines", "defaultMachine", "favoritePosts", "defaultPost", "favoriteTools", "machineStarsSeeded", "newProjectInch", "showMachineType"] {
         assert!(!none.contains(key), "{key} is absent when empty: {none}");
     }
     let library = LibraryPrefs {
@@ -21,6 +21,8 @@ fn the_marks_survive_a_restart_and_an_empty_set_is_no_key() {
         default_post: Some("Fanuc".into()),
         favorite_tools: vec!["shipped:EM-0600-4FL".into(), "mine:Shop".into()],
         machine_stars_seeded: true,
+        new_project_inch: true,
+        show_machine_type: true,
     };
     let on = ViewPrefs { library, ..ViewPrefs::default() };
     prefs::save(&path, &on).expect("save");

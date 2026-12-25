@@ -164,12 +164,19 @@ fn the_delete_blocks_the_operation_that_used_the_tool_until_undo() {
         let row = rows.into_iter().find(|row| row.label == "Contour1").expect("the operation row remains");
         row.state.map(|st| (st.word, st.hover)).expect("a state word")
     };
-    let (blocked, hover) = word(&h);
-    assert_eq!(blocked, "blocked");
+    // "Refused" is one word for the user; the state behind it is Blocked only
+    // while the tool is gone (the path of the seed is refused by the post).
+    let blocked = |h: &H| {
+        let w = &h.state().state.world;
+        let e = model::find_by_name(w, "Contour1").expect("the operation");
+        crate::operation_state::OperationState::of(w, &e).word == crate::operation_state::Word::Blocked
+    };
+    let (says, hover) = word(&h);
+    assert!(says == "Refused" && blocked(&h), "{says}");
     // #5952: the reason is told in the Issues card only, not on the row.
     assert!(!hover.contains(USED), "{hover}");
     h.state_mut().state.pending.push_back(CommandKind::Undo);
     h.run_steps(3);
     assert!(exists(&h, USED));
-    assert_ne!(word(&h).0, "blocked");
+    assert!(!blocked(&h), "{}", word(&h).0);
 }

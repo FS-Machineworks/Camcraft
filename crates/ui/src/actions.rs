@@ -253,49 +253,7 @@ pub fn machine_vote(world: &flecs_ecs::prelude::World) -> Option<String> {
     })
 }
 
-/// The Deviate verdict in one line: the clean program says so; a
-/// judged-worse program names both truths with their counts, volumes,
-/// worst depth and located XY + sim Z - the sentence a user acts on,
-/// and the test-pinned string law (`sim_place`'s sibling). Pure, so
-/// the ui tests keep its shape without a window.
-#[must_use]
-pub fn deviate_readout(dev: &camcraft_app::stock_sim::Deviation, unit: camcraft_app::units::Unit) -> String {
-    use camcraft_app::geometry::Point3;
-    use camcraft_app::units::{len, vol};
-    if dev.is_clean() {
-        return String::from("deviate: clean - the program meets the model everywhere");
-    }
-    let at = |p: Option<Point3>| -> String {
-        p.map_or_else(
-            || "?".to_owned(),
-            |q| format!(" at ({}, {}, z {})", len(q.x, unit, 2), len(q.y, unit, 2), len(q.z, unit, 2)),
-        )
-    };
-    let mut s = String::from("deviate:");
-    if dev.rest_cells > 0 {
-        s += &format!(
-            " REST {} cells ({} {}, worst {} {}{})",
-            dev.rest_cells,
-            vol(dev.rest_volume, unit, 2),
-            unit.vol_suffix(),
-            len(dev.max_rest, unit, 2),
-            unit.suffix(),
-            at(dev.max_rest_at)
-        );
-    }
-    if dev.gouge_cells > 0 {
-        s += &format!(
-            " GOUGE {} cells ({} {}, worst {} {}{})",
-            dev.gouge_cells,
-            vol(dev.gouge_volume, unit, 2),
-            unit.vol_suffix(),
-            len(dev.max_gouge, unit, 2),
-            unit.suffix(),
-            at(dev.max_gouge_at)
-        );
-    }
-    s
-}
+pub use crate::program_readout::deviate_readout; // moved: this file stays within its length
 
 /// View: look at the current target along a world direction - the
 /// view cube's face/edge/corner law resolving to `Camera::toward`
@@ -331,6 +289,14 @@ pub(crate) fn toggle_projection(state: &mut State) {
 /// `State::pane_target`, which validates it each frame. A surface that also changes
 /// what the world highlights (tree nodes, viewport picks) pushes a `Select`.
 pub(crate) fn target(state: &mut State, t: UiTarget) {
+    // Leaving the page by a click, a key or a screen reader while a number is
+    // typed: the field ends first, so that the page applies it as it leaves.
+    if state.pane_target() != t {
+        let again = t.clone();
+        if state.hold_for_typing(move |s| target(s, again)) {
+            return;
+        }
+    }
     // A browser retarget changes the geometric subject. A held preview
     // belongs to its press-time target, so it never follows the new row.
     crate::move_drag::cancel(state);
@@ -391,6 +357,11 @@ pub(crate) fn open_tool_shape_editor(state: &mut State, name: &str) {
 /// surface shares this one effect. With tools but none that fit, the
 /// newest one is handed on so `CreateOperation` refuses by name.
 pub(crate) fn add_operation(state: &mut State, kind: usize) {
+    // Leaving the open page for a new operation applies its edits first; the
+    // new operation is not made where the document refuses them.
+    if !state.flush_open_page("operation not added") {
+        return;
+    }
     let fitting = camcraft_app::operation::KindInfo::ALL
         .get(kind)
         .map(|k| camcraft_app::operation::tool_gate::fitting_tools(&state.world, k))

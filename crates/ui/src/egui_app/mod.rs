@@ -80,7 +80,7 @@ mod op_source;
 mod stock_axis_rows;
 // pub: M13.4's ColorVision layer - the viewport, the traced stock and
 // the overlay lines read the palette; `cvd` is its maths.
-pub mod colorvision;
+pub mod colorvision; mod colorvision_ground;
 pub mod ground_ink;
 pub mod window_chrome;
 pub(crate) mod post_dialog;
@@ -95,7 +95,7 @@ mod app_icon;
 mod icons;
 mod op_icons;
 mod tool_icons;
-mod layout;
+pub(crate) mod layout;
 pub(crate) mod workspace; // #5228: the workspace layout seam - the only home of the dock engine.
 mod load_field;
 mod pass_start_row;
@@ -194,8 +194,7 @@ mod tool_holder_picker;
 mod tool_cutter_page;
 mod tool_cutter_params;
 mod setup_wcs_pick;
-// #870: the WCS page's footer (Set origin beside Close) and origin line.
-mod wcs_footer;
+mod wcs_footer; mod wcs_lathe_zero;
 // #343: a setup's own node pages (settings, machine, post, fixtures, tools).
 mod agie_inspection;
 mod setup_pages;
@@ -222,6 +221,7 @@ mod model_align_row;
 mod tilt_pick_row; // #6918: the Tilted plane group's Pick a face row.
 mod setup_plane_pick;
 mod setup_axis_pick;
+mod setup_commit;
 mod setup_orient_pick;
 // #555: the Setups page's lay-on-three-points row.
 mod setup_points_pick;
@@ -245,7 +245,7 @@ pub(crate) use boundary::hints as boundary_hints;
 #[cfg(test)]
 pub(crate) use geo_page::{click_selects_hint, edge_hint};
 mod heights_page;
-mod heights_row;
+pub(crate) mod heights_row;
 mod holes_page;
 mod pockets_page;
 #[cfg(test)]
@@ -285,7 +285,7 @@ mod rest_adaptive_page;
 mod mill3d_page;
 mod multiaxis_page;
 mod multiaxis_deburr_page;
-mod op_page;
+pub(crate) mod op_page;
 // #144: macOS Cmd+Q / app-menu Quit routed through the guarded Quit.
 #[cfg(not(target_arch = "wasm32"))]
 pub(crate) mod os_quit;
@@ -317,7 +317,7 @@ mod setup_file_drop;
 mod view_notices;
 // #343: the browser tree, split from panes (rows / pane / operation menu).
 pub(crate) mod browser_tree;
-pub(crate) mod browser_kit; mod browser_live;
+pub(crate) mod browser_kit; mod browser_live; mod browser_state;
 mod browser_kit_fonts;
 pub(crate) mod tree_rows;
 // #155: Pause / Home entry rows and their menu.

@@ -23,7 +23,7 @@ impl State {
         for name in self.selected_names() {
             match DeleteEntity::unreferenced(&self.world, &name) {
                 Ok(command) => {
-                    self.history.execute(&self.world, command);
+                    self.execute_delete(command);
                     done += 1;
                 }
                 Err(err) => {
@@ -52,7 +52,7 @@ impl State {
     pub(crate) fn delete_by_name(&mut self, name: &str) {
         match DeleteEntity::unreferenced(&self.world, name) {
             Ok(command) => {
-                self.history.execute(&self.world, command);
+                self.execute_delete(command);
                 self.doc_version += 1;
                 *self.status = format!("deleted {name}");
             }

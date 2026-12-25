@@ -196,6 +196,12 @@ fn footer_face(state: &mut State) -> Option<(frame::Face, frame::Draft)> {
 /// The page switch, then the page, in a block `height` tall. Gives what the
 /// switch or the editor's header asks for.
 fn body(ui: &mut Ui, state: &mut State, height: f32) -> Option<frame::Ask> {
+    // #8935: the number fields belong to the tool or the holder that is open.
+    let (id, name) = crate::egui_app::pages::page_id::in_library(state);
+    crate::egui_app::fields::owner::owned(ui, &id, &name, |ui| faces(ui, state, height))
+}
+
+fn faces(ui: &mut Ui, state: &mut State, height: f32) -> Option<frame::Ask> {
     // A new frame: the pages below post the reasons that they draw (#6300).
     let v = state.tool_library.as_mut()?;
     v.begin_reasons();
