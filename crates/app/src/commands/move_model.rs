@@ -58,7 +58,7 @@ use crate::stock_follow;
 
 /// The part alignment of the setup that names `stock` as its stock, when
 /// that setup holds the part turned (#326).
-fn aligned_owner(world: &World, stock: &str) -> Option<Location> {
+pub(super) fn aligned_owner(world: &World, stock: &str) -> Option<Location> {
     crate::setup::names(world)
         .into_iter()
         .filter(|s| crate::setup::def_of(world, s).is_some_and(|d| d.stock == stock))
