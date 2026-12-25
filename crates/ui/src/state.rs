@@ -489,8 +489,7 @@ pub enum CommandKind {
     AddTool { name: String, tool: Tool },
     /// #6537: the tool library's Catalog Add: `AddTool`, with its speed held to the machine's spindle limit.
     AddCatalogTool { name: String, tool: Tool },
-    /// Flow slice 35: import this tool of the user's own library.
-    AddMyTool(String),
+    AddMyTool(String), // flow slice 35: import this tool of the user's own library
     /// Add the reviewed guide draft through the existing AddTool command.
     FinishGuidedTool,
     /// Tool library: replace a tool entity's numbers (operations read Stale from their stamp).
