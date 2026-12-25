@@ -242,6 +242,9 @@ fn a_plate_is_right_or_not_known() {
 #[test]
 fn a_bar_is_right_or_not_known() {
     table(Block::Bar, &[[[0.0, 0.0, 30.0], [0.0; 3]]], &EACH);
+    // Turned over, each uncut bar has its number: Setup2 and Setup3, about X and about Y.
+    let over = [[[30.0, 0.0, 0.0]; 2], [[0.0, 45.0, 0.0]; 2]];
+    assert_eq!(table(Block::Bar, &over, &[Ops::None]), (4, 0));
 }
 
 #[test]
