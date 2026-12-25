@@ -214,3 +214,76 @@ fn a_refusal_of_the_converter_names_its_outline_and_its_level_within_it() {
     let text = emitted(refused_at(&[flat, tilted]), &[-1.0, -2.0], &[()]).to_string();
     assert!(text.contains("(level 2)") && !text.contains("outline"), "one outline keeps the converter's text: {text}");
 }
+
+/// #7800, #8858 review: a faceted wall that is neither round nor straight
+/// (a 36-chord ellipse) is planned: each chord of the finish lap is one G1
+/// move (the chord fallback of `fit_lap`), and no sample of a feed move
+/// comes nearer a facet than the tool radius less the 0.005 mm fit.
+#[test]
+fn a_faceted_ellipse_is_planned_with_one_line_move_per_chord_and_no_gouge() {
+    let (a, b, n, rot): (f64, f64, usize, f64) = (11.29, 10.89, 36, 0.7);
+    let pts: Vec<Point2> = (0..n)
+        .map(|i| {
+            let t = std::f64::consts::TAU * i as f64 / n as f64;
+            let (x, y) = (a * t.cos(), b * t.sin());
+            Point2::new(x * rot.cos() - y * rot.sin(), x * rot.sin() + y * rot.cos())
+        })
+        .collect();
+    let p = PocketParams { tool_diameter: 8.73, stepover: 2.13, bottom_z: -3.72, stepdown: 1.92, helix_radius: 1.30, optimal_load: 0.21, ..params() };
+    let walls = Region::new(vec![Ring::new(pts.clone()).expect("ellipse")]).expect("region");
+    let path = adaptive_v2(&p, AdaptiveMethod::Spiral, &walls, &CornerRelief::default()).expect("planned");
+    let feeds = || path.moves.iter().filter(|m| m.kind == crate::cl::MoveKind::Feed);
+    let level = |m: &&crate::cl::Move| (m.from.z - m.to.z).abs() < 1e-9;
+    let lines = feeds().filter(level).filter(|m| m.arc.is_none() && (m.to.x - m.from.x).hypot(m.to.y - m.from.y) > 1.0).count();
+    assert!(lines >= n, "a line move for each of the {n} chords: {lines}");
+    let r = 0.5 * p.tool_diameter;
+    let edge_d = |x: f64, y: f64| {
+        (0..n).map(|i| (pts[i], pts[(i + 1) % n])).map(|(u, v)| {
+            let (dx, dy) = (v.x - u.x, v.y - u.y);
+            let t = (((x - u.x) * dx + (y - u.y) * dy) / (dx * dx + dy * dy)).clamp(0.0, 1.0);
+            (x - u.x - t * dx).hypot(y - u.y - t * dy)
+        }).fold(f64::INFINITY, f64::min)
+    };
+    for m in feeds().filter(level) {
+        let steps = 40;
+        for k in 0..=steps {
+            let t = f64::from(k) / f64::from(steps);
+            let (x, y) = match &m.arc {
+                None => (m.from.x + (m.to.x - m.from.x) * t, m.from.y + (m.to.y - m.from.y) * t),
+                Some(arc) => {
+                    let c = arc.center;
+                    let (a0, a1) = ((m.from.y - c.y).atan2(m.from.x - c.x), (m.to.y - c.y).atan2(m.to.x - c.x));
+                    let mut sweep = if arc.ccw { (a1 - a0).rem_euclid(std::f64::consts::TAU) } else { -(a0 - a1).rem_euclid(std::f64::consts::TAU) };
+                    if sweep.abs() < 1e-9 {
+                        sweep = if arc.ccw { std::f64::consts::TAU } else { -std::f64::consts::TAU };
+                    }
+                    let rad = (m.from.x - c.x).hypot(m.from.y - c.y);
+                    (c.x + rad * (a0 + sweep * t).cos(), c.y + rad * (a0 + sweep * t).sin())
+                }
+            };
+            assert!(edge_d(x, y) >= r - 0.005 - 1e-9, "a sample nearer a facet than R - 0.005: ({x}, {y}) at {}", edge_d(x, y));
+        }
+    }
+}
+
+/// #7800, #8858 review: two outlines with straight walls are planned one
+/// after the other, each with its line moves, and the tool crosses between
+/// them only at the clearance plane.
+#[test]
+fn two_stadium_outlines_are_planned_each_with_line_moves_on_its_walls() {
+    let moved = |dy: f64| {
+        let s = stadium(8.0, 10.0);
+        Ring::new(s.points().iter().map(|q| Point2::new(q.x, q.y + dy)).collect()).expect("stadium")
+    };
+    let walls = Region::new(vec![moved(-14.0), moved(14.0)]).expect("region");
+    let path = adaptive_v2(&params(), AdaptiveMethod::Spiral, &walls, &CornerRelief::default()).expect("planned");
+    let long_lines = |low: bool| {
+        path.moves.iter().filter(|m| m.kind == crate::cl::MoveKind::Feed && m.arc.is_none() && (m.to.x - m.from.x).abs() > 10.0 && (m.to.y < 0.0) == low).count()
+    };
+    assert!(long_lines(true) >= 2 && long_lines(false) >= 2, "a line move on each straight wall of each outline");
+    for m in &path.moves {
+        if (m.from.y < 0.0) != (m.to.y < 0.0) {
+            assert!(m.kind == crate::cl::MoveKind::Rapid && m.from.z >= 10.0 - 1e-9 && m.to.z >= 10.0 - 1e-9, "a crossing below the clearance plane: {m:?}");
+        }
+    }
+}
