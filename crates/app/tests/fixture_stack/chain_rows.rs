@@ -149,7 +149,12 @@ fn a_nut_under_the_plate_keeps_the_gap_of_the_seat() {
                         let hole = join(&[slab((-40.0, 20.0), (-40.0, 90.0), z), slab((40.0, 100.0), (-40.0, 90.0), z)]);
                         all.push(("Sub-plate", hole));
                     }
-                    let want = if matches!(want, Free) { Free } else { Low("Base", "Plate") };
+                    // With nothing under the plate but the nut, nothing is shown to carry the plate.
+                    let want = match want {
+                        Free if low == "none" => Held("Plate", "Base"),
+                        Free => Free,
+                        _ => Low("Base", "Plate"),
+                    };
                     rows.push((format!("nut {loose} mm loose, plate {top}, under it: {low}, stud {stud}"), all, want));
                 }
             }
@@ -237,16 +242,102 @@ fn a_drafted_side_wall_is_no_seat() {
     check(rows);
 }
 
-/// An inclined block on its wedge touches within the tolerance square to
-/// the faces, and is free.
+/// The areas name the wrong upper one: a backing under the plate that is wider
+/// than the seat, and pads of the plate that carry most of the part.
 #[test]
-fn an_inclined_seat_is_read_square_to_its_faces() {
+fn a_wide_backing_or_wide_pads_hide_no_gap() {
     let mut rows = Vec::new();
-    for square in [0.0, 0.014, 0.018] {
+    let square = |h: f64, z| slab((30.0 - h, 30.0 + h), (24.0 - h.min(20.0), 24.0 + h.min(20.0)), z);
+    for (top, want) in heights(-8.0, "Base") {
+        for h in [4.0, 7.0, 10.0, 12.0, 14.0, 15.0, 18.0, 25.0] {
+            let base = join(&[square(10.0, (-8.0, -3.0)), pin((-20.0, -7.0)), square(h, (-25.0, top - 5.0))]);
+            let all = vec![("Pallet", slab((0.0, 60.0), (0.0, 48.0), (-3.0, 0.0))), ("Base", base), ("Plate", bored((top - 5.0, top)))];
+            // Tight under the plate the two hold each other: nothing is shown to stand.
+            let want = if matches!(want, Free) { Held("Pallet", "Plate") } else { Low("Base", "Plate") };
+            rows.push((format!("backing {h}, plate {top}"), all, want));
+        }
+    }
+    for (top, want) in heights(-3.0, "Base") {
+        for pad in [6.0, 8.4, 8.6, 10.0] {
+            for nut in [4.0, 12.0] {
+                let base = join(&[slab((24.0, 36.0), (18.0, 30.0), (-3.0, 0.0)), pin((-20.0, -2.0)), square(nut, (-25.0, top - 10.0))]);
+                let mut plate = bored((top - 10.0, top));
+                for (x, y) in [(2.0, 2.0), (58.0 - pad, 2.0), (2.0, 46.0 - pad), (58.0 - pad, 46.0 - pad)] {
+                    plate.extend(slab((x, x + pad), (y, y + pad), (top - 1.0, 0.0)));
+                }
+                let want = if matches!(want, Free) { Free } else { Low("Base", "Plate") };
+                rows.push((format!("pads {pad}, nut {nut}, plate {top}"), vec![("Base", base), ("Plate", plate)], want));
+            }
+        }
+    }
+    check(rows);
+}
+
+/// A pin with a flat tip crosses a plate with a small slope, at each place and
+/// with each diagonal of the plate's top.
+#[test]
+fn a_flat_tip_that_crosses_a_slope_is_no_line_contact() {
+    let mut rows = Vec::new();
+    for degrees in [0.7_f64, 1.0, 2.0, 5.0] {
+        let fall = degrees.to_radians().tan();
+        for k in 0..12 {
+            let x = 16.0 + 2.0 * f64::from(k);
+            for deep in [0.25, 0.5, 0.75] {
+                let tip = -5.0 - fall * (x - 15.0 + 4.0 * deep);
+                let base = join(&[seat(), slab((x, x + 4.0), (22.0, 26.0), (tip, -2.0))]);
+                let plate = prism(&[&[(15.0, -35.0), (90.0, -35.0), (90.0, -5.0 - 75.0 * fall), (15.0, -5.0)]], (-40.0, 90.0));
+                rows.push((format!("{degrees} degrees, pin at {x}, {deep}"), vec![("Base", base), ("Plate", plate)], Low("Base", "Plate")));
+            }
+        }
+    }
+    check(rows);
+}
+
+/// Steep faces: an edge over a low plate keeps its distance beside a pin that
+/// goes into the plate. A V-block and an angle plate are no level seat: they
+/// are held, and the user confirms them (a known price).
+#[test]
+fn a_steep_face_keeps_its_distance_and_clears_nothing() {
+    let edge = || prism(&[&[(30.0, -20.0), (41.0, 0.0), (19.0, 0.0)]], (9.0, 39.0));
+    let mut rows = Vec::new();
+    for with_pin in [false, true] {
+        for solid in [false, true] {
+            let mut upper = edge();
+            if with_pin {
+                upper.extend(pin((-26.0, -10.0)));
+            }
+            let z = (-42.0, -22.0);
+            let plate = if solid { wide(z) } else { bored(z) };
+            rows.push((format!("edge, pin {with_pin}, solid {solid}"), vec![("Edge", upper), ("Plate", plate)], Low("Edge", "Plate")));
+        }
+    }
+    // The bar (radius 10, middle at Z -10) touches the two sides at 60 degrees.
+    let t = 60.0_f64.to_radians();
+    let vee = |sign: f64| {
+        let at = |z: f64| 30.0 + sign * (10.0 / t.sin() + (z + 10.0) / t.tan() + 0.012);
+        let (a, b, end) = (at(-24.0), at(-6.0), 30.0 + sign * 30.0);
+        let side: Vec<(f64, f64)> = if sign > 0.0 { vec![(a, -24.0), (end, -24.0), (end, -6.0), (b, -6.0)] } else { vec![(end, -24.0), (a, -24.0), (b, -6.0), (end, -6.0)] };
+        prism(&[&side], (0.0, 48.0))
+    };
+    let block = join(&[slab((0.0, 60.0), (0.0, 48.0), (-45.0, -33.0)), slab((0.0, 24.0), (0.0, 48.0), (-34.0, -24.0)), slab((36.0, 60.0), (0.0, 48.0), (-34.0, -24.0)), vee(1.0), vee(-1.0)]);
+    rows.push(("a bar in a V-block of 60 degrees".into(), vec![("Bar", bar(240)), ("V-block", block)], Held("Bar", "V-block")));
+    let (low, high) = (-20.0, -20.0 + 10.0 * t.tan());
+    let upper = prism(&[&[(20.0, low), (30.0, high), (20.0, high)]], (9.0, 39.0));
+    let angle = prism(&[&[(20.0, -30.0), (30.0, -30.0), (30.0, high), (20.0, low)]], (9.0, 39.0));
+    rows.push(("a block on an angle plate of 60 degrees".into(), vec![("Upper", upper), ("Angle", angle), ("Plate", wide((-50.0, -30.0)))], Held("Upper", "Plate")));
+    check(rows);
+}
+
+/// An inclined block on its wedge over a plate has no level seat: it is held,
+/// and the user confirms it (a known price).
+#[test]
+fn an_inclined_seat_clears_nothing() {
+    let mut rows = Vec::new();
+    for (square, low) in [(0.0, "Plate"), (0.013, "Plate"), (0.018, "Wedge")] {
         let dz = square * std::f64::consts::SQRT_2;
         let upper = prism(&[&[(20.0, -20.0 + dz), (40.0, dz), (20.0, dz)]], (9.0, 39.0));
         let wedge = prism(&[&[(20.0, -30.0), (40.0, -30.0), (40.0, 0.0), (20.0, -20.0)]], (9.0, 39.0));
-        rows.push((format!("{square} mm square to the faces"), vec![("Upper", upper), ("Wedge", wedge), ("Plate", wide((-50.0, -30.0)))], Free));
+        rows.push((format!("{square} mm square to the faces"), vec![("Upper", upper), ("Wedge", wedge), ("Plate", wide((-50.0, -30.0)))], Held("Upper", low)));
     }
     check(rows);
 }

@@ -121,7 +121,7 @@ const PLATE: &str = "Plate 12 x 12 in";
 
 /// The problems about a gap between two fixtures.
 fn held(world: &World) -> Vec<String> {
-    posting::verification_gate(world).into_iter().filter(|p| p.contains("is modelled") && p.contains("over fixture")).collect()
+    posting::verification_gate(world).into_iter().filter(|p| p.contains("is modelled") && p.contains("over fixture") || p.contains("touches fixture")).collect()
 }
 
 fn mesh(world: &World, h: &mut History, name: &str, tris: Vec<Triangle>) {
@@ -464,13 +464,14 @@ fn a_pallet_in_a_dovetail_base_with_a_low_plate_holds_the_plate_gap() {
     );
 }
 
-/// Row 3: 0.1 mm side clearance and no plate: the base stands on the table
-/// and is free. The old head false-held it "0.150 mm over fixture 'Pallet'".
+/// Row 3: 0.1 mm side clearance and no plate. Nothing that has a flat contact
+/// carries the base, so the user is asked one time (a known price of the rule).
 #[test]
-fn a_dovetail_base_with_side_clearance_and_no_plate_is_free() {
+fn a_dovetail_base_with_side_clearance_and_no_plate_asks_the_user() {
     let (world, mut h) = part(0.0);
     dovetail(&world, &mut h, 0.1);
-    assert_eq!(held(&world), Vec::<String>::new(), "the base stands on the table");
+    let problems = held(&world);
+    assert!(problems.len() == 1 && problems[0].contains("'Dovetail base' is modelled 0.150 mm over fixture 'Pallet'"), "{problems:?}");
 }
 
 /// Row 4: 0.1 mm side clearance and the plate at its true height: free.

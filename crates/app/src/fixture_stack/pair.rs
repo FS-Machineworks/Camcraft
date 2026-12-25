@@ -5,31 +5,33 @@
 use super::plan::{Face, over};
 use super::{CONTACT_TOL, Steel};
 
-/// Two faces are a seat when the distance between them changes by no more
-/// than this, mm for each mm (0.6 degrees). A contact within [`CONTACT_TOL`]
-/// is then a strip of 2 mm or more, however the faces are cut into triangles;
-/// a steeper one is a line.
-const SEAT_LEAN: f64 = 0.01;
-/// A face steeper than this, mm for each mm, is a side wall: nothing stands
-/// on it. 45 degrees is a seat still (an inclined block on its wedge).
-const WALL: f64 = 1.01;
-/// Two faces are parallel under this change of their distance, mm for each
-/// mm: 0.001 mm over 100 mm, the dust of a file.
-const PARALLEL: f64 = 1e-5;
+/// A face is level, and two faces are parallel, when the height (or the
+/// distance) changes by no more than this, mm for each mm. A contact within
+/// [`CONTACT_TOL`] is then a strip of 10 mm or more, or the whole face.
+const LEVEL: f64 = 0.002;
+/// The distance to a face steeper than this, mm for each mm (45 degrees), is a
+/// side clearance before it is a gap.
+const SIDE: f64 = 1.01;
 
-/// A distance under a fixture. The variants are in the order of trust.
+/// Why a fixture is asked about another one, the best reading first.
 #[derive(Clone, Copy, Debug, PartialEq, PartialOrd)]
 pub(super) enum Dist {
-    /// Between faces that a fixture can stand on.
-    Open(f64),
-    /// To or from a side wall only.
-    Wall(f64),
+    /// Under a level face: the seat of the fixture.
+    Level(f64),
+    /// It touches on a line or on a slope, and is over the other one beside it.
+    Line,
+    /// Under a face that is not level.
+    Slope(f64),
+    /// To or from a side face only.
+    Side(f64),
 }
 
 impl Dist {
+    /// The distance, mm; 0 for a contact that is no seat.
     pub(super) fn mm(self) -> f64 {
         match self {
-            Self::Open(g) | Self::Wall(g) => g,
+            Self::Level(g) | Self::Slope(g) | Self::Side(g) => g,
+            Self::Line => 0.0,
         }
     }
 }
@@ -38,89 +40,65 @@ impl Dist {
 /// another one that point up.
 #[derive(Clone, Copy, Debug, Default)]
 pub(super) struct Pair {
-    /// It rests on the other one with a flat share.
+    /// It rests on the other one with a flat, level face.
     pub(super) seat: bool,
-    /// It touches on a line or on a wall, or it reaches in: no seat, no gap.
+    /// It touches in another way, or it reaches in.
     pub(super) into: bool,
-    /// The smallest distance, when it does not rest.
+    /// The distance, when it does not rest.
     pub(super) gap: Option<Dist>,
-    /// The plan area where it stands over the other one, mm^2.
-    pub(super) area: f64,
 }
 
-fn least(old: Option<f64>, gap: f64) -> Option<f64> {
-    Some(old.map_or(gap, |n| n.min(gap)))
+fn least(old: &mut Option<f64>, gap: f64) {
+    *old = Some(old.map_or(gap, |n| n.min(gap)));
 }
 
-/// Can a face of `up` that points down lie over a face of `low` that points
-/// up? Read from the boxes: it costs no face pair.
-pub(super) fn can_stand(up: &Steel, low: &Steel) -> bool {
-    let top = up.down.iter().flat_map(|t| [t.a.z, t.b.z, t.c.z]).fold(up.solid.min.z, f64::max);
-    over(&up.solid, &low.solid) && low.solid.min.z < top + CONTACT_TOL
-}
-
-/// Reads `up` over `low`; `None` when the budget is spent. With `whole` the
-/// area is complete; without it the reading ends at the first seat.
-pub(super) fn read(up: &Steel, low: &Steel, whole: bool, pairs: &mut usize) -> Option<Pair> {
+/// Reads `up` over `low`; `None` when the budget is spent.
+pub(super) fn read(up: &Steel, low: &Steel, pairs: &mut usize) -> Option<Pair> {
     let mut out = Pair::default();
-    if !can_stand(up, low) {
+    let highest = up.down.iter().flat_map(|t| [t.a.z, t.b.z, t.c.z]).fold(up.solid.min.z, f64::max);
+    if !over(&up.solid, &low.solid) || low.solid.min.z >= highest + CONTACT_TOL {
         return Some(out);
     }
     let down: Vec<Face> = up.down.iter().map(Face::new).collect();
-    let (mut seat, mut steep, mut wall) = (None, None, None);
-    let (mut line, mut pierced) = (false, false);
-    let (mut flat, mut leaning, mut tipped) = (false, false, false);
+    let (mut level, mut slope, mut side) = (None, None, None);
+    let (mut line, mut air, mut pierced) = (false, false, false);
     for t in &low.up {
         *pairs = pairs.checked_sub(down.len())?;
         let top = Face::new(t);
         for d in &down {
-            let Some((gap, area)) = d.nearest_over(&top) else { continue };
-            // Contact is read square to the faces, not along Z.
-            let near = gap * d.square(&top);
-            let walls = d.steep().max(top.steep()) > WALL;
-            let lean = d.lean(&top);
-            let seats = !walls && lean <= SEAT_LEAN;
-            if near < -CONTACT_TOL {
-                // It goes through the face: no contact, however near the
-                // crossing is.
+            let Some((gap, most)) = d.heights_over(&top) else { continue };
+            let is_level = d.steep() <= LEVEL;
+            if gap < -CONTACT_TOL {
                 out.into = true;
-                pierced |= !seats && !walls;
-                tipped |= seats && lean > PARALLEL;
-                continue;
-            }
-            out.area += area;
-            if near <= CONTACT_TOL {
-                flat |= seats && lean <= PARALLEL;
-                leaning |= seats && lean > PARALLEL;
-                out.into |= !seats;
-                line |= !seats && !walls;
-            } else if walls {
-                wall = least(wall, gap);
-            } else if seats {
-                seat = least(seat, gap);
+                pierced |= !is_level || top.steep() > LEVEL;
+            } else if gap > CONTACT_TOL {
+                let to = if d.steep().max(top.steep()) > SIDE {
+                    &mut side
+                } else if is_level {
+                    &mut level
+                } else {
+                    &mut slope
+                };
+                least(to, gap);
+            } else if is_level && top.steep() <= LEVEL {
+                return Some(Pair { seat: true, ..Pair::default() });
             } else {
-                steep = least(steep, gap);
-            }
-            if flat && !whole {
-                out.seat = true;
-                return Some(out);
+                out.into = true;
+                line = true;
+                air |= most > CONTACT_TOL; // beside the line, in the same triangle
             }
         }
     }
-    // A slope that goes through the plate is near it at the crossing, and how
-    // much of that one triangle holds is the mesh's choice: no seat.
-    out.seat = flat || (leaning && !tipped);
-    out.into |= leaning && tipped;
-    // Beside a line contact the steep faces rise from it: that is no gap (a
-    // round bar on a plate). Where a slope goes through the plate its next
-    // triangle is near by the mesh only, so a seat's distance comes first.
-    let steep = steep.filter(|_| !line);
-    let open = match (seat, steep) {
-        (Some(a), Some(b)) if !pierced => Some(f64::min(a, b)),
-        (a, b) => a.or(b),
+    // No contact but a seat takes a distance away: it changes the name of the
+    // reading only. A slope that goes through the other one is near it at the
+    // crossing by the mesh, so a level face says the distance.
+    out.gap = match (level, slope) {
+        (Some(a), Some(b)) if !pierced && !line => Some(Dist::Level(f64::min(a, b))),
+        (Some(a), _) => Some(Dist::Level(a)),
+        (None, Some(_)) if line && !pierced => Some(Dist::Line),
+        (None, Some(b)) => Some(Dist::Slope(b)),
+        (None, None) if air && !pierced => Some(Dist::Line),
+        (None, None) => side.map(Dist::Side),
     };
-    if !out.seat {
-        out.gap = open.map(Dist::Open).or(wall.filter(|_| !out.into).map(Dist::Wall));
-    }
     Some(out)
 }

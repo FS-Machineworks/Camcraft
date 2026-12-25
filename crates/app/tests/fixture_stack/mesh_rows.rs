@@ -124,14 +124,19 @@ pub(super) fn bar(sides: u32) -> Vec<Triangle> {
     prism(&[&ring], (0.0, 48.0))
 }
 
-/// A bar that rests on one line is free, and it is held with the true
-/// distance over a low plate, at each number of sides.
+/// Is this one hold, for a contact on a line?
+fn touches(said: &[String], upper: &str, lower: &str) -> bool {
+    said.len() == 1 && said[0].contains(&format!("'{upper}' touches fixture '{lower}' on a line or a slope only"))
+}
+
+/// A bar that rests on one line is asked about without a number, and it is
+/// held with the true distance over a low plate, at each number of sides.
 #[test]
 fn a_round_bar_reads_the_same_at_any_mesh() {
     for sides in [16, 32, 64, 128] {
         for (top, low) in [(-20.0, false), (-22.0, true)] {
             let got = said(&[("Bar", bar(sides)), ("Plate", slab((-40.0, 100.0), (-40.0, 90.0), (-50.0, top)))]);
-            let right = if low { two_mm(&got, "Bar", "Plate") } else { got.is_empty() };
+            let right = if low { two_mm(&got, "Bar", "Plate") } else { touches(&got, "Bar", "Plate") };
             assert!(right, "{sides} sides, plate top {top}: {got:?}");
         }
     }
@@ -147,10 +152,10 @@ fn a_pin_that_reaches_in_does_not_clear_a_bar_over_a_low_plate() {
     assert!(two_mm(&got, "Bar", "Plate"), "{got:?}");
 }
 
-/// A block that leans 0.3 mm over 50 mm rests on the riser, also when the
-/// riser's top has a seam away from the contact: the far part is no gap.
+/// A block that leans 0.3 mm over 50 mm touches the riser on a line. It reads
+/// the same when the riser's top has a seam away from the contact.
 #[test]
-fn a_block_that_leans_a_little_is_free_with_a_seam_in_the_riser() {
+fn a_block_that_leans_a_little_reads_the_same_with_a_seam_in_the_riser() {
     for seam in [None, Some(50.0), Some(58.0)] {
         let (y, z) = ((-64.0, 76.0), (-20.0, -10.0));
         let riser = match seam {
@@ -159,7 +164,7 @@ fn a_block_that_leans_a_little_is_free_with_a_seam_in_the_riser() {
         };
         let upper = prism(&[&[(10.0, -9.7), (60.0, -10.0), (60.0, 0.0), (10.0, 0.0)]], (0.0, 20.0));
         let got = said(&[("Upper", upper), ("Riser", riser)]);
-        assert_eq!(got, Vec::<String>::new(), "seam at {seam:?}");
+        assert!(touches(&got, "Upper", "Riser"), "seam at {seam:?}: {got:?}");
     }
 }
 

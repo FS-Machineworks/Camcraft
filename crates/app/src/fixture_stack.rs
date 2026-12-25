@@ -23,12 +23,11 @@
 //!   the share must be at least 0.001 mm wide: a sliver of an STL's rounding
 //!   is no contact. A stud beside or inside the upper one hides no gap and
 //!   makes none.
-//! - **Only a seat carries** ([`pair`]). A seat is a pair of faces that are
-//!   almost parallel and no side walls. The rule reads planes, not the size of
-//!   a triangle, so the verdict does not turn with the mesh. A face that goes
-//!   through a face of the lower one is no contact.
-//! - **Only a chain to the table clears** ([`chain`]). A contact clears a gap
-//!   when the seats under it end at a fixture that stands on the table.
+//! - **Only a chain of flat seats clears** ([`chain`], [`pair`]). A gap is held
+//!   unless the same fixture rests with a flat, level face on something that
+//!   stands on the table, directly or through such contacts only. The rule
+//!   reads planes, not the size of a triangle, and it can only be wrong on the
+//!   safe side: the user can confirm a right gap.
 //! - **The budget clears nothing.** Each fixture that was not read is named.
 //! - **The lowest one stands on the table.** With no fixture under it there
 //!   is no gap to judge.
@@ -118,6 +117,13 @@ impl Gap {
             on => format!("rests only on '{}', which is not shown to stand", on.join("', '")),
         };
         let measured = self.word.gap.map(|gap| {
+            if gap == 0.0 {
+                return format!(
+                    "fixture '{}' touches fixture '{low}' on a line or a slope only, so the heights under it could not be judged - \
+                     compare them with the machine, and confirm that the gap is right",
+                    self.fixture
+                );
+            }
             format!(
                 "fixture '{}' is modelled {gap:.3} mm over fixture '{low}' and {nothing} - on the machine \
                  it stands on '{low}', so the checks read '{low}' {gap:.3} mm too low; correct the heights, or confirm that the gap is right",
@@ -186,13 +192,6 @@ impl Steel {
         self.solid.min.z < stock.max.z
             && (self.under.iter().any(covers) || self.down.iter().filter(low).any(|t| covers(&ccw(t))))
     }
-
-    /// The area of the stock's underside that this fixture touches, mm^2.
-    fn on_part(&self, stock: &Aabb) -> f64 {
-        let plan = rect(stock);
-        let near = |t: &&Triangle| [t.a, t.b, t.c].iter().all(|p| (p.z - stock.min.z).abs() <= CONTACT_TOL);
-        self.up.iter().filter(near).flat_map(|t| plan.iter().map(|s| area(&clip(&ccw(t), s)))).sum()
-    }
 }
 
 /// Each gap of one setup, from the part down.
@@ -200,14 +199,13 @@ fn of_setup(world: &World, name: &str, declared: Option<&str>, pairs: &mut usize
     let Some(stock) = model::stock_world_aabb_for(world, declared) else { return Vec::new() };
     let all: Vec<Steel> = fixture::tagged(world, declared).into_iter().filter_map(|(n, e)| Steel::read(world, n, &e)).collect();
     let first = (0..all.len()).filter(|&i| all[i].under_stock(&stock)).collect();
-    let on_part: Vec<f64> = all.iter().map(|s| s.on_part(&stock)).collect();
     let names = |of: &[usize]| of.iter().map(|&k| all[k].name.clone()).collect::<Vec<_>>();
     let word = |h: &Held| {
         let over = h.gap.map(|(k, _)| k).or(h.unread.first().copied()).map(|k| all[k].name.clone()).unwrap_or_default();
         GapWord { setup: name.to_owned(), over, gap: h.gap.map(|(_, g)| g), unread: names(&h.unread) }
     };
     let said = |h: &Held| all[h.i].def.gap_word.as_ref().is_some_and(|w| w.stands_for(&word(h)));
-    let held = chain::held(&all, &on_part, first, pairs, said);
+    let held = chain::held(&all, first, pairs, said);
     held.iter()
         .map(|h| Gap { fixture: all[h.i].name.clone(), word: word(h), rests: names(&h.rests), confirmed: said(h) })
         .collect()

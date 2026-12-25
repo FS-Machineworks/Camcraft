@@ -50,7 +50,7 @@ fn a_contact_on_one_line_still_asks_what_is_under_the_lower_fixture() {
         for (name, upper) in uppers(h) {
             for other in [false, true] {
                 let said = row(&upper, other, -22.0);
-                if said.len() != 1 || !said[0].contains("'Riser' is modelled 2.000 mm over fixture 'Base'") {
+                if !said.iter().any(|p| p.contains("'Riser' is modelled 2.000 mm over fixture 'Base'")) {
                     missed.push(format!("{name}, {h} mm over the riser, other diagonal {other}: {said:?}"));
                 }
             }
@@ -59,14 +59,20 @@ fn a_contact_on_one_line_still_asks_what_is_under_the_lower_fixture() {
     assert!(missed.is_empty(), "{} rows:\n{}", missed.len(), missed.join("\n"));
 }
 
-/// The same rows with the base at its true height: nothing is held.
+/// The same rows with the base at its true height. A flat block is free; a
+/// contact on a line clears nothing, so the user is asked, at each mesh.
 #[test]
-fn a_contact_on_one_line_with_all_heights_right_is_free() {
+fn a_contact_on_one_line_asks_the_user_with_all_heights_right() {
     for h in [0.0, 0.005, 0.015] {
         for (name, upper) in uppers(h) {
             for other in [false, true] {
                 let said = row(&upper, other, -20.0);
-                assert_eq!(said, Vec::<String>::new(), "{name}, {h} mm over the riser, other diagonal {other}");
+                let row = format!("{name}, {h} mm over the riser, other diagonal {other}: {said:?}");
+                if name == "ridge" || name == "block that leans 1 mm" {
+                    assert!(said.len() == 1 && said[0].contains("'Upper' touches fixture 'Riser' on a line or a slope only"), "{row}");
+                } else {
+                    assert!(said.is_empty(), "{row}");
+                }
             }
         }
     }

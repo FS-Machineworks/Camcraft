@@ -126,21 +126,20 @@ Decided 2026-12-25 after the first counted review of `5b85773e42` and the two pr
 Decided 2026-12-25 after the first counted review of `80f0b2c5e4` and the break-test beside it. Each round before this one
 added a condition to a pair of fixtures, and the next shape went round it. Each row is a test in `fixture_stack/chain_rows.rs`:
 
-21. **A contact clears a gap only when the chain of seats ends on the table.** From the fixture down, seat by seat, the
-    chain must reach a fixture with nothing under it, and each other such fixture of the stack must start at the same
-    height beside it. Else the fixture is held. This replaces item 19, and "one contact carries" of item 5 now needs that
-    chain. *Why:* a contact with a loose dowel, a bolt collar or a strap clamp cleared the gap although nothing showed that
-    these stand on something. *Dropped:* one more condition on the pair. *Cost:* a right job whose two lowest fixtures
-    start at different heights is held when the upper one also has a gap; the user can confirm it.
-22. **Of two fixtures that hold each other, the part names the upper one.** A pallet in a dovetail or a T-slot and a base
-    with a nut under its plate have the same form: each one lies over the other. The one with more than two times the
-    contact area on the part is the upper one; with no part on the two, the one with more than two times the area over the
-    other. The lower one is never carried by the upper one. When the areas do not say, neither carries the other. *Why:*
-    the boxes of item 19 turned with one stud, stop or nut. *Dropped:* the lowest and the highest point.
-23. **A face that goes through a face of the lower one is no contact**, also where the two cross. Contact is read square to
-    the faces, not along Z. A gentle slope that goes through the plate is no seat at the crossing. A face steeper than 45 degrees is a side wall: it carries nothing, and its distance counts only
-    when there is no other. *Why:* a tapered pin or a stud under a round bar read as a line contact and cleared the bar, and
-    a stop beside a wall with 1 degree of draft carried the base.
+21. **Only a flat, level contact on a standing chain clears a gap** (the maintainer session's rule of 2026-12-25 on the
+    PR, after the second break-test). A gap is held, unless the same fixture rests with a flat, level face on something
+    that stands on the table, directly or through such contacts only. This replaces items 16 to 19 where they clear a gap
+    in another way, and "one contact carries" of item 5 needs that chain. *Why:* three heads tried to read who carries
+    whom from areas, slopes and pins, and each one had a new shape that posted silently. This rule can only be wrong on
+    the safe side. *Dropped:* a choice of the upper one of two fixtures by the part, by the areas or by the heights; a
+    contact on a line or a slope that clears; a contact read square to an inclined face. *Cost:* the right jobs in the
+    list below are held, and the user confirms each one time.
+22. **What stands on the table.** A fixture with no other one under it, in no contact with one below, and with each other
+    such fixture of the stack at the same height beside it. *Why:* a dowel, a bolt collar or a strap clamp that hangs in
+    a bore is in the plan of its plate and ends no chain.
+23. **Level is 0.002 mm for each mm**, for the two faces. A contact within 0.02 mm is then a strip of 10 mm or more, or
+    the whole face. No contact takes a distance away. The hold names the distance under a level face first; a contact on a
+    line beside air is named as such, without a number. *Why:* the number tells the user how much the lower one is too low.
 24. **One wrong height makes one hold.** A fixture that rests on a held one waits for that answer. When the user confirms
     the lower one, the upper one is asked with its own distance. *Why:* a floating dowel is right to confirm, and that
     word must not clear the plate that is 2 mm low.
@@ -152,8 +151,16 @@ asked again, because the key of a fixture is a digest of its definition and the 
 
 **Known limits.**
 
-- Where a stud of the lower fixture stands up into a round bar, the hold can name a distance next to the crossing (0.270 mm
-  for a plate 2 mm low). The post is held, and it is held again after that correction.
+- **Right jobs that are held, and that the user confirms.** Each message names the two fixtures:
+  - a round bar on a plate or in a V-block, a block on an angle plate or on a wedge, a block that touches on a line only;
+  - a plate on the table with a nut of its base under it, and a fixture on a base whose nut or backing is modelled tight
+    under the plate;
+  - a base on a riser in the window of a plate, or on a rest pin in a through bore, with a gap to that plate;
+  - a stack whose two lowest fixtures start at different heights, when the upper one has a gap;
+  - a T-nut or a dovetail with side clearance in a base that stands on the table with no plate under it.
+- **Silent, by the rule:** a dowel that is its own fixture and stands on the floor of a blind bore in a sub-plate is a
+  chain of flat seats. It clears the base over a middle plate that is too low. Its faces are the same as those of a riser.
+- Where a stud of the lower fixture stands up into a round bar, the hold can name a distance next to the crossing.
 - A loose pin that starts at the same height as the plate and beside its box reads as a riser on the table.
 - A seat that is modelled more than 0.02 mm into the lower fixture is no seat. A fixture on it that also has a gap is held.
 - A fixture that rests on one fixture on a line only, with a lower one also under it, can be held with the distance to

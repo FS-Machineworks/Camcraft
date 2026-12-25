@@ -128,32 +128,22 @@ impl<'a> Face<'a> {
         Self { tri, plan: ccw(tri), slope }
     }
 
-    /// The least height of this face over `low` in the area that they share,
-    /// and that area; `None` when they share no more than an edge.
-    pub(super) fn nearest_over(&self, low: &Face) -> Option<(f64, f64)> {
+    /// The least and the largest height of this face over `low` in the area
+    /// that they share; `None` when they share no more than an edge.
+    pub(super) fn heights_over(&self, low: &Face) -> Option<(f64, f64)> {
         if boxes_apart(&self.plan, &low.plan) {
             return None;
         }
         let shared = clip(&self.plan, &low.plan);
-        let size = area(&shared);
-        if size <= MIN_AREA || !wide_enough(&shared) {
+        if area(&shared) <= MIN_AREA || !wide_enough(&shared) {
             return None;
         }
-        Some((shared.iter().map(|p| height(self.tri, p) - height(low.tri, p)).fold(f64::INFINITY, f64::min), size))
+        let gaps = shared.iter().map(|p| height(self.tri, p) - height(low.tri, p));
+        Some(gaps.fold((f64::INFINITY, f64::NEG_INFINITY), |(a, b), g| (a.min(g), b.max(g))))
     }
 
     /// How steep the plane is, mm for each mm.
     pub(super) fn steep(&self) -> f64 {
         self.slope.0.hypot(self.slope.1)
-    }
-
-    /// The part of a distance along Z that is square to the flatter face.
-    pub(super) fn square(&self, low: &Face) -> f64 {
-        1.0 / self.steep().min(low.steep()).hypot(1.0)
-    }
-
-    /// How fast the distance between the two planes changes, mm for each mm.
-    pub(super) fn lean(&self, low: &Face) -> f64 {
-        (self.slope.0 - low.slope.0).hypot(self.slope.1 - low.slope.1)
     }
 }

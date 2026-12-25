@@ -1,31 +1,24 @@
 //! The chain of seats under a fixture (#8329): one rule says when a contact
-//! clears a gap.
+//! clears a gap. The rule can only be wrong on the safe side.
 //!
-//! **The rule.** A fixture that rests on something is free of its gaps only
-//! when a chain of seats goes from it down to a fixture that stands on the
-//! table. In doubt it is held, and the user can confirm the gap.
+//! **The rule.** A gap under a fixture is held, unless the same fixture rests
+//! with a flat, level face on something that stands on the table, directly or
+//! through such contacts only. In doubt it is held, and the user can confirm.
 //!
+//! - Nothing else clears a gap: no line, no slope, no pin that reaches in, no
+//!   area, and no guess about which of two fixtures is the upper one.
 //! - A fixture stands on the table when it rests on nothing, touches nothing
 //!   and has no gap to anything, and when each other such fixture of the same
 //!   stack starts at the same height beside it. A pin that hangs in a bore, or
-//!   a nut under a plate, is over or in the plan of its plate, so neither ends
-//!   a chain. A pin that goes through a plate without a bore does not either.
-//! - Two fixtures that each stand over the other one hold each other (a
-//!   pallet in its dovetail, a base with a nut under its plate). The part
-//!   decides which is the upper one: the one that carries more of it. With no
-//!   part on the two it is the one that lies over the other with the larger
-//!   area. The lower one is never carried by the upper one.
+//!   goes through its plate, is in the plan of the plate: it ends no chain.
 //! - A clamp and a jaw ([`super::stands`]) end no chain.
 //!
 //! Provenance: our own design; a graph walk (textbook reachability) over
 //! plain shop practice, a stack of workholding that stands on the table.
 
-use super::pair::{self, Dist, Pair};
+use super::pair::{self, Dist};
 use super::plan::over;
 use super::{CONTACT_TOL, Steel, stands};
-
-/// One of two fixtures is the upper one when its area is this much larger.
-const CLEARLY: f64 = 2.0;
 
 /// One judged fixture and what is under it.
 #[derive(Default)]
@@ -36,7 +29,7 @@ struct Node {
     under: Vec<usize>,
     /// These go all the way through it, and it does not rest on them.
     through: Vec<usize>,
-    /// The smallest gap.
+    /// The gap, the best reading first and then the smallest.
     gap: Option<(usize, Dist)>,
     /// The budget ended before these were read.
     unread: Vec<usize>,
@@ -51,45 +44,21 @@ pub(super) struct Held {
     pub(super) rests: Vec<usize>,
 }
 
-/// Is the first of two the upper one? `None` when the areas do not say.
-fn larger(a: f64, b: f64) -> Option<bool> {
-    if a > CLEARLY * b {
-        Some(true)
-    } else if b > CLEARLY * a {
-        Some(false)
-    } else {
-        None
-    }
-}
-
-/// `on_part` has the area of the part on each fixture.
-fn node(all: &[Steel], on_part: &[f64], i: usize, pairs: &mut usize) -> Node {
+fn node(all: &[Steel], i: usize, pairs: &mut usize) -> Node {
     let mut n = Node::default();
     for k in (0..all.len()).filter(|&k| k != i) {
-        let (top, low) = (&all[i], &all[k]);
-        let turned = pair::can_stand(low, top);
-        let Some(here) = pair::read(top, low, turned, pairs) else {
+        let Some(here) = pair::read(&all[i], &all[k], pairs) else {
             n.unread.push(k);
             continue;
         };
-        let back = if turned && here.area > 0.0 { pair::read(low, top, true, pairs) } else { Some(Pair::default()) };
-        let Some(back) = back else {
-            n.unread.push(k);
-            continue;
-        };
-        let both = here.area > 0.0 && back.area > 0.0;
-        let upper = if both { larger(on_part[i], on_part[k]).or_else(|| larger(here.area, back.area)) } else { Some(true) };
-        if upper == Some(false) && back.seat {
-            continue; // `low` stands on this one: it is not under it
-        }
         if here.seat || here.into || here.gap.is_some() {
             n.under.push(k);
         }
-        let (a, b) = (&top.solid, &low.solid);
-        if here.into && !here.seat && b.min.z < a.min.z && b.max.z > a.max.z {
+        let (a, b) = (&all[i].solid, &all[k].solid);
+        if here.into && b.min.z < a.min.z && b.max.z > a.max.z {
             n.through.push(k);
         }
-        if here.seat && upper == Some(true) {
+        if here.seat {
             n.seats.push(k);
         }
         if let Some(g) = here.gap
@@ -121,7 +90,7 @@ fn reach(nodes: &[Option<Node>], i: usize, next: fn(&Node) -> &[usize]) -> Vec<u
 
 /// Each fixture that is held, from `first` down. `said` tells if the user
 /// confirmed one.
-pub(super) fn held(all: &[Steel], on_part: &[f64], first: Vec<usize>, pairs: &mut usize, said: impl Fn(&Held) -> bool) -> Vec<Held> {
+pub(super) fn held(all: &[Steel], first: Vec<usize>, pairs: &mut usize, said: impl Fn(&Held) -> bool) -> Vec<Held> {
     let mut nodes: Vec<Option<Node>> = all.iter().map(|_| None).collect();
     let mut todo = first;
     let mut next = 0;
@@ -130,7 +99,7 @@ pub(super) fn held(all: &[Steel], on_part: &[f64], first: Vec<usize>, pairs: &mu
         if !stands(&all[i].def) {
             continue;
         }
-        let n = node(all, on_part, i, pairs);
+        let n = node(all, i, pairs);
         for &k in n.under.iter().chain(&n.unread) {
             if !todo.contains(&k) {
                 todo.push(k);

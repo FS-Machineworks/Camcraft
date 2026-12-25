@@ -155,7 +155,10 @@ too many faces to read, the message names each fixture that was not judged:
 compare those heights with the machine before you confirm. The lowest
 fixture stands on the table and needs no answer. A pin, a bolt or a nut that
 only hangs in the plate carries nothing: the message then says that the
-fixture "rests only on" it, "which is not shown to stand". A clamp with air
+fixture "rests only on" it, "which is not shown to stand". Only a flat, level
+contact counts. A round bar, a V-block or a wedge "touches ... on a line or a
+slope only" or shows a distance, also when its height is right: compare it with
+the machine and press **Gap is right**. A clamp with air
 under it is not judged. MCP: `confirm_fixture_gap`.
 
 ## Second setups
