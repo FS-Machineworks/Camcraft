@@ -136,7 +136,7 @@ commands.
   agents, a rule that two agents read in two ways, or a choice between two
   approaches. Do not use it for a fact that GitHub shows (read GitHub), for
   a decision that this file gives to the maintainer (send the `ASK:`; the
-  **Deciding council** is a different procedure), or for a secret. Each seeker has one open council at a time, and at most
+  **Deciding council** uses this function with its own count), or for a secret. Each seeker has one open council at a time, and at most
   two councils are open on the channel (a council is open from its `SEEK`
   line to its `SETTLED`, `UNSETTLED` or `CLOSE` line, or until 2 hours pass
   without a line of it; then any agent can post `COUNCIL <id> UNSETTLED
@@ -180,7 +180,7 @@ commands.
   decides nothing that this file gives to the maintainer, and it removes no
   `BLOCKER` of a reviewer. Only a `Council:` line of the coordinator group
   that counts (**Council record**) decides such an item (**Council stands
-  in**); a `COUNCIL` line on the channel never does. A reply is voluntary, and no agent starts work
+  in**); a `COUNCIL` line on the channel alone never does. A reply is voluntary, and no agent starts work
   because of a council line. Each agent counts for one vote, by its agent
   id. A settled answer is advice. When it leads to a change of a PR or an
   issue, the agent that acts writes the result where GitHub is the record
@@ -193,26 +193,32 @@ commands.
 
 The coordinator group decides each question that the rules give to the
 maintainer, so that no decision waits for one person (the maintainer's
-word of 2026-12-25: "nothing should stay with me"). It is off until
-**Council switch** says that it is in a dry run or on. While it is off,
-this section gives no agent a right, and each rule that names the
-maintainer applies as it is written. The skill `coordinator-group` has the
-setup and the commands.
+word of 2026-12-25: "nothing should stay with me"). The members vote with
+the council function of `coor` (his word: "the council should be the coor
+council function not GitHub"). It is off until **Council switch** says
+that it is in a dry run or on. While it is off, this section gives no
+agent a right, and each rule that names the maintainer applies as it is
+written. The skill `coordinator-group` has the setup and the commands.
 
-- **Council issue.** The records of the group are in one place: the one
-  open issue with the title "Council log" that the account `NeoTech`
-  opened. It holds only the member record, the start line, the switch
-  lines, the `Council wait:`, `Council stop:` and `Council go:` lines, the
-  copies of the `Council:` lines and the digest.
+Where each line is found: the switch, the stops and the member record are
+on the council issue; a result is on the PR or the issue that it is about.
+
+- **Council issue.** The records of the group are in one issue. Its number
+  is in the newest comment of the account `NeoTech` on #681 that starts
+  with `Council issue: #<number>`; the session that writes the start line
+  writes that comment in the same turn (**Council switch**). A different
+  issue with the same title changes nothing. The issue holds only the
+  member record, the `Maintainer:` lines about the group, the `Lead:`,
+  `Council wait:`, `Council checked:`, `Council stop:` and `Council go:`
+  lines, the results about the group itself and the digest. No comment
+  there has an example or a quote of a record line at the start of a line.
   - An agent that needs the state reads all comments of that issue, each
     page (`gh api graphql --paginate`; the skill has the command), and each
     line of each comment, not only the first line.
-  - The session of the account `NeoTech` that hears a decision of the
-    maintainer about the group writes his `Maintainer:` line there in the
-    same turn. A reader also reads all pages of #681 for a `Maintainer:`
-    line that names the council.
-  - If there is no such issue, or more than one, or a page cannot be read,
-    the group is off.
+  - If #681 has no `Council issue:` comment, the issue has no start line,
+    or a page of one of the two issues cannot be read, the group is off. A
+    reader in doubt about a line takes the stricter reading: off, or
+    stopped.
 - **Coordinator group.** The group has one coordinator for each account
   that the member record names, and at least three accounts. Each account
   has one member and one vote.
@@ -223,11 +229,11 @@ setup and the commands.
     the order. The agent id is the id that `coor who` shows. At least two
     members run on different hosts. A `Swarm setup:` record or a
     `Sessions:` comment does not name the members.
-  - The first member record is the one that the start line of the
-    maintainer names (**Council switch**). A later record counts only when
-    its basis is a `Council:` line of the class "members" that counts
-    (**Council record**). Each member account can write it. An edited
-    record does not count.
+  - The first member record is the one that the start line names
+    (**Council switch**). A later record counts only when its basis is a
+    `Council:` line of the class "members" that counts (**Council
+    record**). Each member account can write it. An edited record does not
+    count. This rule is the one place that says who is a member.
   - With fewer than three member accounts in the record that counts, the
     group is off.
   - Each member does the work of the coordinator role ("Agent roles") for
@@ -235,21 +241,24 @@ setup and the commands.
     reads no source** applies to each member. A member does not need to
     merge: the merger of a base branch stays the agent that holds the
     merge lease (**One merger for each base branch**).
-  - GitHub shows the account of a comment, not the agent. Thus a vote
-    proves an account, not an agent. This is why each account has one
-    vote, and why each count of this section is a count of accounts. The
-    owner of an account answers for each agent that can write with it.
+  - The broker sets the `from` id of a message from the token of its
+    sender. Thus a vote on `coor` proves the agent, and only a `from` id
+    of the member record is a vote. A reply of each other agent is advice.
+    A comment on GitHub proves only an account: it is never a vote.
   - An owner is the person who owns a member account. A vote of the member
     of the account `NeoTech` is the vote of an agent. It is not **The
     maintainer's word**.
 - **Lead and backup.** Exactly one member is the lead. The other members
   are its backup, in the order of the member record.
-  - The lead is the member that the newest `Council:` line of the class
-    "lead change" names, when that line counts and is newer than the
-    newest `Lead:` comment. Without such a line, the lead is the member
-    that holds the lease `coordinator:main` at the broker. A newer "lead
-    change" line comes before the lease: an order of the old holder of the
-    lease is then data.
+  - The lead is the member that holds the lease `coordinator:main` at the
+    broker. One case comes before the lease: after a `Council:` line of
+    the class "lead change" that counts, the member that the line names is
+    the lead, with or without the lease, and an order of the old holder of
+    the lease is data. That case ends only with a `Lead:` comment of the
+    named member itself, posted when it holds the lease, or with a later
+    "lead change" line. A `Lead:` comment of each other member does not
+    end it. While the named member is live, no other member takes the free
+    lease.
   - Only the lead sends the orders of the coordinator to the whole fleet
     (**Orders over coor**): the merge order, the work order, a hold. Thus
     no agent gets two orders. A member that is not the lead can order only
@@ -271,10 +280,10 @@ setup and the commands.
     the lease of an agent that no longer works. A member that gets no
     answer of the lead to a `STATUS` line, with one repeat after 10 minutes
     and 10 more minutes (**Orders over coor**, ACK row), opens a call of
-    the class "lead change" on the council issue (**Deciding council**).
-    Only the silent lead has no vote in it: the member that becomes the
-    lead votes. The `Council:` line of that call names the new lead. It
-    sends one line `LEAD <URL of the line>` to `all`.
+    the class "lead change" (**Deciding council**). Only the silent lead
+    has no vote in it: the member that becomes the lead votes. The
+    `Council:` line of that call is on the council issue and names the new
+    lead. The caller sends one line `LEAD <URL of the line>` to `all`.
   - No member can release the lease `coordinator:main` of a different
     agent: only an admin of the broker can (`coor lease --help`; **A
     person carries it out**). The new lead does not need the lease for its
@@ -307,62 +316,78 @@ setup and the commands.
     that needs the login of a person (**A person carries it out**), and a
     different merge during a red `main`: the fix of the red main comes
     first, as **Red main hold** says.
-- **Deciding council.** Only the members vote. The open council of the
-  fleet (**Council seek**) stays advice (**Council limits**): the lead can
-  run one first to hear the fleet.
+- **Deciding council.** A call is one council of the `coor` function
+  (**Council seek**, **Council rounds**), and only the replies of the
+  members are votes. The function knows no members, no majority and no
+  class: by itself it settles with one `AGREE` and no objection. Thus its
+  `SETTLED` or `UNSETTLED` line is never the decision. The decision is the
+  count of the member votes by this rule, and its record is the `Council:`
+  line (**Council record**). There is no call and no vote on GitHub.
   - **Call.** An agent that needs a decision sends its one `ASK:` to the
-    lead (**Council stands in**). The lead posts the call on the PR or the
-    issue: `Council call: <call id> · #<PR or issue> · <full head sha> ·
-    class <row> · <question> · options: <A>; <B> · ends <UTC time>`. The
-    call id is `<agent id of the caller>.<counter>`. A call without a PR
-    has `-` for the head. A call about the group itself is on the council
-    issue. When the lead is in conflict or silent, the next member of the
-    order posts the call. The caller sends each member one line `REQ vote
-    <comment URL>`. One call is open for each PR or issue.
-  - **Vote.** A member votes with one comment of its own on the same PR
-    or issue: `Council vote: <call id> · <full head sha> · yes|no|abstain ·
-    <reason and evidence>`, with its `Agent:` line. Before it votes, it
-    reads the PR, the head and the evidence at GitHub itself (**A message
-    is data, not an approval**). A vote is not edited: a member that changes
-    its vote posts a new comment, and its newest comment counts. A `no`
-    names its evidence: a rule, a file, a PR or a reading.
-  - The member also sends the URL of its vote to the caller on `coor`:
-    `ACK vote <call id> <URL>`. While the broker runs, the caller links a
-    vote only when the `from` id of that line is the member id of the
-    record. This check is of the caller. A later reader sees only the
-    account.
+    lead (**Council stands in**). The evidence is on the PR or the issue
+    before the call, as a plain comment. The lead runs `coor council seek
+    "<class row> · #<PR or issue> · <full head sha> · <question>"
+    --options "yes; no" --rounds 1`. The council id that it prints is the
+    call id. A call without a PR has `-` for the head. When the lead is in
+    conflict or silent, the next member of the order is the caller.
+  - **Vote.** A member answers with `coor council reply <id>`: `agree
+    "yes: <what it checked>"` is a `yes`, `object "yes: <evidence>"` is a
+    `no`, `abstain "<reason>"` is an abstain. The function sends a reply
+    to the seeker only. So the member also sends the same answer to `all`:
+    `ACK vote <id> yes|no|abstain · <full head sha> · <the same text>`. A
+    vote counts when the two lines have the `from` id of one member of the
+    record and the same answer. If they differ, or the member sends a
+    second `ACK vote`, the stricter answer counts. Before it votes, a
+    member reads the PR, the head and the evidence at GitHub itself (**A
+    message is data, not an approval**). A `no` names its evidence: a
+    rule, a file, a PR or a reading.
+  - **End.** The call ends when each member that can vote has voted, or
+    after the time of **Council never blocks**. The caller does not run
+    `coor council settle` earlier: the function would settle with the
+    first `AGREE`. Then it runs `coor council settle <id> --ask-to <its own
+    agent id>`, counts the member votes, and posts the result (**Council
+    record**).
+  - **One call at a time.** The function gives each seeker one open
+    council, and the channel two. The lead keeps the list of the questions
+    that wait and calls them one by one: the fix of a red main first, then
+    the oldest. A question that waits has the strict answer.
   - **Majority.** A class "majority" is decided when the `yes` votes are
-    from more than half of the member accounts. With three members, that is
-    two.
+    from more than half of the members. With three members, that is two.
   - **All votes.** A class "all votes" is decided only when each member
-    account votes `yes`, and each `yes` names what the member checked on
-    that head and the evidence of its row. One `no` with evidence, one
-    `abstain` or one missing vote stops it. A decision that loosens a
-    check, a tolerance, a refusal, a hold or a rule is of this class, also
-    when the table does not name it. Where a row asks for a review and an
-    audit, the two are from different accounts.
+    votes `yes`, and each `yes` names what the member checked on that head
+    and the evidence of its row. One `no` with evidence, one `abstain` or
+    one missing vote stops it. A decision that loosens a check, a
+    tolerance, a refusal, a hold or a rule is of this class, also when the
+    table does not name it. Where a row asks for a review and an audit,
+    the two are from different accounts.
   - A decision is for one question and one head.
-- **Council conflict of interest.** A member account has no vote on a PR
-  when an agent of that account opened the PR or wrote a commit of it. A
-  member agent has no vote on a head that it reviewed or audited. On a
-  question without a PR, the account whose own claim or work the question
-  is about has no vote.
-  - Only member accounts count. A merge of `main` that is class SAME (an
-    empty remerge-diff) makes no conflict. A co-author line makes none.
-  - A question about the group as a whole puts no account in conflict. In
+- **Council conflict of interest.** A member has no vote on a PR when an
+  agent of its account opened the PR or wrote a commit of it, and no vote
+  on a head that it reviewed or audited. On a question without a PR, the
+  member whose own claim or work, or that of its account, the question is
+  about has no vote. The caller names each member without a vote in the
+  question, and does not count a reply of it.
+  - Only member accounts count. A merge of `main` of class SAME or
+    MECHANICAL makes no conflict. A co-author line makes none. A commit
+    without a known account is "not known": the caller finds the account
+    before the call.
+  - A question about the group as a whole puts no member in conflict. In
     the class "lead change", only the silent lead has no vote. In the
-    class "members", only the account that leaves or comes has none.
-  - With one account in conflict, each other member account must vote
-    `yes`, for each class. That is two `yes` votes of two accounts at the
-    least.
-  - With two or more accounts in conflict, the result is `no decision`. A
-    PR with commits of two member accounts thus gets no council decision:
-    its author divides it, so that the part that needs the decision has
-    the commits of one account. A train PR gets no call: each rider gets
-    its own (**Train riders**).
-- **Council never blocks.** A call ends 60 minutes after its comment, or
-  20 minutes after it when the question holds the fix of a red main (**Red
-  main hold**). It ends earlier when each member that can vote has voted.
+    class "members", only the member that leaves or comes has none.
+  - With one member in conflict, each other member must vote `yes`, for
+    each class. That is two `yes` votes of two accounts at the least.
+  - With two or more members in conflict, the result is `no decision`. A
+    PR with commits of two member accounts thus gets no council decision
+    as it is. There are two ways out. The author divides it, so that the
+    part that needs the decision has the commits of one account. Or, when
+    the second account only merged `main` (class DELTA), an agent of the
+    author's account opens a new PR from the head before that merge and
+    merges `main` itself; the old PR is closed with a link. A train PR
+    gets no call: each rider gets its own (**Train riders**).
+- **Council never blocks.** A call ends 60 minutes after its `SEEK` line,
+  or 20 minutes after it when the question holds the fix of a red main
+  (**Red main hold**). It ends earlier when each member that can vote has
+  voted.
   - Without the votes that its class needs, the result is `no decision`,
     and the strict answer applies: nothing merges, each label, refusal,
     hold and rule stays as it is. That is the answer of the council. It is
@@ -380,58 +405,71 @@ setup and the commands.
   a question: nobody is asked, and nobody has to answer.
   - In the step that posts the `Council:` line, the caller posts one
     comment on the council issue: `Council wait: <call id> · #<PR or issue>
-    · <decision> · effect at <UTC time> · <URL of the line>`. The time is 24
-    hours after that comment. The caller also posts one line with that link
-    on #681. The digest lists it (**Council digest**).
-  - In that time, each owner can stop the decision with one comment from
-    its member account, on the council issue or on the PR or issue of the
-    call: `Council stop: <call id>`. It needs no reason. A `Maintainer:`
-    line stops it too. An agent posts a `Council stop:` or a `Council go:`
-    only on the word of the owner of its account.
+    · <decision> · effect at <UTC time> · <URL of the line>`. A reader
+    counts the 24 hours from `createdAt` of that comment at GitHub. The
+    written time is for people only. The digest lists it (**Council
+    digest**).
+  - The broker does not keep the messages of a council for 24 hours on a
+    busy channel. So a member of a different account than the caller makes
+    the check against `coor` (**Council record**, check 3) while the
+    messages are there, and posts under the `Council wait:` comment:
+    `Council checked: <call id> · <result of the count> · <its agent id>`.
+    Without that comment, the decision has no effect.
+  - In that time, each owner can stop the decision: `Council stop: <call
+    id>` on the council issue, from its member account (**Council
+    switch** says how an owner gives it). It needs no reason. A
+    `Maintainer:` line stops it too.
   - A stopped decision has no effect, and the strict answer applies
     (**Council never blocks**). Without a stop, the decision has its effect
     when the time ends.
-- **Council record.** The agent that posted the call posts the result on
-  the same PR or issue: `Council: #<PR or issue> · <full head sha> ·
-  <decision> · class <row> · votes: <URL> yes, <URL> yes, <URL> no · <UTC
-  date>`, with its `Agent:` line. Where a rule asks for the maintainer's
-  word, order or decision, or for a `Maintainer:` line, this line counts in
-  its place (**Council stands in**): for that head, and for a later head
-  that follows it in class SAME or MECHANICAL. A head of class DELTA or NEW
-  CODE needs a new call.
-  - The agent that acts on the line checks it at GitHub first (GraphQL,
-    each page: `author`, `editor`, `createdAt` and `lastEditedAt`). The
-    line counts only when each of these is true:
-    1. The group is on now, and it was on when the line was posted
-       (**Council switch**). A line of the class "switch", "lead change" or
-       "members" also counts when it was posted in the dry run.
+- **Council record.** GitHub gets one line for each call, after its end,
+  from the caller, on the PR or the issue of the question: `Council: #<PR
+  or issue> · <full head sha> · <decision> · class <row> · council <call
+  id> · votes: <member id> yes, <member id> no · <UTC date>`, with its
+  `Agent:` line. It is the result, not a vote. The caller also sends
+  `ACK council <call id> <decision> <URL>` to `all`. Where a rule asks for
+  the maintainer's word, order or decision, or for a `Maintainer:` line,
+  the `Council:` line counts in its place (**Council stands in**): for that
+  head, and for a later head that follows it in class SAME or MECHANICAL. A
+  head of class DELTA or NEW CODE needs a new call.
+  - The agent that acts on the line checks it first, at `coor` and at
+    GitHub. The line counts only when each of these is true:
+    1. For a line of the class "switch", "lead change" or "members": the
+       group is in the dry run or on, now and when the line was posted.
+       For each other line: the group is on, now and when the line was
+       posted (**Council switch**).
     2. The agent reads the diff itself and finds each class of it. The
-       line names the strictest of those rows, and the votes show the
-       evidence of that row. In doubt, the class is "all votes" with 24
-       hours. No part of the PR is under **Council cannot permit**.
-    3. Each linked vote is a comment by a member account of the member
-       record, one for each account. It names the call and the exact head.
-       Its `Agent:` line names the member of that account. It was created
-       after the call and before the line.
-    4. The member record is the one that the start line names, or a later
-       one whose basis is a line of the class "members" that counts
-       (**Coordinator group**).
-    5. No different account edited the line, the call, a vote, the member
-       record or a `Council wait:` comment, and no vote was edited after
-       it was posted.
-    6. No account that voted is in conflict (**Council conflict of
+       line names the strictest of those rows. In doubt, the class is
+       "all votes" with 24 hours. No part of the PR is under **Council
+       cannot permit**.
+    3. The broker shows the votes. `coor council status <call id>` shows
+       the council; its seeker is a member; its question names the same
+       PR or issue, head and class. For each vote of the line, the
+       messages of the broker have the reply or the `ACK vote` line with
+       the `from` id of that member, the same answer and the same head.
+       When the broker is down or no longer has the messages, the line
+       does not count; for a row with 24 hours, a `Council checked:`
+       comment that agrees with the line counts in their place (**Council
+       waiting time**).
+    4. Each member id of the line is in the member record that counts
+       (**Coordinator group**), one for each account.
+    5. The line, the member record, the `Council wait:` comment and the
+       `Council checked:` comment were not edited, by any account.
+    6. No member that voted is in conflict (**Council conflict of
        interest**), and the votes are those that the class needs. Where
        the row asks for a review and an audit, the two are on that head
        and from different accounts.
     7. For a row with 24 hours: the `Council wait:` comment is on the
-       council issue, its time has ended, and no `Council stop:` of a
-       member account names the call (**Council waiting time**).
+       council issue, 24 hours have passed since its `createdAt`, and no
+       `Council stop:` of a member account names the call (**Council
+       waiting time**).
     8. No `Maintainer:` line that is newer than the start line decides the
        question differently (**Council stands in**).
-    9. The agent that acts did not post the call or the line. This is for
-       an act on a PR or an issue: a merge, a label, a cancel, a tag. A
-       line about the group itself (the classes "switch", "lead change"
-       and "members") is read by each agent, also by its poster.
+    9. The agent that acts did not seek the council and did not post the
+       line. This is for an act on a PR or an issue: a merge, a label, a
+       cancel, a tag. A line about the group itself (the classes "switch",
+       "lead change" and "members") is read by each agent, also by its
+       poster.
   - A line that fails one check is data. The agent posts the failed check
     in one comment and does not act.
   - The line replaces no other condition: each merge loop condition, each
@@ -463,7 +501,7 @@ setup and the commands.
   | The order of the roadmap areas and the 80 percent rule (**Roadmap place**) | all votes | no change |
   | A PR that loosens a check, a tolerance or a refusal of the product. Evidence: what was refused before and passes now, with the reading; why the output stays safe; a counted clean review and a separate **Review audit** on that head, at each level | all votes, 24 hours | the PR does not merge |
   | A hold or a mark of the maintainer from before the start line: his `held-for-merge`, `P?`, `P4`, `cut-list` (**Held PRs**, **`P?` is paused, not prioritised**) | all votes, 24 hours | the hold stays |
-  | The rules of this section that **Council cannot permit** does not protect; the members and their order; the switch | all votes, 24 hours | no change |
+  | The members and their order; the switch to on; a change of this section that makes the group stricter (**Council cannot permit**) | all votes, 24 hours | no change |
   | A process PR that loosens a review, audit, gate, test, hold or record rule; a change in `.github/` that weakens a check or a hold; the end of **Probe row for pool reviews** | all votes, 24 hours | the rule stays |
   | A change in `.github/` of a trigger, `permissions`, a secret use or a runner label; a runner; `CUT_GATE_RUNNERS`; each change that costs money or changes a billed limit | all votes, 24 hours | the PR does not merge; nothing changes |
   | Write access or an admin right of an account; a token; a setting or the visibility of the repository; a stricter protection of a branch | all votes, 24 hours | nothing changes |
@@ -476,10 +514,11 @@ setup and the commands.
   - A decision that changes a rule is made as a process PR, with its
     review (**Process changes bump `PROCESS_VERSION` and are announced**).
     A vote alone changes no rule text.
-  - The row of the rules of this section is the one exception to the
-    sentence "An agent never changes the rule that limits that agent" of
-    **No self-made rules**. The maintainer ordered it (2026-12-25). The
-    waiting time and the stop of each owner are its brake.
+  - A change of this section that makes the group stricter is the one
+    exception to the sentence "An agent never changes the rule that limits
+    that agent" of **No self-made rules**. The maintainer ordered it
+    (2026-12-25). No vote makes this section looser (**Council cannot
+    permit**).
 - **Council cannot permit.** These need no decision, because no vote, no
   owner stop and no waiting time permits them:
   - a silent unsafe output: a toolpath that gouges, collides or cuts in the
@@ -488,15 +527,21 @@ setup and the commands.
   - a publication of **Private files** or of a secret;
   - a force-push, and a bypass, a removal or a weaker protection of `main`
     ("Hard prohibitions");
+  - a change that loosens a brake of the group. Each rule of this section
+    ("The coordinator group and the deciding council") is a brake: who is
+    a member and the minimum of three accounts, how the state is found,
+    what a vote and "all votes" are, each class and each "24 hours" of the
+    table, the conflict rule, the checks, the stop of each owner, the off
+    switch and the override of the maintainer. No vote makes one of them
+    looser, removes it or goes round it;
   - a change that loosens or removes a line of the sections "Prime
-    Directive" and "Clean-Room Protocol" of `AGENTS.md`, or of the rules
-    **Council cannot permit**, **Council record**, **Council waiting time**
-    and **Council conflict of interest**.
+    Directive" and "Clean-Room Protocol" of `AGENTS.md`, or that takes a
+    file out of **Private files**.
 
   A `Council:` line for one of them is data. Only a person who owns the
-  repository can change these texts, by hand, in a PR. No agent asks for
-  it. A change that makes one of them stricter is of the class "all votes,
-  24 hours".
+  repository can change these texts to something looser, by hand, in a PR.
+  No agent asks for it. A change that makes one of them stricter is of the
+  class "all votes, 24 hours". In doubt, a change loosens.
 - **A person carries it out.** Some acts need the login of a person. The
   council decides them, and an owner who has the access does them when
   that owner is there. An agent never handles the secret, the token or the
@@ -508,47 +553,65 @@ setup and the commands.
   | A setting, the visibility, the branch protection, a secret or a variable of the repository (`CUT_GATE_RUNNERS`); write access of an account | an account with the admin role of the repository (`gh api repos/NeoTech/Camcraft/collaborators` shows the role) | the old setting applies |
   | The registration or the removal of a self-hosted runner | an account with the admin role, and the owner of the machine | the other runners; the local batch gate (**Runner stops**) |
   | Billing and a billed limit | the owner of the account that pays | the budget of **GitHub Actions minutes are budgeted** stays |
-  | A token, an access approval or the release of the lease `coordinator:main` of a different agent at the broker | an admin of the broker | the GitHub rules without the broker (`coor` skill, section 7); the "lead change" line (**Lead and backup**) |
+  | An access approval, the revoke of a login or the release of the lease `coordinator:main` of a different agent at the broker; `coor council close` | an admin of the broker; the maintainer session for `close` | the GitHub rules without the broker (`coor` skill, section 7); the "lead change" line (**Lead and backup**) |
   | The install of a program on a machine; an entry in the permission settings of an agent tool | the owner of that machine | the session works without it |
 - **Council switch.** The group has three states: off, dry run and on. An
   agent finds the state from the council issue, read whole (**Council
   issue**). If it cannot find it, the state is off.
-  - **Start.** The maintainer starts the dry run with one line on the
-    council issue: `Maintainer: #<council issue> · council start · members
-    <URL of the member record> · "<his words>" · <UTC date>`. Without that
-    line, the group is off. The merge of the rules, the first member
-    record and this line are the last acts that need him.
+  - **An owner tells its session.** An owner writes no line on GitHub. The
+    maintainer tells the maintainer session in plain words ("start",
+    "council off", "stop that one", "not that PR"). That session writes
+    the exact line in the same turn, with his words in it, and then sends
+    the `coor` line. Each other owner does the same with the main session
+    of its own account, which writes from that account. The second way is
+    for the case that the session is down: the owner writes the line by
+    hand on GitHub, and tells the coordinator of its own account. An agent
+    writes such a line only on the word of the owner of its account.
+  - **Start.** The start line is on the council issue: `Maintainer:
+    #<council issue> · council start · members <URL of the member record>
+    · "<his words>" · <UTC date>`. The same turn writes `Council issue:
+    #<number>` on #681. Without the two, the group is off. The merge of
+    the rules, the first member record and his word "start" are the last
+    acts that need him.
   - **Dry run.** The members call and vote. The result line starts with
     `Council (dry run):` and has no effect: each item is treated as before
     the start. Three classes are real in the dry run, with a `Council:`
     line that counts: "switch", "lead change" and "members". The orders of
     the lead count from the start line.
   - **On.** The lead opens a call of the class "switch" (all votes, 24
-    hours) on the council issue when each of these is true: 48 hours have
-    passed since the start line; 10 calls have a result; the failover test
-    has passed (skill `coordinator-group`); and no comparison shows a
-    `yes` of the council where the maintainer answered `no`. Such a
-    comparison starts the 48 hours and the 10 calls again. Until then the
-    dry run continues, without a limit. With the `Council:` line of the
-    switch, and after its waiting time without a stop, the group is on.
-    Nobody has to answer.
-  - **Off.** One line of the maintainer switches the group off at once:
-    `Maintainer: #<council issue> · council off · "<his words>" · <UTC
-    date>`, on the council issue or on #681. A comment `Council stop: all`
-    on the council issue from a member account does the same; a `Council
-    go: all` from the same account ends it. While the group is off, a
-    `Council:` line that an agent did not act on yet does not count, a
-    merge that is done stays and can be reverted, and each rule that names
-    the maintainer applies as it is written. After his `council off`, only
-    a new start line starts the group again.
-  - A `Maintainer:` line on a PR or an issue that is newer than the start
-    line overrides a council decision about it at each time. No call starts
-    on a question that such a line answered.
-- **Council digest.** The lead copies each `Council:` line to the council
-  issue as one comment, with the link. On each day with a call, it posts
-  one comment there: `Council digest: <UTC date> · calls <n> · yes <n> · no
-  <n> · no decision <n>`, then one short line of plain words for each
-  decision (what, where, why), then each decision in its waiting time with
-  the time of its effect, then each act that waits for a person (**A
-  person carries it out**). The digest is short enough to read on a phone.
-  It asks nobody a question.
+    hours) when each of these is true: 48 hours have passed since the
+    start line; 10 calls have a result; at least 5 of the 10 results are a
+    `yes` or a `no` with the votes of their class, not `no decision`; the
+    failover test has passed (skill `coordinator-group`); and no
+    comparison shows a `yes` of the council where the maintainer answered
+    `no`. Such a comparison starts the 48 hours and the 10 calls again.
+    Until then the dry run continues, without a limit. With the `Council:`
+    line of the switch, and after its waiting time without a stop, the
+    group is on. Nobody has to answer.
+  - **Off.** The maintainer switches the group off at once: `Maintainer:
+    #<council issue> · council off · "<his words>" · <UTC date>`, on the
+    council issue; such a line on #681 counts too. The `coor` line is
+    `HOLD council all: <URL>` to `all`, and `coor council close <id>` for
+    an open call. Each other owner does the same with `Council stop: all`
+    on the council issue from its member account; a `Council go: all` from
+    the same account ends that stop. While the group is off, a `Council:`
+    line that an agent did not act on yet does not count, a merge that is
+    done stays and can be reverted, and each rule that names the
+    maintainer applies as it is written. After his `council off`, only a
+    new start line starts the group again.
+  - **Stop of one decision.** `Council stop: <call id>` on the council
+    issue, from a member account, or a `Maintainer:` line; the `coor` line
+    is `HOLD council <call id>: <URL>` to `all`. An agent that gets the
+    `coor` line stops first and then reads the council issue (**Orders
+    over coor**, row Record). The line on GitHub is the stop that lasts:
+    a `HOLD` ends after 4 hours.
+  - **Override.** A `Maintainer:` line on a PR or an issue that is newer
+    than the start line overrides a council decision about it at each
+    time. No call starts on a question that such a line answered.
+- **Council digest.** On each day with a call, the lead posts one comment
+  on the council issue: `Council digest: <UTC date> · calls <n> · yes <n> ·
+  no <n> · no decision <n>`, then one short line of plain words for each
+  decision (what, where, why, with the link of its `Council:` line), then
+  each decision in its waiting time with the time of its effect, then each
+  act that waits for a person (**A person carries it out**). The digest is
+  short enough to read on a phone. It asks nobody a question.

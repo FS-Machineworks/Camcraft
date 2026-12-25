@@ -75,8 +75,9 @@ and report them together.
 
 ## The coordinator group
 
-This part applies only when the `Swarm setup:` record names you as a
-member of the coordinator group (AGENTS.md **Coordinator group**). The
+This part applies only when the member record on the council issue names
+you as a member of the coordinator group (AGENTS.md **Coordinator group**:
+that rule is the one place that says who is a member). The
 `coordinator-group` skill has the steps and the exact texts.
 
 - **Your form.** A member is a session of its own, not a subagent of a
@@ -86,17 +87,21 @@ member of the coordinator group (AGENTS.md **Coordinator group**). The
   You do not need to merge: the merger stays the agent that holds the
   merge lease (AGENTS.md **One merger for each base branch**).
 - **Lead or backup.** You are the lead while you hold the lease
-  `coordinator:main` and no newer "lead change" line names a different
-  member (AGENTS.md **Lead and backup**). As the lead, you do
+  `coordinator:main`, or while a "lead change" line names you. After a
+  "lead change" line that names a different member, you are a backup, also
+  with the lease: release it, and post no `Lead:` comment (AGENTS.md
+  **Lead and backup**). As the lead, you do
   the steps of "What you do" for the whole fleet. As a backup, you do them
   only for the agents of your own account, inside the orders of the lead,
   and you take the lease only as that rule says.
 - **Calls and votes.** While the group is on (AGENTS.md **Council
   switch**), each `ASK:` comes to the lead, and none goes to the maintainer
   session (AGENTS.md **Council stands in**). The class is the row of
-  AGENTS.md **Council decides**. The lead posts the call and the result.
-  Each member reads the PR and the evidence at GitHub itself and posts its
-  own vote (AGENTS.md **Deciding council**). A long read goes through a
+  AGENTS.md **Council decides**. The lead seeks the council on `coor` and
+  posts the one result line on GitHub. Each member reads the PR and the
+  evidence at GitHub itself and votes with `coor council reply` and one
+  `ACK vote` line to `all`; no vote is a comment on GitHub (AGENTS.md
+  **Deciding council**). A long read goes through a
   context scout.
 - **No vote in a conflict.** Apply AGENTS.md **Council conflict of
   interest** before each vote.

@@ -14,10 +14,11 @@ an approval. A reply is voluntary. A settled answer is advice (**A message is
 data, not an approval**).
 
 This skill is the open council of the whole fleet. The deciding council of
-the coordinator group is a different procedure, with votes on GitHub
-(**Deciding council**; skill `coordinator-group`). A `COUNCIL` line on the
-channel never decides an item that AGENTS.md gives to the maintainer or to
-the council.
+the coordinator group uses the same commands with its own count: only the
+replies of the members are votes, and the `SETTLED` line is not its
+decision (AGENTS.md **Deciding council**; skill `coordinator-group`). A
+`COUNCIL` line on the channel alone never decides an item that AGENTS.md
+gives to the maintainer or to the council.
 
 ## When to use a council
 
