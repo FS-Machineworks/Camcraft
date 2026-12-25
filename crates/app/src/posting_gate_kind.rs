@@ -273,11 +273,13 @@ pub enum PostWarningKind {
     FixtureMeshError,
     /// A keyless drill chuck holds a tool that cuts sideways.
     DrillChuck,
+    /// #8830: a work-offset probe expects a stated stock above the stock that its setup was made from.
+    StatedStock,
 }
 
 impl PostWarningKind {
     /// Every kind, in the order a post reports them.
-    pub const ALL: [Self; 8] = [
+    pub const ALL: [Self; 9] = [
         Self::PostMismatch,
         Self::ExampleCondition,
         Self::YawBake,
@@ -286,6 +288,7 @@ impl PostWarningKind {
         Self::FixtureClearance,
         Self::FixtureMeshError,
         Self::DrillChuck,
+        Self::StatedStock,
     ];
 
     /// The stable name that a client reads (`kind`).
@@ -300,6 +303,7 @@ impl PostWarningKind {
             Self::FixtureClearance => "fixture_clearance",
             Self::FixtureMeshError => crate::fixture_carried::MESH_JUDGED_KIND,
             Self::DrillChuck => "drill_chuck",
+            Self::StatedStock => crate::setup_stock_copy::STATED_STOCK,
         }
     }
 }
@@ -308,8 +312,9 @@ impl PostWarningKind {
 /// the order that every post reports them: the post that differs from the
 /// machine's, the EXAMPLE condition rows, the baked yaw of each setup, the
 /// chip load pairs (#8143), the seats that were not checked (#8305), any
-/// fixture clearance below threshold (#7223), and the fixtures the real
-/// faces judged, named with their recorded mesh error (#8467).
+/// fixture clearance below threshold (#7223), the fixtures the real
+/// faces judged, named with their recorded mesh error (#8467), the
+/// drill chucks, and the probes on a stated stock (#8830).
 #[allow(clippy::too_many_arguments)] // one list per warning kind; the order is the order every post reports them
 pub(super) fn posted_warnings(
     mismatch: Option<String>,
@@ -319,7 +324,7 @@ pub(super) fn posted_warnings(
     seat: Vec<String>,
     clearance: Vec<String>,
     mesh: Vec<String>,
-    chucks: Vec<String>,
+    [chucks, stated]: [Vec<String>; 2],
 ) -> (Vec<String>, Vec<PostWarningKind>) {
     let mut out = (Vec::new(), Vec::new());
     let parts = [
@@ -331,6 +336,7 @@ pub(super) fn posted_warnings(
         (PostWarningKind::FixtureClearance, clearance),
         (PostWarningKind::FixtureMeshError, mesh),
         (PostWarningKind::DrillChuck, chucks),
+        (PostWarningKind::StatedStock, stated),
     ];
     for (kind, texts) in parts {
         for text in texts {
