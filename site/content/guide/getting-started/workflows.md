@@ -27,7 +27,7 @@ describe the block, {{ <icon name="tree-wcs" /> }} **Origin** to place the work 
    place and turn that you drafted on the page, so you need not click Apply
    before it. Each face of the box has its own allowance: give the top
    the extra material you want faced off.
-2. Make a flat or face mill under **Tools** > **New tool…**, larger than the
+2. Make a flat or face mill under **Tools** > **New...** > **New tool…**, larger than the
    pass width you want.
 3. Add **Face** on the **2D** tab. It cuts from the stock top down to the
    top of the part, in steps of 0.5 mm. To change this, use **Cut Z** and,
