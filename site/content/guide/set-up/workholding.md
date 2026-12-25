@@ -153,8 +153,10 @@ on nothing". **Issues** shows the same line. Correct the heights with
 That answer is for this distance only: another gap asks again. When a mesh has
 too many faces to read, the message names each fixture that was not judged:
 compare those heights with the machine before you confirm. The lowest
-fixture stands on the table and needs no answer. A clamp with air under it
-is not judged. MCP: `confirm_fixture_gap`.
+fixture stands on the table and needs no answer. A pin, a bolt or a nut that
+only hangs in the plate carries nothing: the message then says that the
+fixture "rests only on" it, "which is not shown to stand". A clamp with air
+under it is not judged. MCP: `confirm_fixture_gap`.
 
 ## Second setups
 

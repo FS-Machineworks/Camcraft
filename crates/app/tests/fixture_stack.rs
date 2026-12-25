@@ -27,6 +27,8 @@ use camcraft_app::tools::catalog;
 use camcraft_app::vise;
 use camcraft_app::world::new_world;
 
+#[path = "fixture_stack/chain_rows.rs"]
+mod chain_rows;
 #[path = "fixture_stack/line_contact.rs"]
 mod line_contact;
 #[path = "fixture_stack/mesh_rows.rs"]

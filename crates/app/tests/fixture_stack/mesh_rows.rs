@@ -6,7 +6,7 @@
 use super::*;
 
 /// A plate with a 6 x 6 through bore at x 27..33, y 21..27.
-fn bored(z: (f64, f64)) -> Vec<Triangle> {
+pub(super) fn bored(z: (f64, f64)) -> Vec<Triangle> {
     let mut out = slab((-40.0, 27.0), (-40.0, 90.0), z);
     out.extend(slab((33.0, 100.0), (-40.0, 90.0), z));
     out.extend(slab((27.0, 33.0), (-40.0, 21.0), z));
@@ -22,7 +22,7 @@ fn pinned(tip: f64) -> Vec<Triangle> {
 }
 
 /// The hold messages with these fixtures, in this order.
-fn said(fixtures: &[(&str, Vec<Triangle>)]) -> Vec<String> {
+pub(super) fn said(fixtures: &[(&str, Vec<Triangle>)]) -> Vec<String> {
     let (world, mut h) = part(0.0);
     for (name, tris) in fixtures {
         mesh(&world, &mut h, name, tris.clone());
@@ -116,7 +116,7 @@ fn a_round_nose_in_the_plate_hides_no_gap_at_any_mesh() {
 }
 
 /// A bar of 20 mm on its side, a corner line down, Z -20 to 0.
-fn bar(sides: u32) -> Vec<Triangle> {
+pub(super) fn bar(sides: u32) -> Vec<Triangle> {
     let ring: Vec<(f64, f64)> = (0..sides)
         .map(|k| std::f64::consts::TAU * f64::from(k) / f64::from(sides) - std::f64::consts::FRAC_PI_2)
         .map(|t| (30.0 + 10.0 * t.cos(), -10.0 + 10.0 * t.sin()))
