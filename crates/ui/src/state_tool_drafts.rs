@@ -81,6 +81,19 @@ impl State {
         matches!(self.holder_step(), Some(CommandKind::SetToolHolder { .. }))
     }
 
+    /// The holder draft differs only because the tool got another length: its
+    /// stick-out follows. A stick-out or a gauge length that the user typed
+    /// after that is an edit, and so is another holder.
+    #[must_use]
+    pub(crate) fn holder_only_follows(&self) -> bool {
+        let Some((e, name)) = self.library_editor() else { return false };
+        let d = &e.holder;
+        let landed = model::find_by_name(&self.world, &name).and_then(|x| tool_body::body_of(&self.world, &x));
+        let same = d.library.as_deref().is_some_and(|pick| self.holder_pick_landed(&name, pick, landed.as_ref()));
+        let gauge = landed.as_ref().and_then(|b| b.library.as_ref()).is_some_and(|r| (r.gauge_len - d.gauge).abs() <= EPS);
+        d.reseeded && same && gauge && d.seeded.is_some_and(|s| (s - d.projection).abs() <= EPS)
+    }
+
     /// #8275: the library holder `pick` (as the picker names it) is the
     /// one tool `name` sits in by reference in its body `landed`. A pick
     /// survives the re-mirror of the holder draft only then: after its own

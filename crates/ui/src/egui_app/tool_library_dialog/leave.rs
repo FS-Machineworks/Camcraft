@@ -40,7 +40,7 @@ pub(super) fn ask(state: &mut State, to: ToolLeave) {
     }
     // A stick-out that only follows a new tool length is a proposal, not an
     // edit: Apply lands it, leaving does not.
-    let proposal = holder_proposed(state) && state.unapplied_drafts() == ["the holder"];
+    let proposal = state.holder_only_follows() && state.unapplied_drafts() == ["the holder"];
     if state.unapplied_drafts().is_empty() || proposal {
         go(state, to);
         return;
@@ -109,12 +109,6 @@ fn clear_refusal(state: &mut State) {
     if state.error_for(ErrorScope::Tool).is_some() {
         state.feedback = None;
     }
-}
-
-/// The holder draft differs only because the tool got another length: its
-/// stick-out follows, and the user has not changed it.
-fn holder_proposed(state: &State) -> bool {
-    state.holder_pick_changed() && state.tool_library.as_ref().and_then(|v| v.editor.as_ref()).is_some_and(|e| e.holder.reseeded)
 }
 
 /// Queue every draft of the editor as one command, which is one undo step

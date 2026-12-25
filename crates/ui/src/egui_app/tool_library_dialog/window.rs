@@ -153,8 +153,8 @@ fn show(ctx: &egui::Context, state: &mut State, face: &frame::Face) {
 fn clean(state: &mut State, face: &frame::Face) -> bool {
     match face {
         frame::Face::Tool { .. } => !state.library_draft_is_new() && state.unapplied_drafts().is_empty(),
-        frame::Face::Component(_) | frame::Face::UserHolder => !super::component_edit::changed(state),
-        frame::Face::Whole(_) | frame::Face::List(..) => true,
+        // `act` keeps a changed form of a holder or a component, and says why.
+        _ => true,
     }
 }
 

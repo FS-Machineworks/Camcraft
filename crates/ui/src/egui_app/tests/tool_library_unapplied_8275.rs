@@ -166,6 +166,37 @@ fn the_footer_apply_writes_the_stack() {
     let _ = std::fs::remove_dir_all(&dir);
 }
 
+/// The tool gets longer and its holder's stick-out follows: that is a
+/// proposal, so leaving does not store it. A stick-out or a gauge length that
+/// the user types on top of it is an edit, and leaving stores it: the
+/// collision check reads both.
+#[test]
+fn a_typed_length_over_the_proposed_stick_out_is_stored() {
+    type Typed = (&'static str, fn(&mut crate::state::ToolProfileUi));
+    let typed: [Typed; 3] = [("nothing", |_| ()), ("stick-out", |d| d.projection = 71.0), ("gauge", |d| d.gauge = 63.0)];
+    for (what, edit) in typed {
+        let mut h = window();
+        pick(&mut h, "BT30 ER20");
+        click_window_button(&mut h, APPLY);
+        h.run_steps(2);
+        super::tool_library_editor::draft(&mut h).shank_len += 10.0;
+        click_window_button(&mut h, APPLY);
+        h.run_steps(2);
+        assert_eq!((holder(&mut h).projection, holder(&mut h).reseeded), (65.0, true), "the stick-out follows the length");
+        edit(holder(&mut h));
+        h.run_steps(2);
+        click_window_button(&mut h, CLOSE_EDITOR);
+        h.run_steps(3);
+        assert_eq!(open_tool(&h), None, "{what}: the editor closed");
+        let want = match what {
+            "nothing" => bt30(),
+            "gauge" => HolderRef { gauge_len: 63.0, projection: 65.0, ..bt30() },
+            _ => HolderRef { projection: 71.0, ..bt30() },
+        };
+        assert_eq!(reference(&h, TOOL), Some(want), "{what}: {}", h.state().state.status);
+    }
+}
+
 /// The same holder at another stick-out, applied and undone: the draft follows the
 /// document, so leaving writes nothing. The collision check reads that number.
 #[test]
