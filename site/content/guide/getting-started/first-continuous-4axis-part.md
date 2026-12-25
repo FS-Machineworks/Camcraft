@@ -123,7 +123,7 @@ points of the pass. Rotary Parallel also plans with a flat end mill or a
 bull-nose tool, but such a program cannot post yet: the stock it leaves is
 not measured. For a part that you want to cut, use the ball-nose tool.
 
-Click {{ <icon name="tools" /> }} **Tools**, then **New tool…**. Set **Type** to **Ball nose** and
+Click {{ <icon name="tools" /> }} **Tools**, then **New...** and **New tool…**. Set **Type** to **Ball nose** and
 type these values:
 
 | Field | T1 |
