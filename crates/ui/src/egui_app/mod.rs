@@ -95,7 +95,7 @@ mod app_icon;
 mod icons;
 mod op_icons;
 mod tool_icons;
-mod layout;
+pub(crate) mod layout;
 pub(crate) mod workspace; // #5228: the workspace layout seam - the only home of the dock engine.
 mod load_field;
 mod pass_start_row;
@@ -247,7 +247,7 @@ pub(crate) use boundary::hints as boundary_hints;
 #[cfg(test)]
 pub(crate) use geo_page::{click_selects_hint, edge_hint};
 mod heights_page;
-mod heights_row;
+pub(crate) mod heights_row;
 mod holes_page;
 mod pockets_page;
 #[cfg(test)]
@@ -287,7 +287,7 @@ mod rest_adaptive_page;
 mod mill3d_page;
 mod multiaxis_page;
 mod multiaxis_deburr_page;
-mod op_page;
+pub(crate) mod op_page;
 // #144: macOS Cmd+Q / app-menu Quit routed through the guarded Quit.
 #[cfg(not(target_arch = "wasm32"))]
 pub(crate) mod os_quit;
