@@ -21,8 +21,9 @@
 //!   judged: never refused, never silent. A stock that is taken over is
 //!   `fixture_carried`'s and `seat_check`'s.
 //! - **The part always.** The finished part is material in every setup.
-//!   Only a part that shares space with the setup's stock box is read: a
-//!   reference body beside the job is not in the machine. A model that the
+//!   Only a part that shares space with the setup's stock box, or that an
+//!   operation of the setup machines, is read: a reference body beside the
+//!   job is not in the machine. A model that the
 //!   user marked as raw stock only is no part (`stock_source`): a jaw may
 //!   stand where an earlier setup cut the casting away.
 //! - **Contact is by design** ([`PENETRATION_MM`]), and a known import
@@ -31,6 +32,7 @@
 //!   gets no allowance: it is read with its round faces clear of the work
 //!   and closed on the true bar (`accessory::chuck::open_shells`), because
 //!   the flats that we draw are not steel in the work.
+//!   An overlap that only the allowance excuses is named as not judged.
 //! - **An open mesh cannot say.** Where its box overlaps the other box, the
 //!   gate names the pair as not judged. It is never read as clear.
 //! - **Live, never in a stamp**, as every workholding law.
@@ -40,6 +42,7 @@ use flecs_ecs::prelude::{Entity, World};
 use crate::accessory::chuck;
 use crate::fixture_clash::{PENETRATION_MM, Solid, place};
 use crate::geometry::Triangle;
+use crate::operation::SrcRef;
 use crate::schema::Operation;
 use crate::stock::StockShape;
 use crate::stock_sim::{carry, route::route};
@@ -51,6 +54,7 @@ pub const FIXTURE_IN_WORK: &str = "is drawn inside";
 /// How each line about the pairs that nobody can judge starts.
 pub const NOT_JUDGED: &str = "not checked for steel inside the work";
 const OPEN_MESH_WHY: &str = "one of the two is not a closed mesh; compare the model with the machine";
+const COARSE_WHY: &str = "the two overlap by less than the known error of their facets; compare the model with the machine";
 /// Why steel in a block that an earlier setup of the hold cut is not judged.
 pub const CUT_STOCK_WHY: &str = "an earlier setup can have cut that stock, and the fixture is not compared with what is left; \
                                  make sure that the fixture stands where the stock is cut away";
@@ -97,16 +101,32 @@ fn can_cut(world: &World, op: &Operation) -> bool {
     tool.is_none_or(|t| t.kind != ToolKind::Probe)
 }
 
-/// The setups of the program that posts, in order, each with "can one of
-/// its operations cut?".
-fn setups_of(world: &World) -> Vec<(Option<String>, bool)> {
-    let mut out: Vec<(Option<String>, bool)> = Vec::new();
+/// One setup of the program that posts.
+struct Held {
+    setup: Option<String>,
+    /// Can one of its operations cut?
+    cuts: bool,
+    /// The bodies that its operations machine, by name.
+    machined: Vec<String>,
+}
+
+/// The setups of the program that posts, in order.
+fn setups_of(world: &World) -> Vec<Held> {
+    let mut out: Vec<Held> = Vec::new();
     for (_, e) in active_program::active(world) {
         let Some(op) = model::operation_of(world, &e) else { continue };
         let (here, cuts) = (setup::effective(world, op.setup.as_deref()), can_cut(world, &op));
+        let machined: Vec<String> = match op.src {
+            SrcRef::Stock => Vec::new(),
+            SrcRef::Entity(name) => vec![name],
+            SrcRef::Selection(picks) => picks.into_iter().map(|p| p.entity).collect(),
+        };
         match out.last_mut() {
-            Some(last) if last.0 == here => last.1 |= cuts,
-            _ => out.push((here, cuts)),
+            Some(last) if last.setup == here => {
+                last.cuts |= cuts;
+                last.machined.extend(machined);
+            }
+            _ => out.push(Held { setup: here, cuts, machined }),
         }
     }
     out
@@ -131,7 +151,8 @@ fn cut_on_entry(world: &World, from: Option<&str>, to: Option<&str>, mut cut: bo
 
 /// The parts that setup `here` holds and its own block, which the program
 /// can have `cut` before.
-fn work_of(world: &World, cut: bool, here: Option<&str>) -> Vec<Work> {
+fn work_of(world: &World, cut: bool, held: &Held) -> Vec<Work> {
+    let here = held.setup.as_deref();
     let block = setup_stock::effective_stock_aabb(world, here);
     let in_block = |tris: &[Triangle]| {
         block.is_none_or(|b| {
@@ -146,7 +167,7 @@ fn work_of(world: &World, cut: bool, here: Option<&str>) -> Vec<Work> {
         .filter(|(_, e)| setup_align::is_part(world, e) && stock_source::judged(world, e, raw))
         .filter_map(|(name, e)| {
             let tris = setup_align::facets_in(world, &e, here)?;
-            in_block(&tris).then(|| Work { what: format!("the part '{name}'"), tris, chord: chord(world, &e), cut: false })
+            (held.machined.contains(&name) || in_block(&tris)).then(|| Work { what: format!("the part '{name}'"), tris, chord: chord(world, &e), cut: false })
         })
         .collect();
     if !setup_stock::uses_carried_stock(world, here)
@@ -172,21 +193,22 @@ pub struct InWork {
 #[must_use]
 pub fn judge(world: &World) -> InWork {
     let mut out = Vec::new();
-    let (mut open, mut in_cut) = (Vec::new(), Vec::new());
+    let (mut open, mut in_cut, mut coarse) = (Vec::new(), Vec::new(), Vec::new());
     let mut cut = false;
     let mut before: Option<Option<String>> = None;
-    for (here, cuts) in setups_of(world) {
+    for held in setups_of(world) {
+        let here = held.setup.clone();
         if let Some(from) = &before {
             cut = cut_on_entry(world, from.as_deref(), here.as_deref(), cut);
         }
         let cut_before = cut;
-        cut |= cuts;
+        cut |= held.cuts;
         before = Some(here.clone());
         let steel = fixture::tagged(world, here.as_deref());
         if steel.is_empty() {
             continue;
         }
-        let work = work_of(world, cut_before, here.as_deref());
+        let work = work_of(world, cut_before, &held);
         let work: Vec<(&Work, Solid)> = work.iter().map(|w| (w, Solid::new(&w.tris))).collect();
         let bar = bar_of(world, here.as_deref());
         for (fname, fe) in steel {
@@ -203,6 +225,7 @@ pub fn judge(world: &World) -> InWork {
                     Some(_) if w.cut => in_cut.push(pair()),
                     Some(at) => hits.push((&w.what, at)),
                     None if body.unread(&solid, depth) => open.push(pair()),
+                    None if depth > PENETRATION_MM && body.clash(&solid, PENETRATION_MM).is_some() => coarse.push(pair()),
                     None => {}
                 }
             }
@@ -218,7 +241,7 @@ pub fn judge(world: &World) -> InWork {
             ));
         }
     }
-    let said: Vec<String> = [(open, OPEN_MESH_WHY), (in_cut, CUT_STOCK_WHY)]
+    let said: Vec<String> = [(open, OPEN_MESH_WHY), (in_cut, CUT_STOCK_WHY), (coarse, COARSE_WHY)]
         .into_iter()
         .filter(|(pairs, _)| !pairs.is_empty())
         .map(|(pairs, why)| format!("{NOT_JUDGED}: {} - {why}", pairs.join(", ")))

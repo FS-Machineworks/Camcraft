@@ -109,8 +109,12 @@ impl<'a> Solid<'a> {
             return None;
         }
         let (a, b) = (self.mesh(), other.mesh());
-        // The facets of a body that is inside out wind inward.
-        let under = |own: Option<&FixtureMesh>| depth * own.map_or(1.0, FixtureMesh::outward);
+        // The facets of a body that is inside out wind inward, and an open
+        // mesh does not say which side of a facet is its own.
+        let under = |own: Option<&FixtureMesh>| match own {
+            Some(m) => [depth * m.outward(); 2],
+            None => [depth, -depth],
+        };
         b.and_then(|b| sunk(self.tris, b, under(a)))
             .or_else(|| a.and_then(|a| sunk(other.tris, a, under(b))))
             .or_else(|| a.zip(b).and_then(|(a, b)| a.overlap(b, depth)).map(|p| [p.x, p.y, p.z]))
@@ -272,9 +276,9 @@ fn bounds(tris: &[Triangle]) -> Option<([f64; 3], [f64; 3])> {
     (lo.iter().chain(hi.iter()).all(|v| v.is_finite())).then_some((lo, hi))
 }
 
-/// A sample of `body`, `depth` under its surface, inside the closed
-/// `mesh`, if any.
-fn sunk(body: &[Triangle], mesh: &FixtureMesh, depth: f64) -> Option<[f64; 3]> {
+/// A sample of `body` inside the closed `mesh`, if any: a facet centre that
+/// is in the mesh at each of the two `depths` against the facet's winding.
+fn sunk(body: &[Triangle], mesh: &FixtureMesh, depths: [f64; 2]) -> Option<[f64; 3]> {
     let stride = body.len().div_ceil(MAX_SAMPLES).max(1);
     body.iter().step_by(stride).find_map(|t| {
         let n = (t.b - t.a).cross(t.c - t.a);
@@ -283,12 +287,14 @@ fn sunk(body: &[Triangle], mesh: &FixtureMesh, depth: f64) -> Option<[f64; 3]> {
             return None;
         }
         // Outward by winding: step against it, into the body.
-        let s = -depth / l;
-        let c = Point3::new(
-            (t.a.x + t.b.x + t.c.x) / 3.0 + n.x * s,
-            (t.a.y + t.b.y + t.c.y) / 3.0 + n.y * s,
-            (t.a.z + t.b.z + t.c.z) / 3.0 + n.z * s,
-        );
-        mesh.contains(c).then_some([c.x, c.y, c.z])
+        let [c, far] = depths.map(|d| {
+            let s = -d / l;
+            Point3::new(
+                (t.a.x + t.b.x + t.c.x) / 3.0 + n.x * s,
+                (t.a.y + t.b.y + t.c.y) / 3.0 + n.y * s,
+                (t.a.z + t.b.z + t.c.z) / 3.0 + n.z * s,
+            )
+        });
+        (mesh.contains(c) && (c == far || mesh.contains(far))).then_some([c.x, c.y, c.z])
     })
 }

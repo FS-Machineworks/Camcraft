@@ -18,12 +18,14 @@
    gate names the pair in its "not judged" line. No pair that overlaps is
    left out. A stock that a setup takes over stays with `fixture_carried`.
 4. The part is judged in each setup that has operations in the program, if
-   it shares space with the stock box of that setup. A model that the user
+   it shares space with the stock box of that setup or an operation of the
+   setup machines it. A model that the user
    marked as raw stock only is not a part (#1094): a jaw may stand where an
    earlier setup cut the casting away.
 5. A known import error of one of the two bodies, and the chord error of a
    fixture that we draw from a profile, add to the contact allowance of
-   0.05 mm. An error that nobody knows adds nothing.
+   0.05 mm. An error that nobody knows adds nothing. An overlap that only
+   this allowance excuses is named in the "not judged" line.
    A built-in chuck gets no allowance. This check reads it with the flats of
    its bore on the circle, not inside it. A chuck that was fitted to a bar
    closed on the box of a polygon with 32 sides, up to 0.48 % smaller than
@@ -65,6 +67,11 @@ whatever else carries the part.
 - An open mesh has no inside, so an overlap with it is named and not held.
 - Two curved faces that overlap by little more than 0.05 mm on a large
   radius can stay unseen.
+- The tip of a sharp wedge is found only from some more depth on: a tip of
+  10 degrees from about 0.3 mm (by calculation).
+- The copies of a pattern folder: a fixture is not compared with the
+  shifted part or stock. A copy can be a second blank or the same plate, and
+  the program does not know which (#3013).
 - After a setup in the same hold that can cut, the stock that is left is
   named as not judged, also when that setup only cut air.
 - A jaw or a collet that is up to 0.48 % smaller than a cylinder stock is

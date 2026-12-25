@@ -347,6 +347,68 @@ fn an_inside_out_bar_on_the_stock_only_touches() {
 }
 
 #[test]
+fn a_setup_without_operations_between_two_others_ends_the_cuts() {
+    // Setup1 cuts, Setup2 turns the part over with a new block and has no
+    // operation, Setup3 turns it back with a new block: nobody cut that one.
+    let (world, mut h) = job(10.0);
+    for (name, before, turn) in [("Setup2", "Setup1", AlignPreset::FlipX), ("Setup3", "Setup2", AlignPreset::AsModelled)] {
+        h.execute(&world, CreateSetup::new(&world, None, Some(before)).expect("setup"));
+        h.execute(&world, AlignPartToSetup::preset(&world, name, turn).expect("turn"));
+        h.execute(&world, block(&world));
+        h.execute(&world, SetSetupStockSource::new(&world, name, StockSource::Own).expect("own stock"));
+    }
+    face_op(&world, &mut h, "Face3", 23.0);
+    bar(&world, &mut h, 100.0, 11.0, 21.0, "Setup3");
+    let found = judge(&world);
+    assert!(found.problems.len() == 1 && found.problems[0].contains("the stock '"), "{found:?}");
+}
+
+#[test]
+fn a_part_beside_the_block_that_an_operation_machines_is_judged() {
+    let (world, mut h) = job(11.0);
+    h.execute(&world, ImportModel::from_mesh("second", cube(p(200.0, -10.0, 0.0), p(300.0, 10.0, 10.0))));
+    h.execute(&world, ImportModel::from_mesh("far", cube(p(240.0, -50.0, 5.0), p(260.0, 50.0, 15.0))));
+    h.execute(&world, TagFixture::new(&world, "far", Some("Setup1")).expect("tag"));
+    assert_eq!(problems(&world), Vec::<String>::new(), "a reference body");
+    let src = SrcRef::Entity("second".into());
+    h.execute(&world, CreateOperation::new(&world, "Face2", TOOL, src, face(16.0)).expect("create"));
+    let found = problems(&world);
+    assert!(found.len() == 1 && found[0].contains("the part 'second'"), "{found:?}");
+}
+
+#[test]
+fn an_overlap_that_only_the_import_error_excuses_is_named() {
+    let coarse = |z0: f64| {
+        let (world, mut h) = job(23.0);
+        let mesh = cube(p(-10.0, -50.0, z0), p(10.0, 50.0, z0 + 10.0));
+        h.execute(&world, ImportModel::from_mesh("bar", mesh).with_fidelity(Some(1.0)));
+        h.execute(&world, TagFixture::new(&world, "bar", Some("Setup1")).expect("tag"));
+        judge(&world)
+    };
+    let within = coarse(11.4);
+    assert!(within.problems.is_empty(), "{within:?}");
+    assert!(within.not_judged.is_some_and(|s| s.contains("fixture 'bar' against the stock '")));
+    assert_eq!(coarse(10.8).problems.len(), 1, "1.2 mm is more than the error");
+    let touching = coarse(12.0);
+    assert!(touching.problems.is_empty() && touching.not_judged.is_none(), "{touching:?}");
+}
+
+#[test]
+fn an_open_sheet_that_lies_on_the_stock_only_touches() {
+    // One square facet pair that faces up: no side of it is its own.
+    let sheet = |z: f64| {
+        let (world, mut h) = job(23.0);
+        let (a, b, c, d) = (p(-9.0, -9.0, z), p(9.0, -9.0, z), p(9.0, 9.0, z), p(-9.0, 9.0, z));
+        let facets = vec![Triangle::new(a, b, c), Triangle::new(a, c, d)];
+        h.execute(&world, ImportModel::from_mesh("bar", Mesh::from_facets(facets)));
+        h.execute(&world, TagFixture::new(&world, "bar", Some("Setup1")).expect("tag"));
+        problems(&world)
+    };
+    assert_eq!(sheet(12.0), Vec::<String>::new());
+    assert_eq!(sheet(6.0).len(), 1, "6 mm down");
+}
+
+#[test]
 fn a_new_block_in_a_new_hold_is_judged_whole() {
     let (world, mut h) = job(10.0);
     h.execute(&world, CreateSetup::new(&world, None, Some("Setup1")).expect("Setup2"));
