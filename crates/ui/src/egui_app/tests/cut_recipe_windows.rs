@@ -171,3 +171,23 @@ fn rename_asks_for_the_new_name_and_never_replaces() {
     assert!(h.query_by_role_and_label(Role::Button, "Apply to Stock").is_some(), "the list is back");
     assert_eq!(names(&library), ["Gamma", "Beta"]);
 }
+
+/// Save as Cut Recipe takes what the page shows: its edits go into the
+/// document first, and the recipe has them.
+#[test]
+fn a_recipe_is_saved_with_the_edits_of_the_page() {
+    use camcraft_app::operation::OpParams;
+    let (mut h, library) = recipe_harness("page-edits");
+    crate::actions::target(&mut h.state_mut().state, crate::state::UiTarget::Operation("Contour1".into()));
+    h.run_steps(3);
+    if let OpParams::Contour { stock_to_leave, .. } = &mut h.state_mut().state.op_ui.params {
+        *stock_to_leave = 0.7;
+    }
+    h.run_steps(2);
+    assert!(h.state().state.has_page_edits(), "the page has an edit that is not applied");
+    from_context_menu(&mut h, "Browser: Contour1", "Save as Cut Recipe");
+    enter_recipe_name(&mut h, "Edited");
+    click_save_dialog_button(&mut h, "Save");
+    let saved = cut_recipe::load(&library).expect("library").into_iter().find(|r| r.name == "Edited").expect("the recipe was saved");
+    assert!(matches!(saved.params, OpParams::Contour { stock_to_leave, .. } if stock_to_leave == 0.7), "{:?}", saved.params);
+}
