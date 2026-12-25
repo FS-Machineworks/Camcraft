@@ -1,0 +1,24 @@
+## #9101 - a pattern folder with copy 1 off cuts nothing at its own place
+
+- **Decided:** the stock that an operation meets has no cut of a folder
+  member whose copy 1 is off. One question answers it
+  (`pattern_folder::off_their_place`), and three readers ask it: the rest chain
+  (`rest::ahead::collect`, so also the drills ahead and the stock that a later
+  setup takes over), the block that a vise holds (`held_stock`), and the
+  pre-drilled holes of the setup sheet.
+  **Why:** the post writes such a member at the other copies only. Its cached
+  path is at copy 1, so it proved air in a wall that stands.
+- **Decided:** a reader in the same folder still counts the cut.
+  **Why:** the members move together. At each copy the reader meets the cuts
+  that they made at that copy.
+- **Decided:** a path that was made while copy 1 was on reads Stale, and the
+  sentence names the member and the folder.
+  **Why:** the first cutting operation ahead is not the cause here, and a
+  sentence without the folder sends the user to the wrong operation.
+- **Dropped:** to count the cut at the other copies as air for a later
+  operation. It opens more jobs, and it is not necessary for a safe answer.
+- **Dropped:** to take the member out of the program simulation. The
+  simulation then loses the gouge check of that member. It needs the moves of
+  the copies, which is a separate change.
+- **Cost to change:** small. Remove the question from one reader and its pin in
+  `crates/app/tests/drill_prior/copy_one_off_9101.rs` fails.
