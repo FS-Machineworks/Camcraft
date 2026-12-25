@@ -193,8 +193,10 @@ fn apply_sim(row: CheckRow, sim: camcraft_app::posting::SimClause) -> CheckRow {
         Some(p) => CheckRow { check, verdict: Verdict::Failed, cause: format!("The post gate refuses: {p}.") },
         None => match sim.not_judged {
             // #8772: no part. "Passed" would say the gouge check ran.
+            // The whole line: a turned stock or a field-carry note on the
+            // same clause stays in the Checks cause (#8772).
             Some(line) if line.contains(camcraft_app::posting::NO_PART) => {
-                CheckRow { check, verdict: Verdict::Partial, cause: camcraft_app::posting::NO_PART.to_owned() }
+                CheckRow { check, verdict: Verdict::Partial, cause: line }
             }
             Some(line) => CheckRow { cause: format!("{} Note: {line}.", row.cause), ..row },
             None => row,
@@ -375,5 +377,19 @@ mod tests {
         assert_eq!(got.verdict, Verdict::Partial);
         assert_eq!(got.verdict.word(), "partly checked");
         assert_eq!(got.cause, camcraft_app::posting::NO_PART);
+    }
+
+    /// #8772: the Collision cause keeps the other notes on the same line.
+    #[test]
+    fn a_missing_part_keeps_the_other_sim_notes() {
+        let row = CheckRow {
+            check: Check::Collision,
+            verdict: Verdict::Passed,
+            cause: "Every operation judged; no collision.".into(),
+        };
+        let line = format!("{}; note: the stock was turned between setups", camcraft_app::posting::NO_PART);
+        let got = apply_sim(row, camcraft_app::posting::SimClause { not_judged: Some(line.clone()), ..Default::default() });
+        assert_eq!(got.verdict, Verdict::Partial);
+        assert_eq!(got.cause, line);
     }
 }

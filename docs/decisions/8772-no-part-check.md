@@ -26,6 +26,16 @@ refuse. This behaviour is not on the maintainer's short list in
 - *Reuse "stock sim did not judge this program".* The sim did run. It
   had no part to compare with, which is a different fact.
 
-**Cost to change later.** One sentence (`posting::NO_PART`), the clean
-arm of `judge_clause`, the Collision and Issues readings of that
-sentence, and `last_part_loss` on the three deletes.
+**Also decided, after the pre-read of head `a6bb9b93be`.** The same
+sentence is joined on the arms the column engine does not judge (a
+tilted, rotary, turning or wire program, and a refused wall
+refinement). The sim's own line stays in front of it. The Collision
+cause keeps that whole line, so a second note is not dropped. The
+script path `Request::DeleteEntity` returns only whether the delete
+happened, and it has no status line. The note stays on the two GUI
+deletes and on `delete_model`, which are the three deletes above.
+
+**Cost to change later.** One sentence (`posting::NO_PART`), every
+arm of `judge_clause` that can run with no part, the Collision and
+Issues readings of that sentence, and `last_part_loss` on the three
+deletes.

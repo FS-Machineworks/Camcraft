@@ -323,6 +323,24 @@ fn a_face_of_plain_stock_posts_and_names_the_missing_part_check() {
     let _ = std::fs::remove_file(&path);
 }
 
+/// #8772: a tilted face the column engine does not judge, with no part, names both lines.
+#[test]
+fn a_tilted_face_of_plain_stock_names_the_missing_part() {
+    let world = new_world();
+    let mut history = History::default();
+    stock_at(&world, &mut history, StockShape::Box { dx: 60.0, dy: 60.0, dz: 20.0 }, Point3::ZERO);
+    add_tool(&world, &mut history, "EM-0400-2FL");
+    let mut params = face_params();
+    if let OpParams::Face { tilt, .. } = &mut params {
+        *tilt = Some(Tilt { basis_version: 1, a_deg: 0.0, b_deg: 90.0, origin: [0.0, 0.0, 0.0] });
+    }
+    history.execute(&world, CreateOperation::new(&world, "Face1", "EM-0400-2FL", SrcRef::Stock, params).expect("create"));
+    history.execute(&world, GenerateOperation::new(&world, "Face1").expect("generate"));
+    mount(&world, &mut history, "tilthead.mch");
+    let line = posting::verification_report(&world).not_judged.expect("named");
+    assert!(line.contains(posting::NOT_JUDGED) && line.contains(posting::NO_PART), "{line}");
+}
+
 /// #8772: a face 1 mm into an imported part is refused. Deleting that
 /// part (nothing names it) and generating again still posts, and the
 /// same line says the gouge check no longer has a part.
