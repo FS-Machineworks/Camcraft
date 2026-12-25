@@ -61,6 +61,12 @@ the tag of a body that no operation names, and that has no share of a stock with
 a part in it, asks nothing. A body that stands out of the stock has a share: the
 rule of #8906 (`unnamed_stocks`) answers it, for a tag as for a move. A question at each clamp would be confirmed unread.
 
+**A block can name the wrong body (#8952).** A setup can take a box with several
+bodies in it, while its own block names one of them. The move of each of these
+bodies asks, and a tag moves a body in a turned setup. So a tag or an untag of each
+of them asks too, and a paste after it (`bodies::cuts_unnamed`, `Lay::moved`).
+Where a body lies has one answer for the move and for the tag (`in_block.rs`).
+
 **The folders.** A tag marks the pattern folders of the turned setups with a
 member that the tag moves, and not each folder as a turn of the body does, for
 the same reason.
@@ -82,8 +88,8 @@ in a turned setup: the user marks the model first, then imports it again.
 - A new stock source for a setup or a new stock can put a different block under
   the operation. These commands ask nothing, as before. A new order of the setups
   cannot: `ReorderSetup` refuses a move that changes which block a setup takes.
-- A turn or a link that gives a setup another block, while the operation can cut
-  only parts before it. It asks nothing, as before.
+- A turn, a link or a delete that gives a setup another block, while the operation
+  can cut only parts before it. It asks nothing, as before.
 - A tilted plane is a place of the document and stays. An operation with one is
   refused in a turned setup. In a setup as modelled, the carried block can turn
   under it: that asks nothing.

@@ -18,7 +18,7 @@ use crate::shortcut_keys::chord;
 
 use camcraft_app::commands::{
     ActivateSetup, SetSetupRelative, SetSetupStockSource, AddTool, HolderPick, ApplyCuttingData, ChangeOperationKind, ChangeTool, CommandError, CreateOperation,
-    ClearToolpath, DeleteFixture, DeleteOperation, DeleteSetup, DeleteTool,
+    ClearToolpath, DeleteFixture, DeleteOperation, DeleteTool,
     EditOperationLinks, EditOperationParams, History,
     MoveModel, PasteOperation, MarkOperationReviewed, RenameOperation, ReorderOperation, RepairModel,
     SetFixtureFixed, SetOperationSetup, SetToolNumber, SetUnits, SetWcsOrigin,
@@ -33,7 +33,7 @@ use camcraft_app::operation::{
 };
 use camcraft_app::schema::{ColorVision, Location, Operation as OperationDef, PostRef, ThemeRef};
 use camcraft_app::sketch_recipe::SketchRecipe;
-use camcraft_app::geometry::stock_axis::{StockAxis, stock_axis_of};
+use camcraft_app::geometry::stock_axis::{StockAxis, stock_axis_of, stock_axis_rot};
 use camcraft_app::stock::StockShape;
 use camcraft_app::stock_fit::FitKind as StockFitKind;
 use camcraft_app::tools::{Tool, ToolKind, catalog};
@@ -602,6 +602,13 @@ pub enum CommandKind {
     },
     ApplyCutRecipe { recipe: Box<CutRecipe>, src: SrcRef },
     PasteOperation { name: String, operation: OperationDef, needs_review: Vec<String> },
+    /// The edits of an operation page, in one undo unit (`op_draft`), and how
+    /// many controls they are.
+    EditOperationPage {
+        name: String,
+        edit: Box<camcraft_app::commands::PageEdit>,
+        count: usize,
+    },
     /// The properties page's parameter draft.
     EditOperationParams {
         name: String,
@@ -705,6 +712,8 @@ pub enum CommandKind {
         name: Option<String>,
         datum_from: Option<String>,
     },
+    /// "New setup": one more, also beside the unnamed one of an older project.
+    AddSetup { carry: bool },
     FinishGuidedSetup,
     DeleteSetup(String),
     /// Move the active-setup cursor. Inert for every stamp - it decides
@@ -1064,7 +1073,7 @@ pub enum CommandKind {
 
 #[path = "state_ui_drafts.rs"]
 mod ui_drafts;
-pub use ui_drafts::{FixtureUi, ModelUi, OpUi, RepairUi, SetupsUi, StockUi, WcsUi};
+pub use ui_drafts::{FixtureUi, ModelUi, OpUi, RepairUi, SetupsUi, StockEdit, StockUi, WcsUi};
 
 #[path = "state_geo_chips.rs"]
 mod geo_chips;
@@ -1078,6 +1087,8 @@ pub use tool_ui::ToolUi;
 mod new_state;
 #[path = "state_sync.rs"]
 mod pane_sync;
+#[path = "state_follow.rs"]
+mod follow;
 #[path = "state_visibility.rs"]
 mod visibility;
 #[path = "state_ai.rs"]
@@ -1715,6 +1726,8 @@ pub struct State {
     /// (draft identity, `doc_version` it was fetched at) per pane; see
     /// [`State::sync_ops_ui`] for the rule.
     pub(crate) op_synced: (String, u64),
+    pub(crate) follow: follow::Follow,
+    pub(crate) op_page: crate::op_draft::PageState,
     tool_synced: (String, u64),
     /// Which entity the docked context panes edit right now. Ephemeral view
     /// state like the camera - not a command, not undoable (AGENTS.md); the
@@ -1807,7 +1820,7 @@ impl State {
     }
 
     pub(crate) fn refuse(&mut self, scope: ErrorScope, msg: String) {
-        self.status.clone_from(&msg);
+        let msg = msg.replacen("invalid parameters: ", "", 1); self.status.clone_from(&msg); // no developer's lead for the user
         // The page's draft as the next frame will show it: a document
         // bump earlier in this drain re-mirrors now, not after the
         // snapshot (else the re-mirror would read as a user edit).
@@ -1857,11 +1870,6 @@ impl State {
         }
     }
 
-    pub(crate) fn close_operation_editor(&mut self, name: &str) {
-        self.close_property_editor();
-        *self.status = format!("closed operation {name}");
-    }
-
     /// Close the tool shape editor window and drop its shape drafts
     /// (#2397). The settings draft in Properties is not touched: it
     /// belongs to that page, not to this window.
@@ -1870,28 +1878,6 @@ impl State {
         self.tool_body_ui = ToolBodyUi::default();
         self.tool_profile_ui = ToolProfileUi::default();
         self.tool_cutter_ui = ToolCutterUi::default();
-    }
-
-    pub(crate) fn copy_operation(&mut self, name: &str) {
-        let Some(entity) = model::find_by_name(&self.world, name) else {
-            *self.status = format!("copy failed: operation '{name}' was not found");
-            return;
-        };
-        let Some(operation) = model::operation_of(&self.world, &entity) else {
-            *self.status = format!("copy failed: '{name}' is not an operation");
-            return;
-        };
-        let meta = model::operation_meta_of(&self.world, &entity);
-        if meta.setup_work_offset_probe {
-            *self.status = format!("copy refused: '{name}' is managed by Setup 'Probe work offset'");
-            return;
-        }
-        let label = model::operation_label(&self.world, name, &entity);
-        self.operation_clipboard = Some(OperationClipboard {
-            places: camcraft_app::commands::turn_places::Places::copy(&self.world, &operation), label: label.clone(), operation,
-            needs_review: meta.needs_review,
-        });
-        *self.status = format!("copied operation {label}");
     }
 
     /// Names of the tool entities, in document order.
@@ -1928,6 +1914,7 @@ impl State {
         // #2428: non-blocking check for the one-shot startup update result.
         self.poll_update_check(); self.sync_model_group_view();
         drop(s);
+        crate::frame_cost::time("commands/follow", || self.follow_the_document());
         // A refusal that no longer describes the page retires, with its
         // status-strip mirror (crate::feedback).
         crate::frame_cost::time("commands/retire_feedback", || self.retire_stale_feedback());
@@ -1967,6 +1954,13 @@ impl State {
     }
 
     pub(crate) fn run(&mut self, action: CommandKind) {
+        // The one door of every command: what reads the document, or leaves
+        // it, gets the edits of the open operation page first (`op_draft`).
+        if let Some(what) = crate::op_draft::needs_the_page(&action, &self.op_ui.name)
+            && !self.flush_open_page(what)
+        {
+            return;
+        }
         self.run_action_with_model_groups(action);
     }
 
@@ -2310,11 +2304,11 @@ impl State {
                     Err(err) => self.refuse(ErrorScope::Operation, format!("paste failed: {err}")),
                 }
             }
+            CommandKind::EditOperationPage { name, edit, count } => self.run_page_edit(&name, &edit, count),
             CommandKind::EditOperationParams { name, params } => {
                 match EditOperationParams::new(&self.world, &name, params) {
                     Ok(command) => {
-                        self.history.execute(&self.world, command);
-                        self.doc_version += 1;
+                        self.execute_edit(command);
                         *self.status = format!("parameters updated for {name}");
                     }
                     Err(err) => {
@@ -2329,8 +2323,7 @@ impl State {
             CommandKind::DetectedHoles { name, params, notes } => {
                 match EditOperationParams::new(&self.world, &name, params) {
                     Ok(command) => {
-                        self.history.execute(&self.world, command);
-                        self.doc_version += 1;
+                        self.execute_edit(command);
                         *self.status = if notes.is_empty() {
                             format!("parameters updated for {name}")
                         } else {
@@ -2419,7 +2412,7 @@ impl State {
             CommandKind::ReplaceOperationGeometry { name, items } => self.set_geometry(&name, items, true),
             CommandKind::DeleteOperation(name) => match DeleteOperation::new(&self.world, &name) {
                 Ok(command) => {
-                    self.history.execute(&self.world, command);
+                    self.execute_delete(command);
                     self.doc_version += 1;
                     *self.status = format!("deleted operation {name}");
                 }
@@ -2481,17 +2474,9 @@ impl State {
             CommandKind::CreateSetup { name, datum_from } => {
                 self.create_setup(name.as_deref(), datum_from.as_deref());
             }
+            CommandKind::AddSetup { carry } => self.add_setup(carry),
             CommandKind::FinishGuidedSetup => self.finish_guided_setup(),
-            CommandKind::DeleteSetup(name) => match DeleteSetup::new(&self.world, &name) {
-                Ok(command) => {
-                    self.history.execute(&self.world, command);
-                    self.doc_version += 1;
-                    *self.status = format!("deleted setup {name}");
-                }
-                Err(err) => {
-                    self.refuse(ErrorScope::Setup, format!("setup not deleted: {err}"));
-                }
-            },
+            CommandKind::DeleteSetup(name) => self.delete_setup_named(&name),
             CommandKind::ActivateSetup(name) => {
                 match ActivateSetup::new(&self.world, name.as_deref()) {
                     Ok(command) => {

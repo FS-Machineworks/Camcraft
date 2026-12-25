@@ -2,8 +2,9 @@
 //! in such a setup moves the body, and a turn of the setup moves no place on a
 //! fixture. Provenance: the break test of #8726, over the parent suite.
 use super::turn_carried::on_the_part;
+use super::turn_pattern::DIRECTION;
 use super::*;
-use camcraft_app::commands::turn_places::{DIRECTION, LOOSE, Places};
+use camcraft_app::commands::turn_places::{LOOSE, Places};
 use camcraft_app::commands::{ActivateSetup, CreateSetup, ImportFixture, MarkOperationReviewed, SetOperationSetup, SetSetupStockSource, TagFixture, UntagFixture};
 use camcraft_app::schema::Operation;
 use camcraft_app::setup_stock::StockSource;

@@ -114,6 +114,42 @@ fn a_turn_or_a_link_that_gives_a_setup_another_block_asks() {
     assert!(bad.is_empty(), "{} rows:\n{}", bad.len(), bad.join("\n"));
 }
 
+/// Setup2, Setup3 and Setup4 hold the part turned alike, and the Slot is in Setup4,
+/// on its own block. A link of Setup4 to Setup2 says nothing while Setup3 is between
+/// them. Without Setup3 it gives Setup4 the turned block of Setup1. With no link
+/// Setup4 keeps its own block.
+#[test]
+fn a_delete_of_the_setup_between_a_link_and_its_parent_asks() {
+    for linked in [true, false] {
+        let (world, mut h) = slot_on_a_jaw(true, [0.0; 3], 0.0);
+        for _ in 0..2 {
+            h.execute(&world, CreateSetup::new(&world, None, None).expect("a setup"));
+        }
+        for name in ["Setup1", "Setup2", "Setup3", "Setup4"] {
+            h.execute(&world, ActivateSetup::new(&world, Some(name)).expect("activate"));
+            let shape = StockShape::FromModel { source: "jaw".into() };
+            h.execute(&world, SetStock::new(&world, shape, Location::default()).expect("stock"));
+        }
+        for name in ["Setup2", "Setup3", "Setup4"] {
+            h.execute(&world, AlignPartToSetup::angles(&world, name, TURNS[0]).expect("turn"));
+        }
+        if linked {
+            h.execute(&world, SetSetupRelative::link(&world, "Setup4", "Setup2", [0.0; 3]).expect("link"));
+        }
+        let on_stock = Operation { src: SrcRef::Stock, ..op_of(&world, "Cut") };
+        entity(&world, "Cut").entity_view(&world).set(on_stock);
+        h.execute(&world, SetOperationSetup::new(&world, "Cut", Some("Setup4")).expect("Setup4"));
+        entity(&world, "Cut").entity_view(&world).set(OperationMeta::default());
+        let before = ends(&op_of(&world, "Cut"));
+        assert!(!uses_carried_stock(&world, Some("Setup4")), "linked={linked}: its own block");
+        h.execute(&world, DeleteSetup::new(&world, "Setup3").expect("an empty setup"));
+        assert_eq!(uses_carried_stock(&world, Some("Setup4")), linked);
+        assert_eq!(notes(&world, "Cut"), vec![LOOSE; usize::from(linked)], "linked={linked}");
+        assert_eq!(ends(&op_of(&world, "Cut")), before, "linked={linked}: the places stay");
+        assert!(!linked || posts(&world, &mut h).is_err(), "held");
+    }
+}
+
 /// An empty setup before Setup3 is deleted. The Slot is in Setup3, on a stock that is made
 /// from the jaw. The jaw has a tag.
 ///

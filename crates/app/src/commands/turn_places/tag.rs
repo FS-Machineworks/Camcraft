@@ -9,7 +9,7 @@ use std::collections::HashSet;
 use flecs_ecs::prelude::World;
 
 use super::bodies::{self, Part, can_cut, naming_sources, part_in, source_of, stock_at, tagged_now};
-use super::lie::{is_at, is_at_one_of, meets};
+use super::in_block::{self, is_at_one_of, meets};
 use super::{Changes, CommandError, Folders, Frame, pattern};
 use crate::schema::{Location, Operation};
 use crate::setup_align::{alignment, compose, inverse};
@@ -95,7 +95,7 @@ fn blocks_with(world: &World, body: &str) -> Vec<String> {
 pub(super) fn has_share(world: &World, body: &str, block: &str) -> bool {
     let (Some(e), Some(stock)) = (model::find_by_name(world, body), model::find_by_name(world, block)) else { return false };
     let is_block = model::stock_def_of(world, &stock).is_some_and(|s| !matches!(s, StockShape::FromModel { .. }));
-    is_block && (is_at(world, &e, block, &stock, meets) || is_at_one_of(world, &e, carried_turns(world, block), &stock, meets))
+    is_block && (in_block::has_share(world, &e, block, &stock) || is_at_one_of(world, &e, carried_turns(world, block), &stock, meets))
 }
 
 /// How a body that stands still in a setup with the carried block lies to that
@@ -111,10 +111,12 @@ fn carried_turns(world: &World, block: &str) -> Vec<Location> {
 }
 
 /// Whether the operation can cut `body`, for a tag or an untag of it. A clamp
-/// beside a stock that holds a part is not in `loose`, so it asks nothing.
+/// beside a stock that holds a part is not in `loose`, so it asks nothing. A block
+/// of the setup can name the wrong one of the bodies in the carried box (#8952), so
+/// each of them asks, as at its move.
 fn can_be_cut(world: &World, op: &Operation, body: &str, loose: &[String]) -> bool {
-    naming_sources(world, op).iter().any(|source| {
-        source == body || loose.contains(source) || stock_at(world, source).is_some() && match part_in(world, source) {
+    bodies::cuts_unnamed(world, op, loose, false) || naming_sources(world, op).iter().any(|source| {
+        source == body || stock_at(world, source).is_some() && match part_in(world, source) {
             Part::One(name) => name == body,
             Part::Unknown(list) => list.iter().any(|n| n == body),
         }
