@@ -144,6 +144,29 @@ fn a_ring_after_a_blocked_ring_cuts_at_most_one_stepdown() {
     }
 }
 
+/// #8949: the same blocked first ring with the level transitions Arc, Ramp and
+/// Helix and a lead-in height, on a linear and on a 3 mm arc lead. The lead
+/// height rule of #8892 keeps every path within one stepdown (without it the
+/// Arc rows cut up to 6.283 mm). Only the safety check holds here: nothing
+/// shows that the dive planes of the straight dives hold for these three.
+#[test]
+fn a_ring_after_a_blocked_ring_is_safe_for_arc_ramp_and_helix_transitions() {
+    for square in [0, 1] {
+        for transition in [Entry3D::Arc, Entry3D::Ramp, Entry3D::Helix] {
+            for lead in [Lead::Linear { length: 5.0 }, Lead::Arc { radius: 3.0 }] {
+                for pass in [Link::Retract, Link::Clearance, Link::KeepDown] {
+                    for height in [2.0, 3.5] {
+                        let label = format!("item on square {square}, {transition:?}, {lead:?}, pass {pass:?}, height {height}");
+                        let p = ContourParams { lead, ..params(Some(transition), pass, height) };
+                        let t = contour_avoid(&squares(), &p, &item_over(square, 1.0, 42.0)).unwrap();
+                        assert_safe(&label, &t);
+                    }
+                }
+            }
+        }
+    }
+}
+
 /// The blocked ring changes from level to level: the item is lower than the
 /// first levels, or it takes a part of the ring only.
 #[test]
