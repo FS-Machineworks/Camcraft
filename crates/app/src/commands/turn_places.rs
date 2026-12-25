@@ -99,9 +99,11 @@ impl Places {
     /// Re-express a copy before validating it in the target setup.
     pub fn place(&self, world: &World, name: &str, op: &mut Operation, notes: &mut Vec<String>) -> Result<(), CommandError> {
         let part = bodies::part_now(world, op, &self.part);
-        // A body moved since the copy: no list of fields says what went along.
-        let moved = self.lay.moved(world);
-        if moved && matches!(part, Part::Unknown(_)) {
+        // A body moved since the copy, or the operation goes to another one
+        // that nothing names: no list of fields says what went along.
+        let asks = self.lay.moved(world) || self.lay.differs(world, op, &self.part, &part);
+        // A profile rides its stock: that needs no part.
+        if asks && matches!(part, Part::Unknown(_)) && Frame::of(world, op) != Frame::Stock {
             bodies::ask(notes);
             return Ok(());
         }
@@ -116,7 +118,7 @@ impl Places {
                 carry(name, op, notes, delta, &self.holes)?;
             }
         }
-        if moved {
+        if asks {
             bodies::ask(notes);
         }
         Ok(())

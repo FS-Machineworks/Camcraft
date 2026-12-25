@@ -80,7 +80,7 @@ pub(super) enum Part {
 }
 
 /// The operation cuts a tagged body, or not: only the user can say it.
-pub const LOOSE: &str = "a fixture that can be the part of this operation was moved: check the places, then confirm the review";
+pub const LOOSE: &str = "the part of this operation was moved, or it is a different one now: check the places, then confirm the review";
 
 /// It stands beside `REPICK`: a new list of holes answers that note, and says
 /// nothing of the other places.
@@ -191,6 +191,20 @@ impl Lay {
 
     pub(super) fn moved(&self, world: &World) -> bool {
         self.0.iter().any(|(name, at)| lies(world, name) != *at)
+    }
+
+    /// Whether the operation can cut a different body where it goes, with no
+    /// part to carry its places from or to: the part is known on one side
+    /// only, or on none.
+    pub(super) fn differs(&self, world: &World, op: &Operation, copied: &Part, now: &Part) -> bool {
+        match (copied, now) {
+            (Part::One(_), Part::One(_)) => false,
+            (Part::One(_), Part::Unknown(_)) => true,
+            (Part::Unknown(_), _) => {
+                let there = Self::of(world, op);
+                !self.0.iter().all(|(name, _)| there.0.iter().any(|(other, _)| name == other))
+            }
+        }
     }
 }
 

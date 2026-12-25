@@ -22,6 +22,12 @@ what cannot is refused by name.
   The third was the origin of a tilted plane. A typed height, a height from the
   stock, a face of the stock, a boundary and a DXF profile were silent too. The
   comment with the list of the fields is on the PR.
+- **An operation that goes to another setup** asks too when nothing names the
+  part on one side: the stock there, or the stock that it comes from, is made
+  from a tagged body. Its places stay. With both parts known they go from one to
+  the other, as before.
+- A paste of picks on DXF profiles goes along with the stock and asks: a profile
+  rides the stock, which needs no part.
 - A fixture command moves no stock. So an operation on the stock is at a
   different place on the part after it, also with no coordinate in it.
 - The question stands beside "pick them again" (`REPICK`): a new list of holes

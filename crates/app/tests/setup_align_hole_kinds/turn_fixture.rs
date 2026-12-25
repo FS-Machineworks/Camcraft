@@ -374,3 +374,5 @@ fn body_beside(world: &World, h: &mut History, k: i32) {
 mod stock;
 #[path = "turn_fixture_fields.rs"]
 mod fields;
+#[path = "turn_fixture_setups.rs"]
+mod setups;
