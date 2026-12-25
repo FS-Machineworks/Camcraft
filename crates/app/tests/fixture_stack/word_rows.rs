@@ -45,3 +45,36 @@ fn a_word_does_not_stand_for_a_second_gap_that_it_does_not_name() {
     other.also.clear();
     assert!(!other.stands_for(&word), "a word from before this change names one gap only");
 }
+
+/// One plate at two heights: the floor of its blind bore under the pin of the
+/// base, and its top under the seat. The two distances are named.
+#[test]
+fn two_distances_over_one_plate_are_named_and_the_word_stands_for_the_two() {
+    for (floor, first, second) in [(-10.1, "0.100", "2.000"), (-11.0, "1.000", "2.000"), (-14.0, "2.000", "4.000")] {
+        let (world, mut h) = part(0.0);
+        let pin = slab((28.0, 32.0), (22.0, 26.0), (-10.0, -2.0));
+        mesh(&world, &mut h, "Base", [slab((15.0, 45.0), (9.0, 39.0), (-3.0, 0.0)), pin].concat());
+        let blind = slab((27.0, 33.0), (21.0, 27.0), (-25.0, floor));
+        mesh(&world, &mut h, "Plate", [bored((-25.0, -5.0)), blind].concat());
+        let said = held(&world);
+        assert!(
+            said.len() == 1 && said[0].contains(&format!("'Base' is modelled {first} mm over")) && said[0].contains(&format!("also it is {second} mm over fixture 'Plate'")),
+            "{said:?}"
+        );
+        h.execute(&world, ConfirmFixtureGap::new(&world, "Base").expect("confirm"));
+        assert_eq!(held(&world), Vec::<String>::new());
+    }
+}
+
+/// The word was given for the dowel. A plate that comes later asks again.
+#[test]
+fn a_word_does_not_stand_for_a_plate_that_comes_later() {
+    let (world, mut h) = part(0.0);
+    mesh(&world, &mut h, "Base", slab((15.0, 45.0), (9.0, 39.0), (-3.0, 0.0)));
+    mesh(&world, &mut h, "Dowel", slab((28.0, 32.0), (22.0, 26.0), (-15.0, -3.1)));
+    h.execute(&world, ConfirmFixtureGap::new(&world, "Base").expect("confirm"));
+    assert_eq!(held(&world), Vec::<String>::new());
+    mesh(&world, &mut h, "Plate", bored((-25.0, -5.0)));
+    let said = held(&world);
+    assert!(said.iter().any(|p| p.contains("'Base' is") && p.contains("it is 2.000 mm over fixture 'Plate'")), "{said:?}");
+}

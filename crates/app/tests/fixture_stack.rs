@@ -33,6 +33,8 @@ mod chain_rows;
 mod line_contact;
 #[path = "fixture_stack/mesh_rows.rs"]
 mod mesh_rows;
+#[path = "fixture_stack/stand_rows.rs"]
+mod stand_rows;
 #[path = "fixture_stack/word_rows.rs"]
 mod word_rows;
 
@@ -486,9 +488,9 @@ fn a_dovetail_base_with_side_clearance_at_the_right_height_is_free() {
 }
 
 /// Row 5: 0.1 mm side clearance and the plate 2 mm low. The hold names the
-/// plate and its 2.000 mm, never the flank's 0.150 mm over the pallet.
+/// plate and its 2.000 mm first, and then the flank's 0.150 mm over the pallet.
 #[test]
-fn a_dovetail_base_with_side_clearance_holds_the_plate_gap_not_the_flank() {
+fn a_dovetail_base_with_side_clearance_holds_the_plate_gap_before_the_flank() {
     let (world, mut h) = part(0.0);
     dovetail(&world, &mut h, 0.1);
     plate_at(&world, &mut h, -32.0);
@@ -497,7 +499,7 @@ fn a_dovetail_base_with_side_clearance_holds_the_plate_gap_not_the_flank() {
         problems.len() == 1
             && problems[0].contains("'Dovetail base' is modelled 2.000 mm over")
             && problems[0].contains(PLATE)
-            && !problems[0].contains("Pallet"),
+            && problems[0].contains("also it is 0.150 mm over fixture 'Pallet'"),
         "{problems:?}"
     );
 }

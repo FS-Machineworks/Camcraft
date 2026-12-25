@@ -128,7 +128,8 @@ added a condition to a pair of fixtures, and the next shape went round it. Each 
 
 21. **Only a flat, level contact on a standing chain clears a gap** (the maintainer session's rule of 2026-12-25 on the
     PR, after the second break-test). A gap is held, unless the same fixture rests with a flat, level face on something
-    that stands on the table, directly or through such contacts only. This replaces items 16 to 19 where they clear a gap
+    that stands on the table, directly or through such contacts only, and the fixture under the gap is shown to stand in
+    the same way (a plate with a bolt or a post through it is not). This replaces items 16 to 19 where they clear a gap
     in another way, and "one contact carries" of item 5 needs that chain. *Why:* three heads tried to read who carries
     whom from areas, slopes and pins, and each one had a new shape that posted silently. This rule can only be wrong on
     the safe side. *Dropped:* a choice of the upper one of two fixtures by the part, by the areas or by the heights; a
@@ -148,7 +149,8 @@ added a condition to a pair of fixtures, and the next shape went round it. Each 
 26. **The hold and the user's word name each gap of a fixture.** A fixture that is 0.1 mm over a dowel and 2 mm over a plate
     is held with the two distances, and one word stands for the two (the new optional key `also` of the word, and `also` in
     the MCP reply). *Why:* the hold named the smallest gap only. One confirmation then cleared the 2 mm that nobody had
-    seen (found by reading, `m3-tbob`). *Dropped:* one word for each gap, because the user looks at one fixture one time.
+    seen (found by reading, `m3-tbob`). Two distances between level faces of one pair are named too: a pin 0.1 mm over the
+    floor of a bore, and the seat 2 mm over the plate. *Dropped:* one word for each gap, because the user looks at one fixture one time.
 
 A user's "Part hangs here" or "I checked the seat" of #8305 in a project from before this change ends one time and is
 asked again, because the key of a fixture is a digest of its definition and the definition has a new field.
@@ -161,13 +163,16 @@ asked again, because the key of a fixture is a digest of its definition and the 
     under the plate;
   - a base on a riser in the window of a plate, or on a rest pin in a through bore, with a gap to that plate;
   - a stack whose two lowest fixtures start at different heights, when the upper one has a gap;
+  - a base that stands right, with a gap over a plate that a bolt or a post goes through;
   - a T-nut or a dovetail with side clearance in a base that stands on the table with no plate under it.
 - **Silent, by the rule:** a dowel that is its own fixture and stands on the floor of a blind bore in a sub-plate is a
   chain of flat seats. It clears the base over a middle plate that is too low. Its faces are the same as those of a riser. `main` is
   silent there too. Accepted by the maintainer session on 2026-12-25; #8387 has it as a point.
 - Where a stud of the lower fixture stands up into a round bar, the hold can name a distance next to the crossing.
-- Where one fixture is over one other fixture with two distances (a pin of a base over the floor of a blind bore, and the
-  base over the top of that plate), the hold names the smaller one. The user's word is for that pair of fixtures.
+- **Silent, by the rule, and on `main` too:** a plate that rests flat on the nut of a separate bolt, when that bolt carries
+  the base; and a side stop on the table that is under the edge of the base by 0.002 mm or more (one contact carries,
+  #8387).
+- Two distances over a face that is not level: the hold names the smaller one.
 - A loose pin that starts at the same height as the plate and beside its box reads as a riser on the table.
 - A seat that is modelled more than 0.02 mm into the lower fixture is no seat. A fixture on it that also has a gap is held.
 - A fixture that rests on one fixture on a line only, with a lower one also under it, can be held with the distance to

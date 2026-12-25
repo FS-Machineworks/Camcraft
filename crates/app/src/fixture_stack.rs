@@ -66,7 +66,7 @@ pub struct GapWord {
     pub over: String,
     /// The distance, mm; `None` when no gap was measured.
     pub gap: Option<f64>,
-    /// Each other fixture that it is over with a gap, and the distance, mm.
+    /// Each other gap: the fixture under it and the distance, mm.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub also: Vec<(String, f64)>,
     /// Each lower fixture that the face budget did not read, by name.
@@ -119,7 +119,8 @@ impl Gap {
         });
         let nothing = match self.rests.as_slice() {
             [] => "stands on nothing".to_owned(),
-            on => format!("rests only on '{}', which is not shown to stand", on.join("', '")),
+            [on] => format!("rests only on '{on}', which is not shown to stand"),
+            on => format!("rests only on '{}', and the heights under these do not agree or are not shown", on.join("', '")),
         };
         let measured = self.word.gap.map(|gap| {
             if gap == 0.0 {

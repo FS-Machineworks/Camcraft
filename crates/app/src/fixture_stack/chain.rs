@@ -3,7 +3,8 @@
 //!
 //! **The rule.** A gap under a fixture is held, unless the same fixture rests
 //! with a flat, level face on something that stands on the table, directly or
-//! through such contacts only. In doubt it is held, and the user can confirm.
+//! through such contacts only, and the fixture under the gap is shown to stand
+//! in the same way. In doubt it is held, and the user can confirm.
 //!
 //! - Nothing else clears a gap: no line, no slope, no pin that reaches in, no
 //!   area, and no guess about which of two fixtures is the upper one.
@@ -63,6 +64,7 @@ fn node(all: &[Steel], i: usize, pairs: &mut usize) -> Node {
             n.seats.push(k);
         }
         n.gaps.extend(here.gap.map(|g| (k, g)));
+        n.gaps.extend(here.also.iter().map(|&mm| (k, Dist::Level(mm))));
     }
     n.gaps.sort_by(|a, b| a.1.partial_cmp(&b.1).unwrap_or(std::cmp::Ordering::Equal));
     n
@@ -116,7 +118,11 @@ pub(super) fn held(all: &[Steel], first: Vec<usize>, pairs: &mut usize, said: im
     let mut out: Vec<Held> = Vec::new();
     for &i in &todo {
         let Some(n) = &nodes[i] else { continue };
-        let gaps = if n.gaps.is_empty() || grounded(i) { Vec::new() } else { n.gaps.iter().map(|&(k, g)| (k, g.mm())).collect() };
+        // A low plate that a bolt or a post goes through is no end of a chain,
+        // so nothing compares it with the end: a gap over it stays.
+        let clear = |k: usize| on_table(k) || grounded(k);
+        let rests = !n.gaps.is_empty() && grounded(i);
+        let gaps: Vec<(usize, f64)> = n.gaps.iter().filter(|(k, _)| !(rests && clear(*k))).map(|&(k, g)| (k, g.mm())).collect();
         if !gaps.is_empty() || !n.unread.is_empty() {
             out.push(Held { i, gaps, unread: n.unread.clone(), rests: n.seats.clone() });
         }

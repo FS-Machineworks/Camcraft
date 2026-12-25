@@ -38,7 +38,7 @@ impl Dist {
 
 /// The faces of one fixture that point down, read against the faces of
 /// another one that point up.
-#[derive(Clone, Copy, Debug, Default)]
+#[derive(Clone, Debug, Default)]
 pub(super) struct Pair {
     /// It rests on the other one with a flat, level face.
     pub(super) seat: bool,
@@ -46,6 +46,8 @@ pub(super) struct Pair {
     pub(super) into: bool,
     /// The distance, when it does not rest.
     pub(super) gap: Option<Dist>,
+    /// Each other distance between two level faces, mm.
+    pub(super) also: Vec<f64>,
 }
 
 fn least(old: &mut Option<f64>, gap: f64) {
@@ -61,6 +63,7 @@ pub(super) fn read(up: &Steel, low: &Steel, pairs: &mut usize) -> Option<Pair> {
     }
     let down: Vec<Face> = up.down.iter().map(Face::new).collect();
     let (mut level, mut slope, mut side) = (None, None, None);
+    let mut steps: Vec<f64> = Vec::new();
     let (mut line, mut air, mut pierced) = (false, false, false);
     for t in &low.up {
         *pairs = pairs.checked_sub(down.len())?;
@@ -80,6 +83,9 @@ pub(super) fn read(up: &Steel, low: &Steel, pairs: &mut usize) -> Option<Pair> {
                     &mut slope
                 };
                 least(to, gap);
+                if is_level && top.steep() <= LEVEL && !steps.iter().any(|s| (s - gap).abs() <= CONTACT_TOL) {
+                    steps.push(gap);
+                }
             } else if is_level && top.steep() <= LEVEL {
                 return Some(Pair { seat: true, ..Pair::default() });
             } else {
@@ -100,5 +106,10 @@ pub(super) fn read(up: &Steel, low: &Steel, pairs: &mut usize) -> Option<Pair> {
         (None, None) if air && !pierced => Some(Dist::Line),
         (None, None) => side.map(Dist::Side),
     };
+    if let Some(first) = out.gap {
+        steps.retain(|s| (s - first.mm()).abs() > CONTACT_TOL);
+        steps.sort_by(f64::total_cmp);
+        out.also = steps;
+    }
     Some(out)
 }
