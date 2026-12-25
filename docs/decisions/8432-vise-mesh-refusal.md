@@ -34,7 +34,7 @@ acquits the column and the lip posts 4 mm into the part. At `side = 0.0` every
 such lip is refused at its depth. The widening is therefore removed, parameter
 and all, and the proof the review asked for is that no line moves. Pinned by
 `a_lip_on_a_column_line_is_refused_whatever_the_recorded_mesh_error` and
-`the_clear_nest_on_open_stock_keeps_the_box_with_a_recorded_error`.
+`the_clear_nest_on_open_stock_is_held_by_the_open_stock_law_and_by_the_box`.
 
 **Considered and dropped.**
 - Keeping the widening for the stock with continuous history only: dropped -
@@ -63,8 +63,8 @@ error keeps the box on a stock without continuous history (`has_continuous_histo
 false inside the box branch of `fixture_depth`). A stock with history still
 judges the real faces at the recorded error - the review's flipped-hat probe
 refuses a wall from 0.025 mm. The no-error column of the review's table is the
-same hole on `main` today (#8503, its own issue); this PR does not change it.
-Pinned by `a_side_wall_in_the_part_on_open_stock_is_refused_with_a_recorded_error`
+same hole on `main` today (#8503, its own issue); this PR did not change it - the port below closes it.
+Pinned by `a_side_wall_in_the_part_on_open_stock_is_refused_with_or_without_a_recorded_error`
 and the 0.1 mm row of `a_lip_on_a_column_line_is_refused_whatever_the_recorded_mesh_error`.
 
 **What this change lets through, with its size.** On a stock with continuous
@@ -155,3 +155,26 @@ budget is a partial box judgement (the `budget > 0` guard of
 `fixture_carried`, commented at the site), and the Agie and preview contexts
 do not carry the mesh warnings - the gate report does, and every surface that
 reads a `Posted` shows them.
+## #8467 - the port into main's rewritten gate.rs
+
+*The merge of the two verdict laws.* `main` rewrote `fixture_carried.rs`
+into `fixture_carried/mod.rs` + `gate.rs` (#8503: the open-stock rules, the
+early clear, the one-cell span). This PR added the mesh-error gating on the
+old file. ORDER 173674 (coor, verified sender): port both, "keep every
+refusal of main and every refusal of the PR; where both speak, the stricter
+one wins. Pin each with a test." Chosen: one `fixture_judge` that keeps
+main's box path and open-stock rules verbatim, and lets the PR's mesh gate
+choose the judge - recorded error `None` judges by the mesh (as both sides
+did), a known error at or below `MESH_JUDGE_MAX_CHORD` on stock with
+continuous history judges by the mesh (the maintainer-blessed feature), and
+an unknown error, an error above the limit, or stock without history keeps
+the box verdict (the PR's BLOCKER fix). A mesh verdict can never acquit what
+main's open-stock rules refuse: the `OpenStock` hold of `main` stands on the
+mesh path too. Dropped: keeping the PR's clear verdict where main refuses
+(open stock) - that is the looser reading and the ORDER forbids it; and
+keeping main's "any chord judges by the box" - that would drop the feature
+the maintainer approved at review. The one behaviour change of the port is
+the stricter one: the no-error column of the open-stock case now reads
+main's open-stock law instead of the PR's mesh acquittal; the PR's own test
+comment had already named that column as main's hole (#8503), and the port
+closes it.

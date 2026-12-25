@@ -67,6 +67,8 @@ pub enum GateProblemKind {
     Fixture,
     /// #321: a carried setup's fixtures against the body it is entered with.
     CarriedFixture,
+    /// #8329: a fixture modelled with a gap over the one that it stands on.
+    FixtureStack,
     /// M5.3 D: a probe ask that the program's cuts cannot measure to.
     Probe,
     /// "Do not touch" geometry, in the mounted and in an explicit script's order.
@@ -75,23 +77,24 @@ pub enum GateProblemKind {
     PatternCopy,
     /// #8551: the post's own plan refuses the program (a gap, a tool number, a family).
     ProgramPlan,
-    /// #1232: a post that does not serve the machine kind (added by each post).
+    /// #1232: a post that does not serve the machine kind (added by each post, and by verify: #8606).
     PostServes,
-    /// #196: one offset register for two placements (added by each post).
+    /// #196: one offset register for two placements (added by each post, and by verify: #8606).
     SharedOffsetWord,
     /// #5855: no operation in the program (the verify gate only).
     EmptyProgram,
 }
 
 impl GateProblemKind {
-    /// Every kind, in the order of the gate's clauses.
-    pub const ALL: [Self; 34] = [
+    /// Every kind, in the order of the gate's clauses (#5859 I2 pins the
+    /// names and their order).
+    pub const ALL: [Self; 35] = [
         Self::ModelFidelity, Self::MissingSetup, Self::MigrationReview, Self::Waterjet, Self::ThreadCallout, Self::StockSim, Self::Plasma,
         Self::Wire, Self::SuppressedCut, Self::RotatedWcs, Self::WcsFlip, Self::OffsetRange,
         Self::PostOptions, Self::WorkholdingRpm, Self::SheetJob, Self::PartInSpindle,
         Self::CarriedStock, Self::CopiedStock, Self::MachineLimits, Self::FeedRating, Self::SyncedFeed,
         Self::ChipLoad, Self::IndexSwing, Self::SwingPivot, Self::SwingStanding,
-        Self::Fixture, Self::CarriedFixture, Self::Probe, Self::DoNotTouch, Self::PatternCopy, Self::ProgramPlan, Self::PostServes,
+        Self::Fixture, Self::CarriedFixture, Self::FixtureStack, Self::Probe, Self::DoNotTouch, Self::PatternCopy, Self::ProgramPlan, Self::PostServes,
         Self::SharedOffsetWord, Self::EmptyProgram,
     ];
 
@@ -126,6 +129,7 @@ impl GateProblemKind {
             Self::SwingStanding => "swing_standing",
             Self::Fixture => "fixture",
             Self::CarriedFixture => "carried_fixture",
+            Self::FixtureStack => "fixture_stack",
             Self::Probe => "probe",
             Self::DoNotTouch => "do_not_touch",
             Self::PatternCopy => "pattern_copy",
@@ -230,6 +234,26 @@ pub fn gate_finding(gate_kind: Option<&str>, message: &str) -> Value {
     json!({ "op": null, "move": null, "kind": "post_gate", "gate_kind": gate_kind, "message": message, "blocks_post": true })
 }
 
+/// [`gate_finding`] for a problem that names the operations `ops` (their
+/// labels): `ops` lists them, and `op` is that operation only when it is
+/// the one named - never a guess among several. No `ops` when it names none.
+pub(crate) fn gate_finding_of(gate_kind: Option<&str>, message: &str, ops: &[String]) -> Value {
+    let mut f = gate_finding(gate_kind, message);
+    if let [one] = ops {
+        f["op"] = json!(one);
+    }
+    if !ops.is_empty() {
+        f["ops"] = json!(ops);
+    }
+    f
+}
+
+/// A non-blocking warning as a verify finding: no op, no move, and it
+/// holds nothing. `kind` is null for a text with no known kind.
+pub(crate) fn warning_finding(kind: Option<PostWarningKind>, message: &str) -> Value {
+    json!({ "op": null, "move": null, "kind": kind.map(PostWarningKind::name), "message": message, "blocks_post": false })
+}
+
 /// The kind of a non-blocking warning of a written post.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum PostWarningKind {
@@ -247,11 +271,13 @@ pub enum PostWarningKind {
     FixtureClearance,
     /// #8467: a fixture the real faces judged; the warning names its recorded mesh error.
     FixtureMeshError,
+    /// A keyless drill chuck holds a tool that cuts sideways.
+    DrillChuck,
 }
 
 impl PostWarningKind {
     /// Every kind, in the order a post reports them.
-    pub const ALL: [Self; 7] = [
+    pub const ALL: [Self; 8] = [
         Self::PostMismatch,
         Self::ExampleCondition,
         Self::YawBake,
@@ -259,6 +285,7 @@ impl PostWarningKind {
         Self::FixtureSeat,
         Self::FixtureClearance,
         Self::FixtureMeshError,
+        Self::DrillChuck,
     ];
 
     /// The stable name that a client reads (`kind`).
@@ -272,6 +299,7 @@ impl PostWarningKind {
             Self::FixtureSeat => "fixture_seat_not_checked",
             Self::FixtureClearance => "fixture_clearance",
             Self::FixtureMeshError => crate::fixture_carried::MESH_JUDGED_KIND,
+            Self::DrillChuck => "drill_chuck",
         }
     }
 }
@@ -290,6 +318,7 @@ pub(super) fn posted_warnings(
     seat: Vec<String>,
     clearance: Vec<String>,
     mesh: Vec<String>,
+    chucks: Vec<String>,
 ) -> (Vec<String>, Vec<PostWarningKind>) {
     let mut out = (Vec::new(), Vec::new());
     let parts = [
@@ -300,6 +329,7 @@ pub(super) fn posted_warnings(
         (PostWarningKind::FixtureSeat, seat),
         (PostWarningKind::FixtureClearance, clearance),
         (PostWarningKind::FixtureMeshError, mesh),
+        (PostWarningKind::DrillChuck, chucks),
     ];
     for (kind, texts) in parts {
         for text in texts {
@@ -327,7 +357,7 @@ impl Posted {
         self.warnings
             .iter()
             .enumerate()
-            .map(|(i, w)| json!({ "op": null, "move": null, "kind": self.warning_kind(i).map(PostWarningKind::name), "message": w, "blocks_post": false }))
+            .map(|(i, w)| warning_finding(self.warning_kind(i), w))
             .collect()
     }
 }

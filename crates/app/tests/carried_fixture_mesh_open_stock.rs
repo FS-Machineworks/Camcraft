@@ -20,7 +20,7 @@ use camcraft_app::commands::{
     AddTool, AlignPartToSetup, CreateOperation, CreateSetup, GenerateOperation, History,
     ImportModel, SetStock, SetStockSourceOnly, TagFixture,
 };
-use camcraft_app::fixture_carried::{FIXTURE_IN_CARRIED, carried_fixture_problems};
+use camcraft_app::fixture_carried::{FIXTURE_HOLD_NOT_JUDGED, FIXTURE_IN_CARRIED, carried_fixture_problems};
 use camcraft_app::geometry::{Mesh, Point3, Triangle, cube};
 use camcraft_app::machining2d::{Lead, Side};
 use camcraft_app::operation::{Height, OpParams, SrcRef};
@@ -222,7 +222,7 @@ fn refusals(world: &World) -> Vec<String> {
     let p = carried_fixture_problems(world);
     let gate: Vec<String> = posting::verification_gate(world)
         .into_iter()
-        .filter(|l| l.contains(FIXTURE_IN_CARRIED))
+        .filter(|l| l.contains(FIXTURE_IN_CARRIED) || l.contains(FIXTURE_HOLD_NOT_JUDGED))
         .collect();
     assert_eq!(gate, p, "the post gate reads the same clause");
     p
@@ -265,20 +265,29 @@ fn a_lip_on_a_column_line_is_refused_whatever_the_recorded_mesh_error() {
     }
 }
 
-/// The other half of the audit, with #8467's review fix: on this
+/// The other half of the audit, after the port into main's gate.rs
+/// (the ORDER of 2026-12-25: keep every refusal of main and every
+/// refusal of the PR; where both speak, the stricter one wins). On this
 /// source-only stock a recorded error keeps the box (the mesh judge
-/// cannot see a wall between the column lines there), so the clear
-/// nest posts with no error - the mesh acquits it, as on `main` - and
-/// the box refuses it with the 0.1 mm error, with 0.11 mm and with an
-/// unknown one; each refusal names what was judged (#8432: "the
-/// refusal says what was judged and what helps"). The no-error column
-/// of the second review's table is the same hole on `main` today
-/// (#8503), not this PR's.
+/// cannot see a wall between the column lines there), so the box
+/// refuses the clear nest with the 0.1 mm error, with 0.11 mm and with
+/// an unknown one; each refusal names what was judged (#8432: "the
+/// refusal says what was judged and what helps"). With no recorded
+/// error the mesh acquits the nest, but main's open-stock law (#8503)
+/// holds the post: the stricter of the two speaks, and the no-error
+/// column of the second review's table is closed by the port.
 #[test]
-fn the_clear_nest_on_open_stock_keeps_the_box_with_a_recorded_error() {
+fn the_clear_nest_on_open_stock_is_held_by_the_open_stock_law_and_by_the_box() {
     let (world, mut h) = open_stock_hat();
     soft_jaws(&world, &mut h, 25.05, 0.0);
-    assert!(refusals(&world).is_empty(), "the part sits in the nest");
+    let r = refusals(&world);
+    assert!(
+        r.len() == 1
+            && r[0].contains("fixture 'Soft jaws'")
+            && r[0].contains(FIXTURE_HOLD_NOT_JUDGED)
+            && r[0].contains("the post is held"),
+        "main's open-stock law holds the clear nest with no recorded error: {r:?}"
+    );
     let e = model::find_by_name(&world, "Soft jaws").expect("jaws");
     model_fidelity::set(&world, &e, Some(0.1));
     let r = refusals(&world);
@@ -309,27 +318,44 @@ fn the_clear_nest_on_open_stock_keeps_the_box_with_a_recorded_error() {
     );
 }
 
-/// #8467's BLOCKER pin (the second review of 08e783992b): a side wall
-/// that stands in the part by 0.05 to 0.175 mm, on no column's line,
-/// on source-only stock. The mesh judge cannot see it there - the
-/// boundary scan returns at once - so the recorded error keeps the box
-/// and the wall is refused at the box's depth. With no error the same
-/// wall posts: that column of the review's table is the hole of #8503
-/// on `main`, not this PR's.
+/// #8467's BLOCKER pin (the second review of 08e783992b), after the
+/// port into main's gate.rs: a side wall that stands in the part by
+/// 0.05 to 0.175 mm, on no column's line, on source-only stock. The
+/// mesh judge cannot see it there - the boundary scan returns at once -
+/// so the recorded error keeps the box and the wall is refused at the
+/// box's depth. With no recorded error the wall no longer posts:
+/// main's open-stock law (#8503) holds the post where the degenerate
+/// scan sees nothing, and the stricter of the two speaks (the ORDER
+/// of 2026-12-25).
 #[test]
-fn a_side_wall_in_the_part_on_open_stock_is_refused_with_a_recorded_error() {
-    for bite in [0.05, 0.10, 0.15, 0.175] {
+fn a_side_wall_in_the_part_on_open_stock_is_refused_with_or_without_a_recorded_error() {
+    for (bite, error) in [
+        (0.05, None),
+        (0.10, None),
+        (0.15, None),
+        (0.175, None),
+        (0.05, Some(0.1)),
+        (0.10, Some(0.1)),
+        (0.15, Some(0.1)),
+        (0.175, Some(0.1)),
+    ] {
         let (world, mut h) = open_stock_hat();
         soft_jaws(&world, &mut h, 25.0 - bite, 0.0); // the nest walls stand `bite` into the section's sides
-        let e = model::find_by_name(&world, "Soft jaws").expect("jaws");
-        model_fidelity::set(&world, &e, Some(0.1));
+        if let Some(err) = error {
+            let e = model::find_by_name(&world, "Soft jaws").expect("jaws");
+            model_fidelity::set(&world, &e, Some(err));
+        }
         let r = refusals(&world);
+        let (marker, judged) = match error {
+            Some(_) => ("5.00 mm deep", "the box was judged"),
+            None => (FIXTURE_HOLD_NOT_JUDGED, "the post is held"),
+        };
         assert!(
             r.len() == 1
                 && r[0].contains("fixture 'Soft jaws'")
-                && r[0].contains("5.00 mm deep")
-                && r[0].contains("the box was judged"),
-            "a wall {bite} mm in the part with a 0.1 mm error: {r:?}"
+                && r[0].contains(marker)
+                && r[0].contains(judged),
+            "a wall {bite} mm in the part, recorded error {error:?}: {r:?}"
         );
     }
 }
