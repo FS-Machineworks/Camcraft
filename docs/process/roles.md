@@ -220,12 +220,19 @@ on the council issue; a result is on the PR or the issue that it is about.
     or a page of one of the two issues cannot be read, the group is off. A
     reader in doubt about a line takes the stricter reading: off, or
     stopped.
-  - A comment on the council issue that was deleted, or edited so that it
-    has no record line, after the start line, can be a stop that is gone.
-    The reader takes the stricter reading: the group is off, and each
-    decision in its waiting time is stopped, until the main session of an
-    owner writes there `Council go: all` with the link of that comment or
-    the time of the deletion. The skill has the query.
+  - No comment on the council issue is edited or deleted: it can be a
+    stop. Each comment there that was edited after the start line, with
+    each text that it has now, and each deletion after the start line,
+    reads as a stop of all: the group is off, and each decision in its
+    waiting time is stopped. The same holds when a comment that an agent
+    saw at an earlier read is no longer there: each agent that acts keeps
+    the comment ids of its last read. In doubt, it is stopped.
+  - Such a stop ends only with a `Council go:` comment that names it (the
+    link of the edited comment, or the time of the deletion), from the
+    account that wrote that comment (for a deletion: the
+    `deletedCommentAuthor` that GitHub shows), or with a `Maintainer:`
+    line. For an unknown author, only with a `Maintainer:` line. The
+    skill has the query.
 - **Coordinator group.** The group has one coordinator for each account
   that the member record names, and at least three accounts. Each account
   has one member and one vote.
@@ -338,7 +345,8 @@ on the council issue; a result is on the PR or the issue that it is about.
     "<class row> · #<PR or issue> · <full head sha> · <question>"
     --options "yes; no" --rounds 1`. The council id that it prints is the
     call id. A call without a PR has `-` for the head. When the lead is in
-    conflict or silent, the next member of the order is the caller.
+    conflict or silent, the caller is the first live member of the order
+    that is not the lead and not in conflict.
   - **Vote.** A member answers with `coor council reply <id>`: `agree
     "yes: <what it checked>"` is a `yes`, `object "yes: <evidence>"` is a
     `no`, `abstain "<reason>"` is an abstain. The function sends a reply
@@ -456,9 +464,11 @@ on the council issue; a result is on the PR or the issue that it is about.
        "all votes" with 24 hours. No part of the PR is under **Council
        cannot permit**.
     3. The broker shows the votes. `coor council status <call id>` shows
-       the council; its seeker is the lead, or the next member of the
-       order when the question says that the lead is in conflict or
-       silent; its question names the same PR or issue, head and class.
+       the council; its seeker is the lead, or, when the question says
+       that the lead is in conflict or silent, the first live member of
+       the order that is not the lead and not in conflict; for the class
+       "lead change", each member that is not the silent lead; its
+       question names the same PR or issue, head and class.
        The agent reads each `ACK vote` line for the call with the `from`
        id of each member, and the reply where the status shows it. Each
        was sent after the `SEEK` line and before the `Council:` line, and
@@ -613,15 +623,17 @@ on the council issue; a result is on the PR or the issue that it is about.
     council issue; such a line on #681 counts too. The `coor` line is
     `HOLD council all: <URL>` to `all`, and `coor council close <id>` for
     an open call. Each other owner does the same with `Council stop: all`
-    on the council issue from its member account; a `Council go: all` from
-    the same account ends that stop. While the group is off, a `Council:`
+    on the council issue from its member account. Only a `Council go: all`
+    from the same account, or a `Maintainer:` line, ends that stop: no
+    owner lifts the stop of a different owner. While the group is off, a `Council:`
     line that an agent did not act on yet does not count, a merge that is
     done stays and can be reverted, and each rule that names the
     maintainer applies as it is written. After his `council off`, only a
     new start line starts the group again.
   - **Stop of one decision.** `Council stop: <call id>` on the council
     issue, from a member account, or a `Maintainer:` line; the `coor` line
-    is `HOLD council <call id>: <URL>` to `all`. An agent that gets the
+    is `HOLD council <call id>: <URL>` to `all`. Only a `Council go: <call
+    id>` from the same account, or a `Maintainer:` line, ends it. An agent that gets the
     `coor` line stops first and then reads the council issue (**Orders
     over coor**, row Record). The line on GitHub is the stop that lasts:
     a `HOLD` ends after 4 hours.

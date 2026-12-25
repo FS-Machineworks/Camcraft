@@ -44,7 +44,7 @@ line, and a median wait between 2 and 65 hours by class.
   and a merge need a record that lasts. The acting agent checks it against
   the broker. When the broker cannot show the votes, the line does not
   count. The broker shows a council only in the last 2000 messages of the
-  channel, so for a row with 24 hours a member of a different account
+  channel, so for each `yes`, of each row, a member of a different account
   checks in the first hour and posts `Council checked:`.
 - An owner writes no line on GitHub. The owner tells its own main session
   in plain words; that session writes the exact line on the council issue
@@ -52,7 +52,7 @@ line, and a median wait between 2 and 65 hours by class.
 - Two kinds of count: a majority for a question that loosens nothing, and
   all votes with evidence for each question that loosens a check, a
   tolerance, a refusal, a hold or a rule. A class without a row is "all
-  votes".
+  votes, 24 hours".
 - A loosening of a check, a tolerance or a refusal of the product also
   needs a counted clean review and a separate review audit on that head.
 - A member account that wrote the PR has no vote, and then each other

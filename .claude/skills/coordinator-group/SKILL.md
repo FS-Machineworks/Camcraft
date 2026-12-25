@@ -208,7 +208,8 @@ coordinator here; this general form ran only as `--check` and for its
 refusals. It does these things, on Linux and on macOS:
 
 - It refuses to start when `coor` or the tool is missing, when the folder
-  has no login, when the clone can push to GitHub, when a `coor` process
+  has no login, when `origin` is not `NeoTech/Camcraft`, when the push
+  address is not `no-push.invalid`, when a `coor` process
   (a wrap, a monitor or an agent run) already uses this folder, or when
   the role of the login is not `coordinator` or `worker`.
 - It updates the rules (`git fetch` and a fast-forward of `main`).
@@ -396,8 +397,11 @@ council_read() {
     --jq '.data.repository.issueOrPullRequest.comments.nodes[] | . as $c | ($c.body | split("\n")[] | select(test("^(Council|Maintainer:|Lead:)"))) as $l | [$c.url, $c.author.login, ($c.editor.login // "-"), $c.createdAt, ($c.lastEditedAt // "-"), $l] | join(" | ")'
 }
 council_gaps() {
-  gh api graphql --paginate -F o=NeoTech -F r=Camcraft -F n="$1" -f query='query($o:String!,$r:String!,$n:Int!,$endCursor:String){repository(owner:$o,name:$r){issue(number:$n){timelineItems(itemTypes:[COMMENT_DELETED_EVENT,ISSUE_COMMENT],first:100,after:$endCursor){pageInfo{hasNextPage endCursor} nodes{__typename ... on CommentDeletedEvent{createdAt actor{login}} ... on IssueComment{url createdAt lastEditedAt editor{login} body}}}}}}' \
-    --jq '.data.repository.issue.timelineItems.nodes[] | if .__typename == "CommentDeletedEvent" then "DELETED | \(.createdAt) | \(.actor.login // "-")" elif (.lastEditedAt != null and ([.body | split("\n")[] | select(test("^(Council|Maintainer:|Lead:)"))] | length) == 0) then "EDITED, NO RECORD LINE | \(.lastEditedAt) | \(.editor.login // "-") | \(.url)" else empty end'
+  gh api graphql --paginate -F o=NeoTech -F r=Camcraft -F n="$1" -f query='query($o:String!,$r:String!,$n:Int!,$endCursor:String){repository(owner:$o,name:$r){issue(number:$n){timelineItems(itemTypes:[COMMENT_DELETED_EVENT,ISSUE_COMMENT],first:100,after:$endCursor){pageInfo{hasNextPage endCursor} nodes{__typename ... on CommentDeletedEvent{createdAt actor{login} deletedCommentAuthor{login}} ... on IssueComment{url author{login} lastEditedAt editor{login}}}}}}}' \
+    --jq '.data.repository.issue.timelineItems.nodes[] | if .__typename == "CommentDeletedEvent" then "DELETED | \(.createdAt) | by \(.actor.login // "-") | comment of \(.deletedCommentAuthor.login // "unknown")" elif .lastEditedAt != null then "EDITED | \(.lastEditedAt) | by \(.editor.login // "-") | comment of \(.author.login // "unknown") | \(.url)" else empty end'
+}
+council_ids() {   # the comment ids of the issue: keep the list, and compare it at the next read
+  gh api --paginate "repos/NeoTech/Camcraft/issues/$1/comments?per_page=100" --jq '.[].id'
 }
 council_read 681               # the newest "Council issue: #<number>" of the account NeoTech; a council off
 council_read <council issue>   # the start line, the member record, the switch, each wait, stop and go
@@ -405,20 +409,16 @@ council_gaps <council issue>   # each deleted comment, and each edited comment t
 council_read <PR or issue>     # the Council: line and its Council checked: comment
 ```
 
-- `council_gaps` (tested on #681, 2 seconds) shows what `council_read`
-  cannot: a stop that was deleted or edited away. A line of it that is
-  newer than the start line, without a later `Council go: all` of the main
-  session of an owner that names it, means: the group is off, and each
-  decision in its waiting time is stopped (**Council issue**).
-
-- It finds a record line at each line of a comment, not only at the first
-  one.
-- If a command fails, #681 has no `Council issue:` line, or that issue has
-  no start line, the state is off: do not act.
-- The fourth column is `createdAt`. Count the 24 hours of a `Council
-  wait:` from it, not from the time that the comment names.
-- The columns 3 and 5 are the editor and the time of the last edit. A `-`
-  in the two means: not edited.
+- `council_gaps` prints each deletion and each edited comment, with each
+  text that it has now (the filter found 5 of 5 sample events; the query
+  ran on #681). A line of it that is newer than the start line is a stop
+  of all: the group is off, and each decision in its waiting time is
+  stopped (**Council issue**). It ends only with a `Council go:` that
+  names it, from the account in "comment of", or with a `Maintainer:`
+  line; for `unknown`, only with a `Maintainer:` line.
+- Keep the output of `council_ids <council issue>` of your last read. An
+  id that is gone at the next read, without a `DELETED` line for it, is a
+  stop of all too. In doubt, it is stopped.
 
 ### The state of the group
 
@@ -431,9 +431,10 @@ Then, in this order:
 2. A `Maintainer:` line with `council off`, on one of the two issues,
    that is newer than the newest start line: **off**.
 3. A `Council stop: all` of a member account without a later `Council go:
-   all` of the same account: **off**. The same for a line of
-   `council_gaps` that is newer than the start line and has no later
-   `Council go: all` that names it.
+   all` of the same account or `Maintainer:` line: **off**. The same for
+   a line of `council_gaps` that is newer than the start line, and for a
+   comment id that is gone, without a later `Council go:` that names it
+   from the account that wrote the comment, or a `Maintainer:` line.
 4. Fewer than three member accounts in the member record that counts:
    **off**.
 5. A `Council:` line of the class "switch" that counts, newer than the
@@ -587,8 +588,10 @@ Do the nine checks of **Council record**:
    ```
 
    The council is there; the first part of its id (the seeker) is the
-   lead, or the next member of the order when the question says that the
-   lead is in conflict or silent; its question names the same PR or
+   lead, or, when the question says that the lead is in conflict or
+   silent, the first live member of the order that is not the lead and
+   not in conflict; for the class "lead change", each member that is not
+   the silent lead; its question names the same PR or
    issue, head and class. Read each `ACK vote` line for the call with the
    `from` id of each member (your monitor printed them), and the reply
    where the status shows it. Each was sent after the `SEEK` line and
@@ -637,7 +640,7 @@ At each tick of the session (30 minutes at the most):
    not change, and no `Council stop:` names a call in its waiting time.
 4. No call is open after its end time without a result line, and each
    `yes` of the last hour has its `Council checked:`. `council_gaps
-   <council issue>` shows no new line.
+   <council issue>` shows no new line, and no comment id is gone.
 5. The next question of your list is called, when no call of yours is
    open.
 
@@ -732,7 +735,7 @@ the owner, and then sends the `coor` line:
 |---|---|---|---|
 | stop one decision in its waiting time | each owner | `Council stop: <call id>` on the council issue (the maintainer session can also write a `Maintainer:` line) | `coor send --to all "HOLD council <call id>: <URL>"` |
 | switch the group off | the maintainer | `Maintainer: #<council issue> · council off · "<his words>" · <UTC date>` on the council issue. Only a new start line starts the group again | `coor send --to all "HOLD council all: <URL>"`; `coor council close <id>` for an open call |
-| switch the group off, and on again | each other owner | `Council stop: all` on the council issue; `Council go: all` from the same account ends it | `coor send --to all "HOLD council all: <URL>"`; later `GO council all: <URL>` |
+| switch the group off, and on again | each other owner | `Council stop: all` on the council issue; only `Council go: all` from the same account, or a `Maintainer:` line, ends it | `coor send --to all "HOLD council all: <URL>"`; later `GO council all: <URL>` |
 | override one decision | the maintainer | `Maintainer: #<PR or issue> · <full head sha> · <decision> · "<his words>" · <UTC date>` on that PR or issue | `coor send --to all "HOLD #<N>: <URL>"` |
 
 **The second way, when that session is down:** the owner writes the line
@@ -787,7 +790,7 @@ after the decision, an agent does them. A merge is done by the merger
 | The function sends `SETTLED` after one `AGREE`, or `UNSETTLED` after an objection of the fleet | That line is not the decision. The count of the member votes is, in the `Council:` line |
 | Two councils are open on the channel, or yours is open | The question waits in the list of the lead, with the strict answer. The fix of a red main is called first |
 | `coor council status` no longer has the council | The `Council checked:` comment counts in its place. Without it the line does not count; this is the one case in which the same question gets a new call without a new fact (**Council never blocks**) |
-| A comment on the council issue was deleted, or edited so that no record line is left | The group is off and each waiting decision is stopped, until the main session of an owner writes `Council go: all` that names it |
+| A comment on the council issue was deleted or edited after the start line, with each text that it has now | The group is off and each waiting decision is stopped, until a `Council go:` that names it from the account that wrote the comment, or a `Maintainer:` line. No owner lifts the stop of a different owner |
 | The head moved after the `Council:` line | Class SAME or MECHANICAL: the line still counts. Class DELTA or NEW CODE: a new call that names the new head |
 | The same question comes again | Call again only with a new fact. Else answer with the link of the first result |
 | A member thinks that a line counted in error | It sends `HOLD #<N>: <reason>` and posts the failed check on the PR and on the council issue. The lead opens a new call with that fact |

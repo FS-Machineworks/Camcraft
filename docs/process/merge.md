@@ -107,8 +107,9 @@ skill and this layer disagree, this layer is correct.
        column does not name is void. A removal of `held-for-merge` is void
        unless an `Agent:` comment from the agent that set the label, or a
        `Maintainer:` line, names it (a label event shows only an account).
-       A removal of `needs-maintainer` that a `Council:` line names is not
-       void when that line counts (**Council record**). In each other case
+       A removal of `needs-maintainer`, or of his `held-for-merge` (all
+       votes, 24 hours), that a `Council:` line names is not void when
+       that line counts (**Council record**). In each other case
        the hold stays,
        and the PR does not merge. The merger or the setter sets the label
        again one time, with the `Agent:` line and the link to the event.

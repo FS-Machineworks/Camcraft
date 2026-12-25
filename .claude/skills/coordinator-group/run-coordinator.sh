@@ -54,11 +54,14 @@ command -v "$tool" >/dev/null 2>&1 || die "$tool is not on the PATH"
 name="$(sed -n 's/^agent_id *= *"\(.*\)"/\1/p' "$COOR_HOME/config.toml")"
 [ -n "$name" ] || die "no agent_id in $COOR_HOME/config.toml"
 
-# This clone is for reading the rules. It must not push.
-push_url="$(git remote get-url --push origin 2>/dev/null || true)"
-case "$push_url" in
-  *github.com*|git@*) die "this clone can push to $push_url; run: git remote set-url --push origin no-push.invalid";;
+# This clone is for reading the rules of NeoTech/Camcraft. It must not push.
+fetch_url="$(git remote get-url origin 2>/dev/null || true)"
+case "$fetch_url" in
+  *NeoTech/Camcraft|*NeoTech/Camcraft.git) ;;
+  *) die "origin is '$fetch_url', not NeoTech/Camcraft: the rules would come from a different repository";;
 esac
+push_url="$(git remote get-url --push origin 2>/dev/null || true)"
+[ "$push_url" = no-push.invalid ] || die "this clone can push to '$push_url'; run: git remote set-url --push origin no-push.invalid"
 
 # Never two on one login: they would fight over the messages. This finds a wrap, a monitor or an
 # agent run that has the folder in its command line or in its environment (COOR_HOME).
