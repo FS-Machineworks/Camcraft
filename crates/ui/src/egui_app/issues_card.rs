@@ -27,6 +27,7 @@ pub(crate) mod refusal_field;
 pub(crate) mod prefs_reasons;
 pub(crate) mod status_reasons;
 pub(crate) mod stock_reasons;
+pub(crate) mod stock_corner_row;
 pub(crate) mod rows;
 pub(crate) mod same_offset;
 pub(crate) mod separation_reason;
