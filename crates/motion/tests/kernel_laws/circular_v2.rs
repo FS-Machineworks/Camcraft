@@ -84,7 +84,7 @@ impl Case {
     }
     fn plan(&self) -> Result<Toolpath, String> {
         let bands: Vec<Band> = self.bands().iter().zip(["flute", "shank", "holder"]).map(|(b, n)| Band { name: n.into(), lo: b.0, hi: b.1, r: b.2 }).collect();
-        let job = CircularV2Job { raw_top: self.raw_top, stock_bottom: self.bottom, flute: bands.first().cloned(), bands: &bands[1..], obstacles: &[] };
+        let job = CircularV2Job { raw_top: self.raw_top, hole_top: self.raw_top, beside: &[], stock_bottom: self.bottom, flute: bands.first().cloned(), bands: &bands[1..], obstacles: &[] };
         circular_v2(&self.p, &job).map_err(|e| e.to_string())
     }
     fn job(&self) -> Job {
@@ -108,6 +108,8 @@ impl Case {
             helix_deg: p.links.ramp_angle,
             slot_mm: self.slot,
             contact: self.contact,
+            // Up to 0.3 mm of room there is no ring: the wall circle takes what the entry leaves.
+            wall_stock: if p.radius - p.stock_to_leave - 0.5 * p.tool_diameter <= 0.3 + 1e-9 { 0.3 } else { 0.2f64.min(p.stepover) },
             jaws: Vec::new(),
             bands: self.bands(),
         }

@@ -14,6 +14,8 @@ use std::f64::consts::{PI, TAU};
 
 #[path = "circular_measure_replay.rs"]
 mod replay;
+#[path = "circular_measure_wall.rs"]
+mod wall;
 
 pub type P3 = [f64; 3];
 
@@ -46,6 +48,10 @@ impl Piece {
     }
     pub fn flat(&self) -> bool {
         (self.b[2] - self.a[2]).abs() < 1e-9 && self.xy_len() > 1e-9
+    }
+    /// An arc of the circle of the tool centre on the wall.
+    fn on_wall(&self, j: &Job) -> bool {
+        self.arc.is_some_and(|(c, rad, _)| c[0].hypot(c[1]) < 1e-3 && (rad - j.rc()).abs() < 0.01)
     }
     fn at(&self, t: f64) -> P3 {
         let z = self.a[2] + t * (self.b[2] - self.a[2]);
@@ -125,6 +131,8 @@ pub struct Job {
     /// The most path (mm) of one level with more than 170 deg of contact, and the largest contact after the first turn.
     pub slot_mm: f64,
     pub contact: f64,
+    /// The most stock that the circle on the wall may take.
+    pub wall_stock: f64,
     pub jaws: Vec<[f64; 6]>,
     /// The tool from the tip up: `(lo, hi, radius)` of the flute first, then the shank and the holder.
     pub bands: Vec<(f64, f64, f64)>,
@@ -166,6 +174,9 @@ pub struct Report {
     /// For the worst level: how far the cutter goes over the wall and how far it stays short of it (mm, 3,600 rays).
     pub wall_over: f64,
     pub wall_short: f64,
+    /// The most stock on the wall before its circle (mm), and the rapids across under the clearance plane.
+    pub wall_stock: f64,
+    pub low_across: usize,
     /// The longest part of a ray that no cut of the level sweeps (mm, 720 rays), and the farthest reach of any move below the top.
     pub floor_gap: f64,
     pub gouge: f64,
@@ -186,6 +197,7 @@ pub struct Report {
     pub air_levels: usize,
     pub feeds_bad: usize,
     pub broken_chain: usize,
+    pub starts_clear: bool,
     pub ends_clear: bool,
     pub hand_bad: usize,
     /// The rapids straight up.
@@ -205,82 +217,6 @@ pub fn seg_dist(q: [f64; 2], a: P3, b: P3) -> f64 {
     let l2 = dx * dx + dy * dy;
     let t = if l2 > 0.0 { (((q[0] - a[0]) * dx + (q[1] - a[1]) * dy) / l2).clamp(0.0, 1.0) } else { 0.0 };
     (q[0] - a[0] - t * dx).hypot(q[1] - a[1] - t * dy)
-}
-
-/// How far the disc of radius `r` about `p` reaches along the ray of direction `u`.
-fn reach(p: [f64; 2], u: [f64; 2], r: f64) -> f64 {
-    let (along, across) = (p[0] * u[0] + p[1] * u[1], p[0] * u[1] - p[1] * u[0]);
-    if across.abs() >= r { f64::NEG_INFINITY } else { along + (r * r - across * across).sqrt() }
-}
-
-/// Over and short of the wall on 3,600 rays, from the feeds of one level.
-fn wall_error(level: &[&Piece], j: &Job) -> (f64, f64) {
-    const N: usize = 3600;
-    let mut far = vec![0.0f64; N];
-    let dir: Vec<[f64; 2]> = (0..N).map(|k| (k as f64 / N as f64 * TAU).sin_cos()).map(|(s, c)| [c, s]).collect();
-    for p in level {
-        let step = (p.xy_len() / 0.05).max(p.arc.map_or(0.0, |(_, _, s)| s.abs() / 0.002)).ceil().max(1.0) as usize;
-        for i in 0..=step {
-            let q = p.at(i as f64 / step as f64);
-            let d = q[0].hypot(q[1]);
-            if d + j.r < j.wall() - 0.3 {
-                continue;
-            }
-            let k0 = (q[1].atan2(q[0]).rem_euclid(TAU) / TAU * N as f64).round() as usize;
-            for k in (k0 + N - 60)..=(k0 + N + 60) {
-                far[k % N] = far[k % N].max(reach([q[0], q[1]], dir[k % N], j.r));
-            }
-        }
-    }
-    far.iter().fold((f64::MIN, f64::MIN), |(o, s), f| (o.max(f - j.wall()), s.max(j.wall() - f)))
-}
-
-/// The longest part of a ray from the centre to the wall that no capsule of `level` covers.
-fn floor_gap(level: &[Seg], j: &Job) -> f64 {
-    let mut worst = 0.0f64;
-    for k in 0..720 {
-        let (s, c) = (k as f64 / 720.0 * TAU + 1e-4).sin_cos();
-        let turned = |p: P3| [p[0] * c + p[1] * s, p[1] * c - p[0] * s];
-        let mut iv: Vec<(f64, f64)> = Vec::new();
-        for g in level {
-            let (a, b) = (turned(g.a), turned(g.b));
-            if a[1].min(b[1]) > j.r || a[1].max(b[1]) < -j.r {
-                continue;
-            }
-            let (mut lo, mut hi) = (f64::INFINITY, f64::NEG_INFINITY);
-            let mut take = |x: f64| (lo, hi) = (lo.min(x), hi.max(x));
-            for p in [a, b] {
-                if p[1].abs() <= j.r {
-                    let h = (j.r * j.r - p[1] * p[1]).sqrt();
-                    take(p[0] - h);
-                    take(p[0] + h);
-                }
-            }
-            let (dx, dy) = (b[0] - a[0], b[1] - a[1]);
-            let l = dx.hypot(dy);
-            for side in [-1.0, 1.0] {
-                // The two long edges of the capsule, where they cross the ray.
-                if l > 1e-12 && dy.abs() > 1e-12 {
-                    let (ox, oy) = (-dy / l * j.r * side, dx / l * j.r * side);
-                    let t = -(a[1] + oy) / dy;
-                    if (0.0..=1.0).contains(&t) {
-                        take(a[0] + ox + t * dx);
-                    }
-                }
-            }
-            if hi > 0.0 && lo < hi {
-                iv.push((lo.max(0.0), hi));
-            }
-        }
-        iv.sort_by(|p, q| p.0.total_cmp(&q.0));
-        let mut end = 0.0f64;
-        for (lo, hi) in iv {
-            worst = worst.max(lo - end);
-            end = end.max(hi);
-        }
-        worst = worst.max(j.wall() - end);
-    }
-    worst
 }
 
 pub fn measure(moves: &[Move], j: &Job) -> Report {
@@ -312,6 +248,7 @@ pub fn measure(moves: &[Move], j: &Job) -> Report {
         if p.rapid {
             r.rapid_mm += xy.hypot(dz);
             r.lifts += usize::from(xy < 1e-9 && dz > 1e-9);
+            r.low_across += usize::from(xy > 1e-9 && p.a[2].min(p.b[2]) < j.clearance - 1e-6);
             continue;
         }
         let want = if dz < -1e-9 { j.plunge_feed } else { j.feed };
@@ -320,8 +257,7 @@ pub fn measure(moves: &[Move], j: &Job) -> Report {
         if p.flat() {
             r.depth_mm += xy;
             r.lines += usize::from(p.arc.is_none());
-            let on_wall = p.arc.is_some_and(|(c, rad, _)| c[0].hypot(c[1]) < 1e-3 && (rad - j.rc()).abs() < 0.01);
-            r.hand_bad += usize::from(on_wall && p.arc.is_some_and(|(_, _, s)| (s > 0.0) != j.climb));
+            r.hand_bad += usize::from(p.arc.is_some_and(|(_, _, s)| (s > 0.0) != j.climb));
         } else if dz > 0.0 {
             // The way off a level: it cuts nothing new.
             r.depth_mm += xy.hypot(dz);
@@ -332,14 +268,17 @@ pub fn measure(moves: &[Move], j: &Job) -> Report {
             }
         }
     }
+    r.starts_clear = all.first().is_some_and(|p| (p.a[2] - j.clearance).abs() < 1e-6);
     r.ends_clear = all.last().is_some_and(|p| p.rapid && p.xy_len() < 1e-9 && p.b[2] > p.a[2] && (p.b[2] - j.clearance).abs() < 1e-6);
     for (i, &z) in r.levels.clone().iter().enumerate() {
         let at: Vec<&Piece> = all.iter().filter(|p| !p.rapid && p.flat() && (p.a[2] - z).abs() < SAME_Z).collect();
-        let (over, short) = wall_error(&at, j);
+        let (over, short) = wall::wall_error(&at, j);
+        let down: Vec<&Piece> = all.iter().filter(|p| !p.rapid && (p.b[2] - z).abs() < SAME_Z).collect();
+        r.wall_stock = r.wall_stock.max(wall::wall_stock(&down, j).unwrap_or(f64::INFINITY));
         (r.wall_over, r.wall_short) = (r.wall_over.max(over), r.wall_short.max(short));
         // The end of a plunge is a disc of the floor too.
         let floor: Vec<Seg> = segs.iter().filter(|s| !s.rapid && (s.b[2] - z).abs() < SAME_Z).map(|s| if (s.a[2] - z).abs() < SAME_Z { *s } else { Seg { a: s.b, ..*s } }).collect();
-        r.floor_gap = r.floor_gap.max(floor_gap(&floor, j));
+        r.floor_gap = r.floor_gap.max(wall::floor_gap(&floor, j));
         // The contact is read on each level of a short ladder, else on the first and the last.
         if r.levels.len() <= 6 || i == 0 || i + 1 == r.levels.len() {
             replay::contact(&all, &segs, z, j, &mut r);
@@ -374,7 +313,10 @@ impl Report {
             ("air level", self.air_levels > 0),
             ("feeds", self.feeds_bad > 0),
             ("chain", self.broken_chain > 0),
+            ("start", !self.starts_clear),
             ("end", !self.ends_clear),
+            ("low rapid", self.low_across > 0),
+            ("wall stock", self.wall_stock > j.wall_stock + 0.002),
             ("hand", self.hand_bad > 0),
             ("lines", self.lines > 0),
         ];
@@ -383,8 +325,8 @@ impl Report {
     /// One line of numbers, for the log of a run.
     pub fn line(&self) -> String {
         format!(
-            "levels {:?} bite {:.3} | wall +{:.4}/-{:.4} floor gap {:.4} gouge {:.4} | marks {} corners {} | slot {:.1} mm contact {:.1} then {:.1} | steep {:.2} plunge {} rapid {} flute {} band {} {:?} jaw {} air {} | feeds {} chain {} end {} hand {} | lifts {} blocks {} lines {} depth {:.1} down {:.1} rapid {:.0} mm, {:.1} s",
-            self.levels, self.max_bite, self.wall_over, self.wall_short, self.floor_gap, self.gouge, self.wall_verticals, self.wall_breaks, self.slot_mm, self.contact_first,
+            "levels {:?} bite {:.3} | wall +{:.4}/-{:.4} floor gap {:.4} gouge {:.4} stock before {:.3} | marks {} corners {} | slot {:.1} mm contact {:.1} then {:.1} | steep {:.2} plunge {} rapid {} flute {} band {} {:?} jaw {} air {} | feeds {} chain {} end {} hand {} | lifts {} blocks {} lines {} depth {:.1} down {:.1} rapid {:.0} mm, {:.1} s",
+            self.levels, self.max_bite, self.wall_over, self.wall_short, self.floor_gap, self.gouge, self.wall_stock, self.wall_verticals, self.wall_breaks, self.slot_mm, self.contact_first,
             self.contact_after, self.steepest, self.plunge_in_stock, self.rapid_in_stock, self.flute_short, self.band_in_stock, self.band_first, self.jaw, self.air_levels, self.feeds_bad,
             self.broken_chain, self.ends_clear, self.hand_bad, self.lifts, self.blocks, self.lines, self.depth_mm, self.down_mm, self.rapid_mm, self.time_s
         )

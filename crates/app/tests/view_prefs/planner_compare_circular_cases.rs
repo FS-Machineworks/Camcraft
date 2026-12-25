@@ -84,40 +84,75 @@ fn a_faced_block_starts_the_ladder_at_the_face() {
     }
 }
 
-/// Job 18: only a disc of R40 over the hole was lowered from 17 to 15; the block beside it stands at 17. The ladder
-/// starts at 15, and the shank of the 6 mm mill (it starts 15 mm up) is read against the 17 beside the hole.
+/// The block of 22 over a part of 14 with an operation ahead, then the Circular with the 6 mm mill: its shank (8 mm)
+/// starts 15 mm up and reaches R26. `ahead` is made with the 10 mm mill.
+fn after(f: &Fix, src: SrcRef, ahead: impl Fn(&World) -> OpParams) -> (World, Planned) {
+    let (world, mut h) = base(f);
+    set_planner_choice(&world, true);
+    if f.tool != EM10 {
+        let (_, t) = camcraft_app::tools::catalog().into_iter().find(|(n, _)| *n == EM10).expect("catalog");
+        h.execute(&world, camcraft_app::commands::AddTool::new(&world, EM10, t).expect("tool"));
+    }
+    let first = ahead(&world);
+    add(&world, &mut h, "Ahead", EM10, first);
+    h.execute(&world, CreateOperation::new(&world, OP, f.tool, src, params(&world, f)).expect("create"));
+    let planned = generated(&world, &mut h, true);
+    (world, planned)
+}
+
+/// A Circular of `radius` that lowers the block from 22 to `z`.
+fn lowered(world: &World, f: &Fix, radius_to: f64, z: f64) -> OpParams {
+    let mut p = params(world, &Fix { tool: EM10, ..f.clone() });
+    if let OpParams::Circular { radius, bottom_z, top_z, .. } = &mut p {
+        (*radius, *bottom_z, *top_z) = (radius_to, Height::fixed(z), Height::fixed(22.0));
+    }
+    p
+}
+
+/// "Face, then the hole": the whole block was faced from 22 to 14, so the shank that starts at 15 is free. The measure
+/// reads the block at 14 and the whole tool against it. With the Stock and with the part as the source.
+#[test]
+fn a_block_faced_all_over_is_read_at_its_face_for_the_shank() {
+    for src in [SrcRef::Stock, SrcRef::Entity("part".into())] {
+        let f = Fix::seeded(EM6, 14.0, 22.0);
+        let (world, planned) = after(&f, src.clone(), |w| face(w, 14.0));
+        let r = clean_ahead("faced 22 to 14, short mill", &world, planned, &super::measure::Job { top: 14.0, ..measure_job(&f) }, src == SrcRef::Stock);
+        assert_eq!(r.levels.last(), Some(&0.0), "{src:?}");
+        // Without the Face the same job is refused at the raw top.
+        let why = refusal(under(&f, true), "no Face");
+        assert!(why.contains("the shank (Ø8.0)") && why.contains("stands up to Z22.000"), "{why}");
+    }
+}
+
+/// `clean`, for a ladder that can start in the air: with the Stock as the source the levels start at the raw top.
+fn clean_ahead(label: &str, world: &World, planned: Planned, j: &super::measure::Job, air: bool) -> super::measure::Report {
+    if !air {
+        return clean(label, world, planned, j);
+    }
+    let path = path_of(planned, label);
+    let r = measure(&path.moves, j);
+    assert_eq!(r.problems(j), vec!["air level"], "{label}: {}", r.line());
+    r
+}
+
+/// Job 18: an operation ahead lowered only a disc over the hole and left a rib beside it. The ladder starts low. The
+/// shank is read against all that stands in its own reach, and not farther: R26 is inside a disc of R40, and a disc of
+/// R28 leaves the corners of that box at the raw top.
 #[test]
 fn a_block_lowered_only_over_the_hole_starts_low_and_keeps_its_rib_for_the_shank() {
+    let part = SrcRef::Entity("part".into());
+    let job = |f: &Fix, r: f64| super::measure::Job { patches: vec![Patch::Disc([0.0, 0.0, r], 14.0)], ..measure_job(f) };
     for tool in [EM10, EM6] {
-        let f = Fix::seeded(tool, 15.0, 17.0);
-        let (world, mut h) = base(&f);
-        set_planner_choice(&world, true);
-        let ten = Fix { tool: EM10, ..f.clone() };
-        if tool != EM10 {
-            let (_, t) = camcraft_app::tools::catalog().into_iter().find(|(n, _)| *n == EM10).expect("catalog");
-            h.execute(&world, camcraft_app::commands::AddTool::new(&world, EM10, t).expect("tool"));
-        }
-        let mut low = params(&world, &ten);
-        if let OpParams::Circular { radius, bottom_z, top_z, .. } = &mut low {
-            (*radius, *bottom_z, *top_z) = (40.0, Height::fixed(15.0), Height::fixed(17.0));
-        }
-        add(&world, &mut h, "Low", EM10, low);
-        h.execute(&world, CreateOperation::new(&world, OP, tool, SrcRef::Entity("part".into()), params(&world, &f)).expect("create"));
-        let planned = generated(&world, &mut h, true);
-        if tool == EM10 {
-            let j = super::measure::Job { patches: vec![Patch::Disc([0.0, 0.0, 40.0], 15.0)], ..measure_job(&f) };
-            let r = clean("18: a rib beside the hole", &world, planned, &j);
-            assert_eq!(r.levels, vec![10.0, 5.0, 0.0], "the ladder starts at the lowered floor");
-        } else {
-            let why = refusal(planned, "18 with the short mill");
-            assert!(why.contains("the shank (Ø8.0)") && why.contains("stands up to Z17.000"), "{why}");
-        }
+        let f = Fix::seeded(tool, 14.0, 22.0);
+        let (world, planned) = after(&f, part.clone(), |w| lowered(w, &f, 40.0, 14.0));
+        let r = clean(&format!("18: a rib at R40, {tool}"), &world, planned, &job(&f, 40.0));
+        assert_eq!(r.levels, vec![9.0, 4.0, 0.0], "the ladder starts at the lowered floor");
     }
-    // The whole block at 14.9: the same mill is free. At 15 its shank rests on the block, and the shared shank law says so too.
-    let f = Fix::seeded(EM6, 14.9, 14.9);
-    let (world, mut h) = world_of(&f, SrcRef::Stock);
-    let planned = generated(&world, &mut h, true);
-    clean("18: the whole block at 14.9", &world, planned, &measure_job(&f));
+    let f = Fix::seeded(EM6, 14.0, 22.0);
+    let (_, near) = after(&f, part, |w| lowered(w, &f, 28.0, 14.0));
+    let why = refusal(near, "18: a rib at R28");
+    assert!(why.contains("the shank (Ø8.0)") && why.contains("stands up to Z22.000"), "{why}");
+    // Contact: at 15 the shank rests on the block, and the shared shank law says so too.
     let why = refusal(under(&Fix::seeded(EM6, 15.0, 15.0), true), "18: contact");
     assert!(why.contains("the shank (Ø8.0)"), "{why}");
 }
@@ -284,5 +319,22 @@ fn a_circular_of_one_planner_is_stale_under_the_other_and_a_v2_one_is_held_at_th
             assert_eq!(posted, Ok(()), "the old path of the same job posts");
         }
         let _ = std::fs::remove_file(&out);
+    }
+}
+
+/// Stepdowns that a machinist types. The rapid stops 2 mm over the material, and the converter reaches the same height by
+/// another sum: a rounding step between the two is no move.
+#[test]
+fn plain_stepdowns_are_planned() {
+    let f = Fix::seeded(EM10, 20.0, 22.0);
+    for down in [0.8, 2.1, 2.6, 3.1, 3.6, 7.2] {
+        let (world, mut h) = base(&f);
+        let mut p = params(&world, &f);
+        if let OpParams::Circular { stepdown, .. } = &mut p {
+            *stepdown = down;
+        }
+        h.execute(&world, CreateOperation::new(&world, OP, EM10, SrcRef::Stock, p).expect("create"));
+        let path = path_of(generated(&world, &mut h, true), &format!("stepdown {down}"));
+        assert!(!path.moves.is_empty());
     }
 }

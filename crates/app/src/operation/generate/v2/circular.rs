@@ -5,7 +5,7 @@
 //! Provenance: our own design record `docs/decisions/4888-v2-circular.md`.
 
 use crate::cl::Toolpath;
-use crate::geo2d::{Point2, Region};
+use crate::geo2d::{Loop, Point2, Region};
 use crate::links::Links;
 use crate::machining2d::{self, Band, CircularParams, CircularV2Job, GenError, V2_CIRCULAR};
 use crate::operation::OpParams;
@@ -15,6 +15,7 @@ use crate::operation::heights::ResolvedHeights;
 use crate::operation::material::req_z;
 use crate::operation::planner_choice::{JobPlanner, V2_EXPERIMENTAL};
 use crate::operation::top_stock::LevelStock;
+use crate::stock_sim::{Columns, region_top};
 use crate::tools::{Tool, ToolKind};
 
 /// What `generate` hands the V2 Circular arm: its own locals, borrowed or copied.
@@ -126,9 +127,35 @@ fn bands_of(g: &Gen<'_>) -> (Option<Band>, Vec<Band>) {
     (flute, bands)
 }
 
+/// The highest that the stock can stand in the box of `reach` round `c` at the start of the operation. An operation ahead
+/// lowers it only by its SURE cut: a grid that bounds each cell from above, the one that the laws of the verifier read
+/// before they let a rapid or a shank pass. Where that grid gives no answer (a doubt about the program ahead, a stock with
+/// no exact shape, a cell with no verdict) the top of the whole stock stands. A part that stands in the box is never cut.
+fn standing(ls: &LevelStock<'_>, prior: &mut PriorCell, raw: f64, c: Point2, reach: f64) -> f64 {
+    if !(ls.upright && ls.boxed && ls.analytic && ls.doubt.is_none() && prior.has_ahead()) {
+        return raw;
+    }
+    let ring = [(-reach, -reach), (reach, -reach), (reach, reach), (-reach, reach)].iter().map(|(x, y)| Point2::new(c.x + x, c.y + y)).collect();
+    let Ok(area) = Loop::new(ring).and_then(|l| Region::new(vec![l])) else { return raw };
+    let over = |grid: Option<&crate::stock_sim::Dexel>| grid.and_then(|d| region_top(&area, &Columns::of_grid(d)));
+    let read = over(prior.sure());
+    let Some(left) = read.or_else(|| over(prior.setup_sure())) else { return raw };
+    // With a stock of its own, the facets are the part's: the highest one whose box meets the reach.
+    let part = if ls.declared.is_some() { ls.part } else { &[] };
+    let near = |lo: f64, hi: f64, at: f64| lo <= at + reach && hi >= at - reach;
+    let span = |a: f64, b: f64, c: f64| (a.min(b).min(c), a.max(b).max(c));
+    let meets = |t: &crate::geometry::Triangle| {
+        let ((x0, x1), (y0, y1)) = (span(t.a.x, t.b.x, t.c.x), span(t.a.y, t.b.y, t.c.y));
+        near(x0, x1, c.x) && near(y0, y1, c.y)
+    };
+    let part = part.iter().filter(|t| meets(t)).map(|t| t.a.z.max(t.b.z).max(t.c.z)).fold(f64::NEG_INFINITY, f64::max);
+    raw.min(left.max(part))
+}
+
 /// The machined area and the V2 path of one Circular job. `region` gives the area after each refusal of the job. The
 /// ladder starts at the stock that the operations ahead left over the hole (`ls`, as the old arm reads it, and the plan
-/// that is made again is the V2 plan); the shank and the holder are read against the top of the whole stock. The top
+/// that is made again is the V2 plan). That read may only lower a feed: the first rapid and each band above the flute
+/// are held to `standing`, the highest that the stock can stand where they reach. The top
 /// that the ladder used is put back into `stock_top`.
 pub(in crate::operation::generate) fn plan(
     params: &OpParams,
@@ -148,7 +175,12 @@ pub(in crate::operation::generate) fn plan(
     // The fixtures only: a box of each facet of a round wall would reach into the hole that it bounds. The part is
     // judged by the shared laws, as on the old planner.
     let (_, _, obstacles) = super::face::steel_of(&[], g.fixtures, g.names, [&[], &[]], f64::NEG_INFINITY);
-    let job = CircularV2Job { raw_top: raw.unwrap_or(f64::INFINITY), stock_bottom: g.aabb.map_or(f64::INFINITY, |(lo, _)| lo.z), flute, bands: &bands, obstacles: &obstacles };
+    let raw_top = raw.unwrap_or(f64::INFINITY);
+    let rc = p.radius - p.stock_to_leave - 0.5 * g.d;
+    let mut stands = |r: f64| if rc + r > 0.0 { standing(ls, prior, raw_top, p.center, rc + r) } else { raw_top };
+    let hole_top = stands(0.5 * g.d);
+    let beside: Vec<f64> = bands.iter().map(|b| stands(b.r)).collect();
+    let job = CircularV2Job { raw_top, hole_top, beside: &beside, stock_bottom: g.aabb.map_or(f64::INFINITY, |(lo, _)| lo.z), flute, bands: &bands, obstacles: &obstacles };
     let first = machining2d::circular_v2(&p, &job)?;
     let mut notes = Vec::new();
     let again = ls.reread(

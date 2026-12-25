@@ -31,6 +31,10 @@ const SAG: f64 = 0.001;
 /// The most that the last half circle rises off the floor (mm). It goes over the tracks of the spiral: at their depth it
 /// would cross them, which the shared crossing law of the verifier reports, and a cutter that leaves should not rub.
 pub(super) const RISE: f64 = 0.5;
+/// A radius nearer to the wall circle than this (mm) counts as on the wall: no way down and no lift there.
+pub(super) fn wall_margin(rc: f64) -> f64 {
+    0.05f64.min(0.25 * rc)
+}
 /// How far a fitted arc may be from the half circle that it was made from (mm).
 const EXACT: f64 = 1e-6;
 
@@ -70,19 +74,25 @@ pub(super) struct Sizes {
 /// The start, the ring and the turns in the room `rc` of a tool of radius `r` at the stepover `step`.
 pub(super) fn sizes(lead: &str, rc: f64, r: f64, step: f64, start: Start) -> Result<Sizes, GenError> {
     let ring = rc - WALL_ALLOWANCE.min(step);
+    // The helix starts with a way straight down, and that is never on the wall.
+    let clear = rc - wall_margin(rc);
     let short = Sizes { r0: 0.5 * rc, ring: None, turns: 0.0 };
     let spiral = |r0: f64| Sizes { r0, ring: Some(ring), turns: ((ring - r0) / step - 1e-9).ceil().max(0.0) };
     match start {
         Start::Plunge if rc <= SHORT_ROOM && 0.5 * rc <= step => Ok(short),
         Start::Plunge => Ok(spiral((step / 3.0).min(r / 3.0).min(0.5 * ring))),
-        Start::Helix(h) if h <= ring + 1e-9 => Ok(spiral(h.min(ring))),
-        Start::Helix(h) if rc <= SHORT_ROOM && h < rc - 1e-3 => Ok(Sizes { r0: h, ..short }),
-        Start::Helix(h) => Err(refused(lead, &format!("has no room for a helix of radius {h:.3} mm: the largest that fits this hole is {:.3} mm", ring.min(r)))),
+        Start::Helix(h) if h <= ring.min(clear) + 1e-9 => Ok(spiral(h.min(ring))),
+        Start::Helix(h) if rc <= SHORT_ROOM && h <= clear => Ok(Sizes { r0: h, ..short }),
+        Start::Helix(h) => {
+            let largest = if rc <= SHORT_ROOM { clear } else { ring.min(clear) }.min(r);
+            Err(refused(lead, &format!("has no room for a helix of radius {h:.3} mm: the largest that fits this hole is {largest:.3} mm")))
+        }
     }
 }
 
-/// The places of one level from its sizes.
-pub(super) fn track(s: Sizes, rc: f64, r: f64) -> Track {
+/// The places of one level from its sizes. `over` is the height of the clearance plane over the first level: the way off
+/// the wall stays under it.
+pub(super) fn track(s: Sizes, rc: f64, r: f64, over: f64) -> Track {
     let turns = s.turns as usize;
     let mut xs = vec![s.r0];
     let mut pitch = 0.0;
@@ -100,7 +110,7 @@ pub(super) fn track(s: Sizes, rc: f64, r: f64) -> Track {
     // Away from the wall by half the tool, or by half the room where that is less.
     let away = (0.25 * rc).min(0.5 * r);
     xs.extend([-rc, rc, -rc, 2.0 * away - rc]);
-    Track { xs, turns, pitch, onto, rc, rise: RISE.min(away) }
+    Track { xs, turns, pitch, onto, rc, rise: RISE.min(away).min(0.5 * over) }
 }
 
 /// One half circle of a track: its centre and radius, and the side of the X axis that it is on.

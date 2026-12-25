@@ -182,18 +182,10 @@ pub(super) fn measure_job(f: &Fix) -> measure::Job {
         helix_deg: links.ramp_angle,
         slot_mm: 3.0,
         contact: 125.0,
+        wall_stock: 0.2,
         jaws: Vec::new(),
         bands: vec![(0.0, t.flute_len, 0.5 * t.diameter), (t.flute_len, shank, 0.5 * t.shank_d), (shank, shank + t.holder_len, 0.5 * t.holder_d)],
     }
-}
-
-/// A line of the moves for a picture: kind, start, end and the centre of an arc.
-fn dump(name: &str, path: &Toolpath) {
-    let one = |m: &camcraft_app::cl::Move| {
-        let arc = m.arc.map_or(String::new(), |a| format!(",{:.4},{:.4},{}", a.center.x, a.center.y, a.ccw));
-        format!("{}:{:.4},{:.4},{:.4},{:.4},{:.4},{:.4}{arc}", if m.kind == camcraft_app::cl::MoveKind::Rapid { 'R' } else { 'F' }, m.from.x, m.from.y, m.from.z, m.to.x, m.to.y, m.to.z)
-    };
-    eprintln!("PATHDUMP {name} {}", path.moves.iter().map(one).collect::<Vec<_>>().join(";"));
 }
 
 /// The path of `f` on V2, marked experimental, with no warning of the shared laws and clean by the measure `j`.
@@ -217,14 +209,10 @@ fn the_seeded_circular_is_planned_and_beats_the_old_path_on_the_wall() {
     for (name, f, levels) in jobs {
         let j = measure_job(&f);
         let old = path_of(under(&f, false), name);
-        dump(&format!("v1 {name}"), &old);
         let was = measure::measure(&old.moves, &j);
         eprintln!("old | {name} | {:?} {}", was.problems(&j), was.line());
         let (world, mut h) = world_of(&f, SrcRef::Stock);
         let planned = generated(&world, &mut h, true);
-        if let Planned::Path(p) = &planned {
-            dump(&format!("v2 {name}"), p);
-        }
         let r = clean(name, &world, planned, &j);
         assert_eq!(r.levels, levels, "{name}: the ladder starts at the stock top");
         assert!(was.slot_mm > 50.0 && r.slot_mm < 3.0, "{name}: the old first ring is a slot");

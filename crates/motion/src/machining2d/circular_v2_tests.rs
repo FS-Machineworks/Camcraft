@@ -8,12 +8,12 @@ use super::*;
 use crate::cl::Move;
 use crate::links::Links;
 
-fn band(name: &str, lo: f64, hi: f64, r: f64) -> Band {
+pub(super) fn band(name: &str, lo: f64, hi: f64, r: f64) -> Band {
     Band { name: name.into(), lo, hi, r }
 }
 
 /// The seeded job of the window with a tool of 10 mm: R25, stepover 3, stepdown 5, 20 deep, plunge.
-fn params() -> CircularParams {
+pub(super) fn params() -> CircularParams {
     let mut links = Links::PLANAR;
     (links.approach.stock_top, links.approach.center_cutting) = (Some(20.0), true);
     CircularParams {
@@ -38,17 +38,17 @@ fn params() -> CircularParams {
     }
 }
 
-fn job(bands: &[Band]) -> CircularV2Job<'_> {
-    CircularV2Job { raw_top: 20.0, stock_bottom: 0.0, flute: Some(band("flute", 0.0, 22.0, 5.0)), bands, obstacles: &[] }
+pub(super) fn job(bands: &[Band]) -> CircularV2Job<'_> {
+    CircularV2Job { raw_top: 20.0, hole_top: 20.0, beside: &[], stock_bottom: 0.0, flute: Some(band("flute", 0.0, 22.0, 5.0)), bands, obstacles: &[] }
 }
 
-fn plan(p: &CircularParams) -> Result<Toolpath, String> {
+pub(super) fn plan(p: &CircularParams) -> Result<Toolpath, String> {
     circular_v2(p, &job(&[band("shank", 22.0, 62.0, 5.0)])).map_err(|e| e.to_string())
 }
 
-fn made(rc: f64, r: f64, step: f64, start: Start) -> (Sizes, Track) {
+pub(super) fn made(rc: f64, r: f64, step: f64, start: Start) -> (Sizes, Track) {
     let s = sizes("test", rc, r, step, start).expect("sizes");
-    (s, track(s, rc, r))
+    (s, track(s, rc, r, 10.0))
 }
 
 /// The room, the tool radius, the stepover and the start: from the smallest hole to a large one.
@@ -123,7 +123,7 @@ fn the_default_job_is_planned_with_one_entry_and_one_lift_for_each_level() {
     assert_eq!((lifts, plunges), (4, 4));
     assert!(path.moves.iter().all(|m| m.kind != MoveKind::Feed || m.arc.is_some()), "only arcs cut");
     // The load stage reads the cut itself: at most the stepover and its 5 percent, and not far under the radial step.
-    let read = path.notes.iter().find_map(|n| n.strip_prefix("V2 circular: 7 turns a level at a 2.686 mm step, then one circle on the wall; the widest cut read is ")?.strip_suffix(" mm")?.parse::<f64>().ok());
+    let read = path.notes.iter().find_map(|n| n.strip_prefix("V2 circular: 7 turns a level at a 2.686 mm step, then one circle on the wall; the widest cut reads ")?.split(' ').next()?.parse::<f64>().ok());
     assert!(read.is_some_and(|w| (2.6..=3.15).contains(&w)), "{read:?} {:?}", path.notes);
 }
 
@@ -183,7 +183,7 @@ fn each_setting_that_is_not_planned_is_refused_by_name() {
 
 #[test]
 fn the_shank_and_the_holder_are_read_against_the_raw_top() {
-    let run = |p: &CircularParams, bands: &[Band], raw: f64| circular_v2(p, &CircularV2Job { raw_top: raw, ..job(bands) }).map(|_| ()).map_err(|e| e.to_string());
+    let run = |p: &CircularParams, bands: &[Band], raw: f64| circular_v2(p, &CircularV2Job { raw_top: raw, hole_top: raw, ..job(bands) }).map(|_| ()).map_err(|e| e.to_string());
     let wide = [band("shank", 15.0, 60.0, 6.0)];
     // At Z5 the shank starts at Z20: it reaches the top of the block, 1 mm wider than the cutter.
     let why = run(&params(), &wide, 20.0).expect_err("the shank hits");
@@ -227,8 +227,8 @@ fn a_fixture_in_reach_is_refused_with_its_name_and_contact_counts() {
 #[test]
 fn a_column_is_clear_only_inside_the_wall_and_above_the_stock() {
     let bands = [band("flute", 0.0, 10.0, 5.0), band("holder", 10.0, 40.0, 22.0)];
-    let all: Vec<&Band> = bands.iter().collect();
-    let hit = |off: f64, z: f64| check::column_clear(&all, off, z, 20.0, 25.0).map(|b| b.name.clone());
+    let all: Vec<(&Band, f64)> = bands.iter().map(|b| (b, 20.0)).collect();
+    let hit = |off: f64, z: f64| check::column_clear(&all, off, z, 25.0).map(|b| b.name.clone());
     assert_eq!(hit(3.0, 9.0), None, "the holder at R22 + 3 touches the wall and does not cut it");
     assert_eq!(hit(3.1, 9.0).as_deref(), Some("holder"));
     assert_eq!(hit(3.1, 10.0), None, "the holder is above the stock");
@@ -238,7 +238,7 @@ fn a_column_is_clear_only_inside_the_wall_and_above_the_stock() {
 /// The facts of [`params`] as the proofs read them.
 fn judged(moves: Vec<Move>, edit: impl Fn(&mut check::Facts<'_>)) -> Result<(), String> {
     let flute = band("flute", 0.0, 22.0, 5.0);
-    let bands = [&flute];
+    let bands = [(&flute, 20.0)];
     let levels = [(15.0, 20.0), (10.0, 15.0), (5.0, 10.0), (0.0, 5.0)];
     let mut f = check::Facts {
         at: Point2::new(4.0, -7.0),
@@ -246,6 +246,7 @@ fn judged(moves: Vec<Move>, edit: impl Fn(&mut check::Facts<'_>)) -> Result<(), 
         r: 5.0,
         levels: &levels,
         raw_top: 20.0,
+        hole_top: 20.0,
         clearance: 30.0,
         feed: 800.0,
         plunge_feed: 200.0,
@@ -288,6 +289,8 @@ fn the_proofs_read_the_moves_and_name_what_is_wrong() {
         (m[k].to.z, m[k + 1].from.z) = (20.0, 20.0);
     });
     red("only two levels", "each level", &|m| m.truncate(half));
+    let e = judged(good.clone(), |f| f.hole_top = 20.1).expect_err("a rib over the hole");
+    assert!(e.contains("too near the material at Z20.100"), "{e}");
     let e = judged(good.clone(), |f| f.rc = 19.99).expect_err("over the wall");
     assert!(e.contains("over the wall"), "{e}");
     let e = judged(good.clone(), |f| f.rc = 20.01).expect_err("short of the wall");
@@ -309,43 +312,6 @@ fn a_core_at_the_centre_is_named_by_the_floor_proof() {
     assert_eq!(judged(moves.clone(), |f| f.plunge = false), Ok(()));
     let e = judged(moves, |f| (f.plunge, f.r) = (false, 2.0)).expect_err("a core");
     assert!(e.contains("material on the floor at Z15.000, 0.000 mm from the centre"), "{e}");
-}
-
-/// The load stage reads the track itself: a turn of over the stepover is refused, and so is a wall circle that takes
-/// more than the stepover. The turns of [`track`] never are, so no job of the recipe shows this refusal.
-#[test]
-fn the_load_stage_refuses_a_turn_that_takes_more_than_the_stepover() {
-    let p = params();
-    let run = |t: &Track| {
-        let s = Shared::new(&p, Start::Plunge, t.clone(), 20.0, 22.0)?;
-        load(t, &s.area, 5.0, 3.0, Start::Plunge)
-    };
-    let (s, good) = made(20.0, 5.0, 3.0, Start::Plunge);
-    assert!(run(&good).is_ok());
-    let wide = track(Sizes { turns: 4.0, ..s }, 20.0, 5.0);
-    assert!(run(&wide).expect_err("turns of 4.7 mm").to_string().contains("above the step"));
-    let thick = track(Sizes { ring: Some(16.0), turns: 5.0, ..s }, 20.0, 5.0);
-    assert!(run(&thick).expect_err("4 mm on the wall").to_string().contains("above the step"));
-}
-
-/// The class of a fault of Face (#8900: a proof with a tolerance under the lattice of the kernel):
-/// each inch hole from 3/8 to 4 in, in steps of 1/64 in, at an inch place, is planned and proved: the odd ones by a
-/// plunge, the even ones by a helix, and both hands.
-#[test]
-fn every_inch_hole_is_planned() {
-    let bands = [band("shank", 22.0, 62.0, 3.175)];
-    let job = CircularV2Job { flute: Some(band("flute", 0.0, 22.0, 3.175)), ..job(&bands) };
-    let mut refused = Vec::new();
-    for k in 24..=256 {
-        let inch = |n: i32| f64::from(n) * 25.4 / 64.0;
-        let one = CircularParams { center: Point2::new(inch(k + 7), -inch(3 * k + 1)), radius: 0.5 * inch(k), tool_diameter: 6.35, stepover: 3.0, bottom_z: 20.0 - 0.1875 * 25.4, ..params() };
-        let entry = if k % 2 == 1 { Entry3D::Plunge } else { Entry3D::Helix };
-        let p = CircularParams { entry, helix_radius: 1.27, climb: k % 4 < 2, ..one };
-        if let Err(e) = circular_v2(&p, &job) {
-            refused.push(format!("{} mm by {entry:?}: {e}", 2.0 * p.radius));
-        }
-    }
-    assert!(refused.is_empty(), "{} of 233 are refused: {:?}", refused.len(), refused.first());
 }
 
 /// The verifier reports each feed that crosses an earlier one at its depth. No path of the recipe has one.

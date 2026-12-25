@@ -38,6 +38,7 @@ fn job() -> Job {
         helix_deg: 3.0,
         slot_mm: 3.0,
         contact: 125.0,
+        wall_stock: 0.2,
         jaws: Vec::new(),
         bands: vec![(0.0, 22.0, 5.0), (22.0, 62.0, 5.0), (62.0, 100.0, 22.0)],
     }
@@ -197,6 +198,39 @@ fn each_broken_order_height_and_rate_goes_red() {
     red("a steep way down", &m, &j, "steep");
 }
 
+/// Four paths that a first version of the measure passed: each cuts the hole to its size.
+#[test]
+fn a_wrong_hand_an_uneven_wall_a_low_start_and_a_low_rapid_go_red() {
+    let (j, xs, n) = (job(), stations(), stations().len());
+    // Only the circles on the wall climb; the spiral, the ring and the way onto the wall turn the other way.
+    let mut m = good();
+    for a in m.iter_mut() {
+        let on_wall = a.arc.is_some_and(|c| (c.center.x - C[0]).abs() < 1e-9 && ((a.from.x - c.center.x).abs() - 20.0).abs() < 1e-9);
+        a.arc = a.arc.map(|c| ArcMove { ccw: on_wall, ..c });
+    }
+    red("a conventional spiral", &m, &j, "hand");
+    // No ring: the spiral ends at 19.8 and goes onto the wall, which then takes up to half a turn of stock.
+    let mut no_ring = xs.clone();
+    no_ring.drain(n - 6..n - 4);
+    let r = red("no ring", &path(&[5.0, 0.0], 1.0, &no_ring), &j, "wall stock");
+    assert!(r.wall_stock > 1.0, "{}", r.line());
+    let r = measure(&good(), &j);
+    assert!((r.wall_stock - 0.2).abs() < 0.002, "{}", r.line());
+    // The path starts 0.5 mm over the block.
+    let mut m = good();
+    m[0].from.z = 10.5;
+    m[0].to.z = 10.5;
+    m[1].from.z = 10.5;
+    red("a low start", &m, &j, "start");
+    // A rapid of 12 mm across the finished floor, then up.
+    let mut m = good();
+    let last = m.len() - 1;
+    let (from, up) = (m[last].from, m[last].to);
+    m[last] = Move::new(MoveKind::Rapid, from, Point3::new(from.x + 12.0, from.y, from.z), None);
+    m.push(Move::new(MoveKind::Rapid, m[last].to, Point3::new(from.x + 12.0, from.y, up.z), None));
+    red("a rapid across the floor", &m, &j, "low rapid");
+}
+
 #[test]
 fn the_whole_tool_is_read_against_the_stock_that_stands() {
     let g = good();
@@ -264,6 +298,6 @@ fn the_old_planner_corners_on_the_wall_and_slots_its_first_ring() {
         let ring = std::f64::consts::TAU * (25.0 - 0.5 * d);
         assert!(r.slot_mm > 0.9 * ring && r.slot_mm < 1.1 * ring, "the first ring is a full slot: {}", r.line());
         assert!(r.wall_over < 0.002 && r.wall_short < 0.002 && r.floor_gap < 0.002, "{}", r.line());
-        assert!(r.problems(&j).contains(&"wall corner") && r.problems(&j).contains(&"slot"));
+        assert!(r.problems(&j).contains(&"wall corner") && r.problems(&j).contains(&"slot") && r.problems(&j).contains(&"wall stock"));
     }
 }

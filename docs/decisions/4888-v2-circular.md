@@ -41,11 +41,20 @@
 **The shank and the holder.** A hole always has standing stock beside the tool,
 so this proof decides most real jobs. Each band above the flute that goes under
 the top of the stock must be no wider than the cutter; else the job is refused
-with the depth, the band and the overlap. The top is the top of the WHOLE
-stock (`raw_top`), never the top that an earlier operation left over the hole:
-that one is only read over the area under the path, and a rib can stand beside
-it. The first level does start at the lowered top. So a job can be refused for
-a rib that is farther away than the holder reaches: the safe side.
+with the depth, the band and the overlap. Contact counts, as in the shared shank law.
+
+Each band is read against the highest stock that it can reach: the box of its
+own radius round the path (`standing` in the application). An operation ahead
+lowers that height only by its SURE cut, the grid that bounds each cell from
+above. The verifier reads the same grid before it lets a shank or a rapid pass.
+Where the grid gives no answer, the top of the whole stock stands. So "face the
+block, then the hole" is planned, and a rib that stands in the box keeps its
+height.
+
+The ladder reads the shared level read (`LevelStock::reread`), as the old arm
+does. That grid has one height for each cell centre and may only lower a feed.
+So the first rapid does not stop over the top of the ladder: it stops 2 mm over
+the sure height over the hole, and the rest is fed.
 With the Stock as the source of the operation the shared read of the stock at
 the start gives no answer (`the stock is a mesh`), on the old planner too: the
 ladder then starts at the raw top and the path says so. With a model or a pick
@@ -55,9 +64,10 @@ as the source the read works.
 |---|---|
 | R25, 6 mm mill (flute 15, shank 8 mm), stock 22, to Z0 | refused at Z7, where the shank gets to the block: it is 1 mm too wide. The old path of this job strikes the wall |
 | R25, 10 mm mill, 60 deep / 64 deep (holder 44 mm wide from 62 mm up) | planned / refused: the holder |
-| Stock 17, a disc of R40 over the hole lowered to 15, 6 mm mill | refused at the top Z17; 10 mm mill: planned, first level Z10 |
-| The whole block at 14.9, 6 mm mill | planned |
-| The whole block at 15, 6 mm mill | refused: the shank rests on the block at Z0. Contact counts, as in the shared shank law |
+| Stock 22, the whole block faced to 14, 6 mm mill | planned; without the Face refused at Z22 |
+| Stock 22, a disc of R40 over the hole lowered to 14 | planned with the 6 and the 10 mm mill, first level Z9: the shank reaches R26 |
+| Stock 22, a disc of R28 lowered to 14, 6 mm mill | refused at Z22: the disc leaves a part of the box of the shank |
+| The whole block at 15, 6 mm mill | refused: the shank rests on the block at Z0 |
 
 **The load.** The stage reads the radial WIDTH of new material, in mm, and it
 is at most the stepover. It does not read an angle. At the same width the
@@ -69,7 +79,23 @@ round a core that curves away from the tool: 86 degrees.
 The stage does not see material that was cut less than one tool diameter of
 path earlier, so it reads from the first turn whose half is one tool diameter
 long; before that turn its reading is higher than the cut is (3.26 for 3.0 on
-the default job). The turns before it are held by their radial step.
+the default job). The turns before it are held by their radial step. One place
+takes more: the first half turn after a plunge, up to 1.17 times the stepover,
+because the plunge stands a third of a stepover beside the centre. A start
+nearer to the centre would cost the default job one turn more.
+
+The stage sweeps the cutter as discs an eighth of its radius apart. Between two
+discs a scallop stays that the cutter does take, so each width reads too high by
+that height, whatever the stepover. The limit gets that height and no more
+(0.025 mm for a 10 mm mill). A cut of 1.2 times the stepover is refused at each
+stepover (a test from 0.01 to 1 times the tool radius).
+
+A long spiral is read where its cut can differ: the first three turns, the last
+turn, the ring, the way onto the wall and the wall circle. The turns between
+have the same radial step. So the work does not grow with the hole (before, a
+6 mm mill at stepover 1.2 in R100 needed more reads than the stage makes). The
+smallest stepover is a hundredth of the tool radius; under it the refusal names
+that number.
 
 **Considered and not taken: no ring** ("B"). The spiral could end on the wall,
 with one wall circle after it. Computed: about 206 mm a level shorter, about
@@ -112,6 +138,9 @@ a fixture in reach, unread steel, an unknown stock top, and more work than
 
 **Not on the page, so not planned:** a boss, spring passes and a helical wall.
 Bore has the last two.
+
+**Said on the path.** Retract Z, the link between passes and the longest
+stay-down link do nothing here: a note names each one that is set.
 
 **New numbers.** Smallest room of the tool centre: 0.05 mm. Up to 0.3 mm of
 room a level has no spiral and no ring. A helix starts 0.5 mm over the

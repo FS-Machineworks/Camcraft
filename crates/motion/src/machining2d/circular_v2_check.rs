@@ -11,7 +11,7 @@ use crate::approach::DEFAULT_PLUNGE_HEIGHT;
 use crate::cl::{Move, MoveKind, Toolpath};
 use crate::geo2d::Point2;
 use crate::machining2d::Band;
-use super::path::RISE;
+use super::path::{RISE, wall_margin};
 
 /// The rounding (mm) that the moves may have against the exact circle.
 const EXACT: f64 = 2e-6;
@@ -26,8 +26,9 @@ pub(super) struct Facts<'a> {
     pub r: f64,
     /// Each level with the top of the material that it cuts.
     pub levels: &'a [(f64, f64)],
-    /// The top of the stock anywhere, never a top that was read lower over the hole.
+    /// The top of the stock anywhere, and the highest that the stock over the hole can stand at the start.
     pub raw_top: f64,
+    pub hole_top: f64,
     pub clearance: f64,
     pub feed: f64,
     pub plunge_feed: f64,
@@ -36,15 +37,15 @@ pub(super) struct Facts<'a> {
     pub plunge: bool,
     /// The angle (deg) of a helix.
     pub angle: f64,
-    /// Each band of the tool, the flute first.
-    pub bands: &'a [&'a Band],
+    /// Each band of the tool, the flute first, with the top of the stock that it can reach.
+    pub bands: &'a [(&'a Band, f64)],
 }
 
 /// The first band that would touch the wall of the hole when the tip goes down to `z` with its centre `off` from the
-/// centre of the hole: below the top of the stock each band must stay inside the circle of radius `rc + r` that the
-/// levels above opened.
-pub(super) fn column_clear<'a>(bands: &[&'a Band], off: f64, z: f64, raw_top: f64, wall: f64) -> Option<&'a Band> {
-    bands.iter().copied().find(|b| z + b.lo < raw_top - SAME_Z && off + b.r > wall + EXACT)
+/// centre of the hole: below the top of the stock that it can reach each band must stay inside the circle of radius
+/// `rc + r` that the levels above opened.
+pub(super) fn column_clear<'a>(bands: &[(&'a Band, f64)], off: f64, z: f64, wall: f64) -> Option<&'a Band> {
+    bands.iter().find(|(b, top)| z + b.lo < top - SAME_Z && off + b.r > wall + EXACT).map(|(b, _)| *b)
 }
 
 fn from_centre(f: &Facts<'_>, x: f64, y: f64) -> f64 {
@@ -137,7 +138,7 @@ fn feed_move(m: &Move, f: &Facts<'_>, (z, top): (f64, f64)) -> Result<(), String
         if run > 1e-9 || (m.to.z < top - SAME_Z && !f.plunge) {
             return Err(format!("planned a descent into material that is no helix at {place}"));
         }
-        if from_centre(f, m.to.x, m.to.y) > f.rc - 0.05f64.min(0.25 * f.rc) {
+        if from_centre(f, m.to.x, m.to.y) > f.rc - wall_margin(f.rc) + EXACT {
             return Err(format!("planned a descent on the wall at {place}"));
         }
         return Ok(());
@@ -158,14 +159,14 @@ fn rapid_move(m: &Move, f: &Facts<'_>, top: f64) -> Result<(), String> {
         return Err(format!("planned a rapid across at Z{low:.3}, under the clearance plane"));
     }
     let off = from_centre(f, m.to.x, m.to.y);
-    if low < f.raw_top.max(top) - SAME_Z && off > f.rc - 0.05f64.min(0.25 * f.rc) {
+    if low < f.raw_top.max(top) - SAME_Z && off > f.rc - wall_margin(f.rc) + EXACT {
         return Err("planned a lift on the wall".to_string());
     }
     if m.to.z < m.from.z && low < f.clearance - SAME_Z {
         if low < top + DEFAULT_PLUNGE_HEIGHT - SAME_Z {
             return Err(format!("planned a rapid down to Z{low:.3}, too near the material at Z{top:.3}"));
         }
-        if let Some(b) = column_clear(f.bands, off, low, f.raw_top, f.rc + f.r) {
+        if let Some(b) = column_clear(f.bands, off, low, f.rc + f.r) {
             return Err(format!("planned a rapid down to Z{low:.3} where the {} (Ø{:.1}) would touch the wall", b.name, 2.0 * b.r));
         }
     }
@@ -191,7 +192,8 @@ pub(super) fn judge(path: &Toolpath, f: &Facts<'_>) -> Result<(), String> {
             return Err("has more levels than it should".to_string());
         };
         if m.kind == MoveKind::Rapid {
-            rapid_move(m, f, top)?;
+            // The first level: the stock over the hole can stand higher than the ladder starts.
+            rapid_move(m, f, if cuts.len() == 1 { top.max(f.hole_top) } else { top })?;
             if m.to.z >= f.clearance - SAME_Z && cuts.last().is_some_and(|c| !c.is_empty()) {
                 cuts.push(Vec::new());
             }

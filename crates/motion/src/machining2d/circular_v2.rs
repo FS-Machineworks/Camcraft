@@ -14,9 +14,8 @@
 use camcraft_pathkernel::entry::{ArcChoice, EntryChoice, EntryKind, EntryPlanner, EntryStage, Heights, MaterialChoice};
 use camcraft_pathkernel::fit::FIT_TOL;
 use camcraft_pathkernel::guide::{Curve, Family};
-use camcraft_pathkernel::load::{LimitInput, StockRead, load_limit};
 use camcraft_pathkernel::plan::{Cut, Plan, Step};
-use camcraft_pathkernel::{Bounds, KernelRegion, Loop, MaterialSide, PlanePoint, Selection, ToolShape, Verdict, WorkPlane, region};
+use camcraft_pathkernel::{Bounds, KernelRegion, MaterialSide, PlanePoint, Selection, ToolShape, Verdict, WorkPlane, region};
 
 use super::{CircularParams, PassStart};
 use crate::approach::DEFAULT_PLUNGE_HEIGHT;
@@ -35,8 +34,13 @@ use crate::plunge_law::CORE;
 
 #[path = "circular_v2_check.rs"]
 mod check;
+#[path = "circular_v2_load.rs"]
+mod load;
 #[path = "circular_v2_path.rs"]
 mod path;
+#[cfg(test)]
+#[path = "circular_v2_edge_tests.rs"]
+mod edge_tests;
 #[cfg(test)]
 #[path = "circular_v2_tests.rs"]
 mod tests;
@@ -48,25 +52,36 @@ pub const V2_CIRCULAR: &str = "V2 circular";
 /// The most turns of one level, and of all levels: the work bound of one plan.
 const MAX_TURNS: f64 = 2000.0;
 const MAX_WORK: f64 = 20_000.0;
-/// The tolerance (mm) of the load reading.
-const LOAD_TOL: f64 = 0.001;
+/// The most turns of one helix (the limit of the entry stage).
+const MAX_HELIX_TURNS: f64 = 1024.0;
 /// The height (mm) above the material where a helix starts.
 const HELIX_AIR: f64 = 0.5;
 /// The sides of the outline that the entry stage reads; it stands outside the exact circle.
 const SIDES: usize = 64;
 
 /// The tool and the stock of one V2 Circular, beyond [`CircularParams`]. The top of the stock over the hole is
-/// `links.approach.stock_top`: the ladder starts there. `raw_top` is the top of the stock ANYWHERE: an earlier operation
-/// can lower the stock over the hole and leave a rib beside it, so the shank and the holder are read against `raw_top`.
+/// `links.approach.stock_top`: the ladder starts there. That read may lower a feed only, so three more heights are given,
+/// each an upper bound of what stands: `raw_top` is the top of the stock ANYWHERE, `hole_top` the one over the hole (the
+/// first rapid down stops over it), and `beside` the one that each band of `bands` can reach (an earlier operation can
+/// lower the stock over the hole and leave a rib beside it). A band with no height of its own is read against `raw_top`.
 #[derive(Clone, Debug, PartialEq)]
 pub struct CircularV2Job<'a> {
     pub raw_top: f64,
+    pub hole_top: f64,
+    pub beside: &'a [f64],
     pub stock_bottom: f64,
     /// The flute (its length is the usable edge) and the other bands above it. A job with no flute is refused.
     pub flute: Option<Band>,
     pub bands: &'a [Band],
     /// The fixtures. The part is judged by the shared laws: a box of a facet of a round wall reaches into the hole.
     pub obstacles: &'a [Obstacle],
+}
+
+impl CircularV2Job<'_> {
+    /// The highest stock that each band above the flute can reach.
+    fn reached(&self) -> impl Iterator<Item = (&Band, f64)> {
+        self.bands.iter().enumerate().map(|(i, b)| (b, self.beside.get(i).copied().filter(|z| z.is_finite()).unwrap_or(self.raw_top)))
+    }
 }
 
 fn refuse(what: &str) -> GenError {
@@ -90,7 +105,7 @@ fn supported(p: &CircularParams) -> Result<Start, GenError> {
         stepover: _,
         stepdown: _,
         clearance_z: _,
-        // No hop at the retract plane exists: it is only checked, as by the old planner.
+        // No hop at the retract plane exists: it is only checked, as by the old planner (`idle` says so on the path).
         retract_z: _,
         feed: _,
         plunge_feed: _,
@@ -132,6 +147,15 @@ pub fn circular_v2_settings(p: &CircularParams) -> bool {
     supported(p).is_ok()
 }
 
+/// The settings of the page that are not at their defaults and do nothing here, for one note on the path.
+fn idle(p: &CircularParams) -> Vec<&'static str> {
+    let d = crate::links::Links::PLANAR;
+    [(p.retract_z.is_some(), "Retract Z"), (p.links.pass != d.pass, "the link between passes"), (p.links.max_stay_down != d.max_stay_down, "the longest stay-down link")]
+        .into_iter()
+        .filter_map(|(set, name)| set.then_some(name))
+        .collect()
+}
+
 /// The entry against the end cutting edges: a tool that does not cut at its centre takes no plunge, and a helix so small
 /// that the dead centre rubs over the core is refused.
 fn centre_law(p: &CircularParams, start: Start) -> Result<(), GenError> {
@@ -147,18 +171,19 @@ fn centre_law(p: &CircularParams, start: Start) -> Result<(), GenError> {
 }
 
 /// The whole tool against the wall that stands beside it: each bite within the flute, and each band above the flute that
-/// goes down to the top of the stock no wider than the cutter: contact counts, as in the shared shank law. The wall stands up to `raw_top`, all round the hole: the
-/// stock is taken as solid, so a rib beside a hole that was faced lower is never missed.
+/// goes down to the top of the stock no wider than the cutter: contact counts, as in the shared shank law. The
+/// stock is taken as solid up to the highest top that the band can reach, so a rib beside a hole that was faced lower is
+/// never missed.
 fn assembly(job: &CircularV2Job<'_>, levels: &[(f64, f64)], r: f64) -> Result<(), GenError> {
     let Some(flute) = &job.flute else { return Err(refuse("needs the flute of the tool: its length is the usable edge, and none is known")) };
     for &(z, top) in levels {
         if top - z > flute.hi + 1e-6 {
             return Err(refuse(&format!("cannot cut a level of {:.3} mm at Z{z:.3}: it is deeper than the flute ({:.3} mm)", top - z, flute.hi)));
         }
-        if let Some(b) = job.bands.iter().find(|b| z + b.lo <= job.raw_top + 1e-6 && b.r > r + 1e-6) {
+        if let Some((b, stock)) = job.reached().find(|(b, stock)| z + b.lo <= stock + 1e-6 && b.r > r + 1e-6) {
             return Err(refuse(&format!(
                 "cannot cut at Z{z:.3}: the {} (Ø{:.1}) is {:.3} mm too wide for the hole, from Z{:.3} up, and the stock beside the hole stands up to Z{:.3}",
-                b.name, 2.0 * b.r, b.r - r, z + b.lo, job.raw_top
+                b.name, 2.0 * b.r, b.r - r, z + b.lo, stock
             )));
         }
     }
@@ -179,52 +204,6 @@ fn steel(p: &CircularParams, job: &CircularV2Job<'_>, rc: f64) -> Result<(), Gen
         }
     }
     Ok(())
-}
-
-/// The stock of a level for the load stage: solid, less the disc that the entry opened, less the turns of the spiral
-/// before the first one that is read.
-struct Opened {
-    r: f64,
-    entry: (Point2, f64),
-    before: Vec<path::Half>,
-    ends: Vec<f64>,
-}
-
-impl StockRead for Opened {
-    fn material_at(&self, q: Point2) -> Option<bool> {
-        let turn = |h: &path::Half| (q.y >= 0.0) == h.upper && ((q.x - h.cx).hypot(q.y) - h.rad).abs() <= self.r;
-        let gone = (q.x - self.entry.0.x).hypot(q.y - self.entry.0.y) <= self.entry.1 || self.before.iter().any(turn) || self.ends.iter().any(|x| (q.x - x).hypot(q.y) <= self.r);
-        Some(!gone)
-    }
-    fn boundary(&self) -> Vec<&Loop> {
-        Vec::new()
-    }
-}
-
-/// The load stage on the final radii: no place of the level takes more than the stepover. The stage does not see
-/// material that was cut less than one tool diameter of path earlier. The far side of a turn was cut half a turn earlier,
-/// so the stage reads from the first turn whose half is one tool diameter long or more: before it the reading is higher
-/// than the cut is. The turns before it are held by their radial step, which is at most the stepover. The widest
-/// cut that it read (mm); none in a hole too small for one such turn.
-fn load(t: &Track, area: &KernelRegion, r: f64, step: f64, start: Start) -> Result<Option<f64>, GenError> {
-    let long = |rad: f64| std::f64::consts::PI * rad >= 2.0 * r;
-    let r0 = t.xs.first().copied().unwrap_or(0.0);
-    let Some(from) = (0..=t.turns).find(|k| long(r0 + *k as f64 * t.pitch)).map(|k| 2 * k) else { return Ok(None) };
-    let entry = match start {
-        Start::Plunge => (Point2::new(r0, 0.0), r),
-        Start::Helix(h) => (Point2::new(0.0, 0.0), r + h),
-    };
-    let stock = Opened { r, entry, before: t.halves().take(from).collect(), ends: t.xs.iter().take(from + 1).copied().collect() };
-    let mut line: Vec<Point2> = Vec::new();
-    for k in from..t.xs.len().saturating_sub(1) {
-        line.extend(t.points(k).into_iter().skip(usize::from(k > from)));
-    }
-    let input = kernel(LimitInput::new(step, LOAD_TOL))?;
-    match load_limit(area, &stock, &input, &[line]) {
-        Ok(Verdict::Done { out, fallbacks, .. }) if fallbacks.is_empty() => Ok(Some(out.worst)),
-        Ok(_) => Err(refuse("could not read the load of the spiral as complete")),
-        Err(e) => Err(refuse(&format!("is refused: {}", e.text()))),
-    }
 }
 
 /// What each level shares: the area and the tool for the entry stage, and the finish step.
@@ -257,8 +236,9 @@ impl<'a> Shared<'a> {
         Ok(Self { p, area, tool, choice, kind, track, start })
     }
 
-    /// The path of the level at `z` under material up to `top`, about the origin.
-    fn level(&self, z: f64, top: f64, finish: &Step, tool: &[&Band], raw_top: f64) -> Result<Toolpath, GenError> {
+    /// The path of the level at `z` under material up to `top`, about the origin. Nothing over the hole can stand higher
+    /// than `stands`: the rapid down stops over it.
+    fn level(&self, (z, top): (f64, f64), stands: f64, finish: &Step, tool: &[(&Band, f64)]) -> Result<Toolpath, GenError> {
         let p = self.p;
         let air = if self.start == Start::Plunge { DEFAULT_PLUNGE_HEIGHT } else { HELIX_AIR }.min(p.clearance_z - top);
         let heights = kernel(Heights::new(top - z, air, p.clearance_z - z))?;
@@ -278,21 +258,23 @@ impl<'a> Shared<'a> {
         let plan = kernel(Plan::new(vec![Step::Entry(entry), finish.clone(), Step::Exit(exit_at(V2_CIRCULAR, heights)?)]))?;
         let feeds = kernel(EmitFeeds::new(p.feed, p.plunge_feed, p.plunge_feed))?;
         let emitted = kernel(emit_levels(&[LevelPlan { plan: &plan, plane: kernel(WorkPlane::setup_xy(z))? }], kernel(EmitHeights::new(p.clearance_z, top))?, feeds))?;
-        Ok(self.fast_down(&emitted.path, top + DEFAULT_PLUNGE_HEIGHT, tool, raw_top))
+        Ok(self.fast_down(&emitted.path, stands.max(top) + DEFAULT_PLUNGE_HEIGHT, tool))
     }
 
     /// The first fed move straight down from the clearance plane as a rapid, down to `to` at most. Only where the whole
     /// tool stays in the hole that the levels above opened; else the move stays a feed.
-    fn fast_down(&self, path: &Toolpath, to: f64, tool: &[&Band], raw_top: f64) -> Toolpath {
+    fn fast_down(&self, path: &Toolpath, to: f64, tool: &[(&Band, f64)]) -> Toolpath {
         let Some(from) = path.start() else { return Toolpath::new(Vec::new()) };
         let wall = self.track.rc + self.tool.radius();
         let mut b = PathBuilder::new(from);
         let mut todo = true;
         for m in &path.moves {
-            let straight = m.kind == MoveKind::Plunge && m.arc.is_none() && m.from.x == m.to.x && m.from.y == m.to.y;
+            let straight = m.kind == MoveKind::Plunge && m.arc.is_none() && (m.from.x - m.to.x).hypot(m.from.y - m.to.y) <= 1e-9;
             if std::mem::take(&mut todo) && straight && m.from.z >= self.p.clearance_z - 1e-9 && m.from.z > to {
-                let stop = to.max(m.to.z);
-                if check::column_clear(tool, m.to.x.hypot(m.to.y), stop, raw_top, wall).is_none() {
+                // The converter reaches its own height by another sum: where the two are one height, its number is
+                // used, so no move of a rounding step is left.
+                let stop = if m.to.z > to - 1e-6 { m.to.z } else { to };
+                if check::column_clear(tool, m.to.x.hypot(m.to.y), stop, wall).is_none() {
                     b.push(MoveKind::Rapid, Point3::new(m.to.x, m.to.y, stop), None);
                 }
             }
@@ -313,6 +295,9 @@ pub fn circular_v2(p: &CircularParams, job: &CircularV2Job<'_>) -> Result<Toolpa
     let r = 0.5 * p.tool_diameter;
     if p.stepover > r {
         return Err(refuse(&format!("cannot use a stepover of {:.3} mm: it is over the tool radius ({r:.3} mm)", p.stepover)));
+    }
+    if p.stepover < load::MIN_STEP * r {
+        return Err(refuse(&format!("cannot read the load of so small a stepover ({} mm) for this tool: use a stepover of at least {:.3} mm", p.stepover, load::MIN_STEP * r)));
     }
     centre_law(p, start)?;
     p.validate()?;
@@ -341,17 +326,26 @@ pub fn circular_v2(p: &CircularParams, job: &CircularV2Job<'_>) -> Result<Toolpa
     ladder.stock_top = None;
     let mut above = top;
     let levels: Vec<(f64, f64)> = cut_levels_for(top, &ladder, p.bottom_z, p.stepdown)?.into_iter().map(|z| (z, std::mem::replace(&mut above, z))).collect();
+    if let Start::Helix(h) = start {
+        let deepest = levels.iter().map(|(z, top)| top - z).fold(0.0, f64::max) + HELIX_AIR;
+        let turns = deepest / (std::f64::consts::TAU * h * p.links.ramp_angle.to_radians().tan());
+        if turns > MAX_HELIX_TURNS - 1.0 {
+            return Err(refuse(&format!("needs {turns:.0} turns of the helix for one level: use a larger helix radius or ramp angle, or a smaller stepdown")));
+        }
+    }
     assembly(job, &levels, r)?;
     steel(p, job, rc)?;
     let flute = job.flute.as_ref().map_or(r, |b| b.hi);
-    let s = Shared::new(p, start, path::track(sizes, rc, r), top, flute)?;
-    let widest = load(&s.track, &s.area, r, p.stepover, start)?;
+    let s = Shared::new(p, start, path::track(sizes, rc, r, p.clearance_z - levels.first().map_or(top, |l| l.0)), top, flute)?;
+    let read = load::load(&s.track, &s.area, r, p.stepover, start)?;
     let finish = Step::Finish(s.track.step(V2_CIRCULAR)?);
-    let tool: Vec<&Band> = job.flute.iter().chain(job.bands).collect();
+    let tool: Vec<(&Band, f64)> = job.flute.iter().map(|b| (b, raw_top)).chain(job.reached()).collect();
+    let hole_top = if job.hole_top.is_finite() { job.hole_top.max(top) } else { raw_top };
     let mut out = Toolpath::new(Vec::new());
-    for &(z, above) in &levels {
+    for (k, &level) in levels.iter().enumerate() {
         crate::cancel::check_inner()?;
-        let one = s.level(z, above, &finish, &tool, raw_top)?;
+        // A top that was read lower may start the ladder, never end a rapid (`hole_top` is an upper bound).
+        let one = s.level(level, if k == 0 { hole_top } else { level.1 }, &finish, &tool)?;
         // Each level starts and ends at the clearance plane.
         if let (Some(end), Some(start)) = (out.end(), one.start()) {
             let mut b = PathBuilder::new(end);
@@ -367,6 +361,7 @@ pub fn circular_v2(p: &CircularParams, job: &CircularV2Job<'_>) -> Result<Toolpa
         r,
         levels: &levels,
         raw_top,
+        hole_top,
         clearance: p.clearance_z,
         feed: p.feed,
         plunge_feed: p.plunge_feed,
@@ -376,7 +371,11 @@ pub fn circular_v2(p: &CircularParams, job: &CircularV2Job<'_>) -> Result<Toolpa
         bands: &tool,
     };
     check::judge(&out, &facts).map_err(|why| refuse(&why))?;
-    let widest = widest.map_or(String::new(), |w| format!("; the widest cut read is {w:.2} mm"));
+    let widest = read.map_or(String::new(), |l| format!("; the widest cut reads {:.2} mm (up to {:.2} mm too high)", l.widest, l.within));
     out.notes.push(format!("{V2_CIRCULAR}: {} turns a level at a {:.3} mm step, then one circle on the wall{widest}", s.track.turns, s.track.pitch));
+    let idle = idle(p);
+    if !idle.is_empty() {
+        out.notes.push(format!("{V2_CIRCULAR}: {} set and not used: each level is one path with no hop", idle.join(", ")));
+    }
     Ok(out)
 }
