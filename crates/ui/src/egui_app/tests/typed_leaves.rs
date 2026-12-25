@@ -287,3 +287,37 @@ fn simulate_by_a_screen_reader_plays_the_typed_number() {
     let e = model::find_by_name(&state.world, name).expect("Contour1");
     assert_eq!(camcraft_app::operation::status_of(&state.world, &e), camcraft_app::operation::OpStatus::Ok, "its path is of the new number");
 }
+
+/// A page that changes by a door that no hold covers (the target set from
+/// outside, an undo): the number typed on the other page is not in any draft,
+/// and the status line says so.
+#[test]
+fn a_number_left_on_a_page_by_a_door_without_a_hold_is_named() {
+    let mut h = pair_page(&POCKETS);
+    type_in(&mut h, "Stepover", "0.7");
+    h.state_mut().state.ui_target = UiTarget::Operation("P2".into());
+    h.run_steps(4);
+    assert!(h.state().state.status.contains("P1: the number that was typed there was not applied"), "{}", *h.state().state.status);
+    assert_eq!(stored(&h, &POCKETS, "P2"), 3.0);
+}
+
+/// The field state is of the entity: a new operation made under the name of a
+/// deleted one does not get its typed text.
+#[test]
+fn a_new_operation_under_an_old_name_does_not_inherit_the_typed_text() {
+    let mut h = pair_page(&POCKETS);
+    type_in(&mut h, "Stepover", "0.7");
+    let st = &mut h.state_mut().state;
+    st.run(CommandKind::DeleteOperation("P1".into()));
+    let (tool, src) = {
+        let e = model::find_by_name(&st.world, "P2").expect("P2");
+        let op = model::operation_of(&st.world, &e).expect("P2");
+        (op.tool, op.src)
+    };
+    st.run(CommandKind::CreateOperation { name: "P1".into(), tool, src, params: with_number(seed_params(OpType::Pocket.ordinal()), 5.0) });
+    open(&mut h, &POCKETS, "P1");
+    h.run_steps(4);
+    assert_eq!(stored(&h, &POCKETS, "P1"), 5.0);
+    assert_eq!(pocket_stepover(&h.state().state.op_ui.params), 5.0, "the page of the new operation has its own number");
+    assert!(!h.state().state.has_page_edits(), "and no edit that nobody typed there");
+}
