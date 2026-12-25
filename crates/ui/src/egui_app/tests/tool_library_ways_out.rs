@@ -164,7 +164,9 @@ fn at(from: From, edit: Edit) -> H {
     }
     h.run_steps(2);
     if from != From::Editor {
-        click_window_button(&mut h, HOLDERS_PAGE);
+        // The tab would apply the edit; "Open holder" leaves it alone.
+        h.state_mut().state.open_holder_in_library(None);
+        h.run_steps(3);
     }
     if from == From::Form {
         click_window_button(&mut h, holder_shelf::NEW_HOLDER);
@@ -234,7 +236,8 @@ fn no_way_out_of_the_holders_page_drops_an_edit_without_a_word() {
 
 #[test]
 fn no_way_out_of_a_holder_form_drops_an_edit_without_a_word() {
-    walk(From::Form, EACH_PAGE.iter().chain(&FORM));
+    // The form shows no page tabs.
+    walk(From::Form, EACH_PAGE.iter().filter(|(name, _)| !name.starts_with("page ")).chain(&FORM));
 }
 
 /// The form of a holder stays with its own edits, and says why; Revert opens
@@ -242,13 +245,7 @@ fn no_way_out_of_a_holder_form_drops_an_edit_without_a_word() {
 #[test]
 fn the_form_of_a_holder_stays_with_its_own_edits() {
     const NEW: &str = "Typed holder";
-    let ways: [Way; 5] = [
-        ("List", |h| click_window_button(h, BACK)),
-        ("page This document", |h| click_window_button(h, PAGES[0])),
-        ("page Library", |h| click_window_button(h, PAGES[1])),
-        ("page Holders", |h| click_window_button(h, HOLDERS_PAGE)),
-        ("the cross", cross),
-    ];
+    let ways: [Way; 2] = [("List", |h| click_window_button(h, BACK)), ("the cross", cross)];
     for (name, way) in &ways {
         let mut h = shell_harness();
         h.run_steps(2);

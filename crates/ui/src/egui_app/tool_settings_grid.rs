@@ -12,7 +12,7 @@ use egui::Ui;
 
 use crate::state::State;
 
-use super::fields::{check_row, combo, int_range_row, num_feed, num_plain_row, num_row};
+use super::fields::{check_row, combo_with_missing, int_range_row, num_feed, num_plain_row, num_row};
 use super::layout::{CTRL_W, hint, prop_row, prop_row_hint, text_row};
 
 /// Tool kind labels, same order as `ToolKind` (mirrors `ToolUi::from_tool`).
@@ -61,7 +61,8 @@ pub(super) fn kind_name(index: usize) -> &'static str {
 }
 
 /// The Type combo: the kinds that a machine of the document can use, and the
-/// tool's own; a new kind seeds its own rows.
+/// tool's own; a new kind seeds its own rows. A new tool whose machine went
+/// away keeps its kind, by name, until the user chooses another one.
 pub(super) fn type_row(ui: &mut Ui, state: &mut State) {
     let before = state.tool_ui.kind;
     let current = state.tool_ui.exists.then_some(before);
@@ -71,8 +72,10 @@ pub(super) fn type_row(ui: &mut Ui, state: &mut State) {
         .filter(|&(i, (kind, _))| crate::machine_modes::tool_kind_offered(&state.world, *kind) || current == Some(i))
         .map(|(i, &(_, label))| (i, label))
         .unzip();
-    let mut sel = indices.iter().position(|&i| i == before).unwrap_or(0);
-    prop_row(ui, "Type", |ui| combo(ui, "tool_kind", &mut sel, &labels));
+    let at = indices.iter().position(|&i| i == before);
+    let missing = at.is_none().then(|| kind_name(before));
+    let mut sel = at.unwrap_or(indices.len());
+    prop_row(ui, "Type", |ui| combo_with_missing(ui, "tool_kind", &mut sel, &labels, missing));
     let Some(&chosen) = indices.get(sel) else { return };
     if chosen != before {
         let rpm0 = state.tool_ui.rpm;
