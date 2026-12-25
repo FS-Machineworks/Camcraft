@@ -3224,6 +3224,8 @@ fn run_job_arms(job: GenJob) -> Result<(Toolpath, Vec<Warning>), GenError> {
             )?;
             (region, path)
         }
+        // #4897: Trochoidal Slot on the V2 path planner (`v2::trochoid`); it joins the checks of the old arms after the match.
+        OpParams::TrochoidalSlot { .. } if planner.engine() == camcraft_motion::pathkernel::PlannerEngine::New => v2::trochoid::plan_job(&params, v2::contour::Job { d, hl, links: lk, framed: frame.is_some(), yaw: yaw_ctx.as_ref().map(|(yw, _)| *yw), sketch: planner.sketch, boundary: planner.boundary, avoid: avoid_spec.as_ref().is_some_and(|s| !s.is_empty()), flat_end_mill: tool.kind == crate::tools::ToolKind::EndMill, stock: None }, slot_bound.take(), || region_for_job(&mut picked_region, &mut section_z, &src, &params, m_gen, frame.as_ref()))?,
         OpParams::TrochoidalSlot { a, b, width, picks, .. } => {
             let tp = super::trochoid_op::trochoid_params(
                 &params,
