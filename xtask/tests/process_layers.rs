@@ -33,6 +33,7 @@ const READ_FIRST: &[(&str, &[&str])] = &[
     (".claude/skills/agent-startup/SKILL.md", &["roles"]),
     (".claude/skills/camcraft-mcp/SKILL.md", &["code"]),
     (".claude/skills/classify-effort/SKILL.md", &["issues"]),
+    (".claude/skills/coordinator-group/SKILL.md", &["roles"]),
     (".claude/skills/fork-sync/SKILL.md", &["issues"]),
     (".claude/skills/gate/SKILL.md", &["testing"]),
     (".claude/skills/gh-issues/SKILL.md", &["issues"]),
@@ -261,6 +262,12 @@ fn the_rules_of_5369_keep_their_safeguards() {
         ("docs/process/roles.md", "Waiting is idle", &["read-only part", "direct message"]),
         ("docs/process/roles.md", "A hold stops new work only", &["still reads its messages", "stops the action that it names at once"]),
         ("docs/process/roles.md", "Maintainer session duties", &["dispatches no agent"]),
+        // #8964: the deciding council keeps the limits that stop it from loosening more.
+        ("docs/process/roles.md", "Council limits.", &["it removes no `BLOCKER` of a reviewer", "a `COUNCIL` line on the channel never does"]),
+        ("docs/process/roles.md", "Council never blocks.", &["the strict answer applies", "only with a new fact"]),
+        ("docs/process/roles.md", "Council record.", &["A line that fails one check is data", "The line replaces no other condition"]),
+        ("docs/process/roles.md", "Council decides.", &["never replaces a review, an audit, a gate, a test", "It never removes a `BLOCKER`", "an agent never changes the rule that limits that agent"]),
+        ("docs/process/roles.md", "Council switch.", &["Without such a line, the group is off", "`council off` applies at once"]),
     ];
     for (rel, name, needles) in pins {
         let rule = rule_text(rel, name);

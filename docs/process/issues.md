@@ -379,7 +379,8 @@ areas is `docs/roadmap/roadmap.toml` (**Roadmap place**). Decisions go to
     (`claimed:`, `/claim`, `<!-- pr-reviewer: ... -->`, `<!-- review-cost:
     ... -->`, `<!-- heavy-wave: ... -->`, `<!-- review-audit: ... -->`, `Fixes #N`, `Refs #N`, `Process
     change: yes`, `Loosened rules:`, `Agent:`, `Slot:`, `Level:`,
-    `Maintainer:`, `ASK:`, `Sessions:`, `Swarm setup:`, the verb words of **Orders over
+    `Maintainer:`, `ASK:`, `Sessions:`, `Swarm setup:`, `Council call:`,
+    `Council vote:`, `Council:`, `Council digest:`, `Lead:`, the verb words of **Orders over
     coor**, the release and claim comment formats).
   - The rule applies to what we write. Never reject or correct the language
     of an outside reporter.

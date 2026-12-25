@@ -72,6 +72,33 @@ and report them together.
    `.claude/tmp/coordinator-handover.md`: the open dispatches, the holds and
    the open `ASK:` lines. It is machine-local and is not committed.
 
+## The coordinator group
+
+This part applies only when the `Swarm setup:` record names you as a
+member of the coordinator group (AGENTS.md **Coordinator group**). The
+`coordinator-group` skill has the steps and the exact texts.
+
+- **Lead or backup.** You are the lead only while you hold the lease
+  `coordinator:main` (AGENTS.md **Lead and backup**). As the lead, you do
+  the steps of "What you do" for the whole fleet. As a backup, you do them
+  only for the agents of your own account, inside the orders of the lead,
+  and you take the lease only as that rule says.
+- **Calls and votes.** While the group is on (AGENTS.md **Council
+  switch**), an `ASK:` for a class that AGENTS.md **Council decides** gives
+  to the council comes to the lead. The lead posts the call and the result.
+  Each member reads the PR and the evidence at GitHub itself and posts its
+  own vote (AGENTS.md **Deciding council**). A long read goes through a
+  context scout.
+- **No vote in a conflict.** Apply AGENTS.md **Council conflict of
+  interest** before each vote.
+- **Never blocked.** Without a decision, the strict answer applies and you
+  continue with other work (AGENTS.md **Council never blocks**).
+- A council decision replaces no review, audit, gate or test, and it
+  removes no `BLOCKER`. A class that stays with the maintainer goes to the
+  maintainer session as one `ASK:`, as before.
+- The lead keeps the issue "Council log" and the digest (AGENTS.md
+  **Council digest**).
+
 ## What you do not do
 
 - You do not write code, tests or docs. A worker does.

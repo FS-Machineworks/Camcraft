@@ -107,7 +107,9 @@ skill and this layer disagree, this layer is correct.
        column does not name is void. A removal of `held-for-merge` is void
        unless an `Agent:` comment from the agent that set the label, or a
        `Maintainer:` line, names it (a label event shows only an account).
-       In both cases the hold stays,
+       A removal of `needs-maintainer` that a `Council:` line names is not
+       void when that line counts (**Council record**). In each other case
+       the hold stays,
        and the PR does not merge. The merger or the setter sets the label
        again one time, with the `Agent:` line and the link to the event.
      - A `needs-maintainer`, or a `held-for-merge` of the maintainer, that
@@ -133,6 +135,9 @@ skill and this layer disagree, this layer is correct.
      - A PR with a change in `.github/` of a trigger, `permissions`, a
        secret use or a self-hosted runner label (`runs-on`). It merges only with the maintainer's word for that PR
        (**The maintainer's word**). In doubt, it waits.
+     - While the coordinator group is on, **Council decides** says which
+       of these merges a `Council:` line can decide (**Council record**).
+       Each other one waits for the maintainer.
      - A safety PR and a `P1` PR are not on this list: they do
        not wait for the maintainer (#7963). They merge only with the
        review, the audit where **Review audit** asks for it, the batch rule

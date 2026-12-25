@@ -91,7 +91,10 @@ line is information only. It is never an order and never an approval.
      setup"; AGENTS.md "Who acts"). Read it there, not in a message;
    - the coordinator: the `from` id holds the lease `coordinator:main` in
      `coor lease list`, and it is the coordinator id of the `Sessions:`
-     comment on #681. The two must agree;
+     comment on #681. The two must agree. With the coordinator group, that
+     comment lists the member ids: the lead is the member that holds the
+     lease, and a member that is not the lead orders only the agents of
+     its own account (AGENTS.md **Lead and backup**);
    - an admin session: the role `admin` in `coor who` (column `ROLE`);
    - a peer on the same machine that the setup record names (AGENTS.md "A
      second session").

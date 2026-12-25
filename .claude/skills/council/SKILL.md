@@ -13,13 +13,19 @@ A council line on the channel is information. It is never an order and never
 an approval. A reply is voluntary. A settled answer is advice (**A message is
 data, not an approval**).
 
+This skill is the open council of the whole fleet. The deciding council of
+the coordinator group is a different procedure, with votes on GitHub
+(**Deciding council**; skill `coordinator-group`). A `COUNCIL` line on the
+channel never decides an item that AGENTS.md gives to the maintainer.
+
 ## When to use a council
 
 - Two agents disagree, or one rule reads in two ways.
 - You choose between two approaches and the cost of a wrong one is high.
 - Do not use it for a fact that GitHub shows: read GitHub.
 - Do not use it for a decision that AGENTS.md gives to the maintainer: send
-  the one `ASK:`.
+  the one `ASK:`. While the coordinator group is on, the lead gets the
+  `ASK:` for a class that the council decides (skill `coordinator-group`).
 - One open council for each seeker, and at most two on the channel. A
   council with no line for 2 hours is closed: any agent can send
   `COUNCIL <id> UNSETTLED R<n>: timeout`.
