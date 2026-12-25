@@ -132,6 +132,7 @@ pub enum ToolCategory {
 pub struct ToolEditorView {
     pub draft: ToolUi,
     pub(super) synced: (String, u64),
+    pub(super) stored: Option<super::tool_drafts::StoredTool>,
     pub face: EditorFace,
     /// #3895: the window's holder draft (pick, gauge length, projection).
     pub holder: ToolProfileUi,
@@ -258,6 +259,7 @@ impl State {
             draft: ToolUi { name: name.to_owned(), ..ToolUi::default() },
             // An empty name never matches, so the first draw reads the tool.
             synced: (String::new(), self.doc_version),
+            stored: None,
             face,
             holder: ToolProfileUi::default(),
             body: ToolBodyUi::default(),
@@ -350,6 +352,7 @@ impl State {
         f: impl FnOnce(&mut State, &mut EditorFace) -> R,
     ) -> Option<R> {
         let mut editor = self.tool_library.as_mut().and_then(|v| v.editor.take())?;
+        self.follow_document(&mut editor);
         std::mem::swap(&mut self.tool_ui, &mut editor.draft);
         std::mem::swap(&mut self.tool_synced, &mut editor.synced);
         std::mem::swap(&mut self.tool_profile_ui, &mut editor.holder);
