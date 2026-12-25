@@ -179,20 +179,35 @@ fn a_long_tool_does_not_post_a_rapid_into_the_larger_stock() {
     assert!(bad.is_empty(), "{}", bad.join("\n"));
 }
 
+/// The user picks `source`, also when the setup reads it with no pick: then the
+/// way there goes over the other one.
+fn pick(world: &World, h: &mut History, name: &str, source: StockSource) {
+    use camcraft_app::setup_stock::{effective, stored};
+    if stored(world, name) == Some(source) {
+        return;
+    }
+    if effective(world, name) == Some(source) {
+        let other = if source == StockSource::Own { StockSource::FromPrevious } else { StockSource::Own };
+        h.execute(world, SetSetupStockSource::new(world, name, other).expect("the other source"));
+    }
+    h.execute(world, SetSetupStockSource::new(world, name, source).expect("the stock source"));
+    assert_eq!(stored(world, name), Some(source));
+}
+
 /// Setup2 holds the part turned by 90 degrees about Z.
 fn turned(world: &World, h: &mut History, source: StockSource) {
     off(world, h);
     let part = camcraft_app::geometry::cube(Point3::new(-25.0, -25.0, 0.0), Point3::new(25.0, 25.0, 5.0));
     h.execute(world, ImportModel::from_mesh("part", part));
     h.execute(world, AlignPartToSetup::angles(world, "Setup2", [0.0, 0.0, 90.0]).expect("turn"));
-    h.execute(world, SetSetupStockSource::new(world, "Setup2", source).expect("the stock source"));
+    pick(world, h, "Setup2", source);
 }
 
 /// The next setup, with a source that the user picked, or with none.
-fn next(world: &World, h: &mut History, from: &str, name: &str, pick: Option<StockSource>) {
+fn next(world: &World, h: &mut History, from: &str, name: &str, source: Option<StockSource>) {
     h.execute(world, CreateSetup::new(world, None, Some(from)).expect("the next setup"));
-    if let Some(source) = pick.filter(|s| camcraft_app::setup_stock::stored(world, name) != Some(*s)) {
-        h.execute(world, SetSetupStockSource::new(world, name, source).expect("the stock source"));
+    if let Some(source) = source {
+        pick(world, h, name, source);
     }
 }
 
