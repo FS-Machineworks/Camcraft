@@ -588,10 +588,8 @@ Do the nine checks of **Council record**:
    ```
 
    The council is there; the first part of its id (the seeker) is the
-   lead, or, when the question says that the lead is in conflict or
-   silent, the first live member of the order that is not the lead and
-   not in conflict; for the class "lead change", each member that is not
-   the silent lead; its question names the same PR or
+   lead, or the next member of the order when the question says that the
+   lead is in conflict or silent; its question names the same PR or
    issue, head and class. Read each `ACK vote` line for the call with the
    `from` id of each member (your monitor printed them), and the reply
    where the status shows it. Each was sent after the `SEEK` line and

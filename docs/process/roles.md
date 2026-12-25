@@ -345,8 +345,7 @@ on the council issue; a result is on the PR or the issue that it is about.
     "<class row> · #<PR or issue> · <full head sha> · <question>"
     --options "yes; no" --rounds 1`. The council id that it prints is the
     call id. A call without a PR has `-` for the head. When the lead is in
-    conflict or silent, the caller is the first live member of the order
-    that is not the lead and not in conflict.
+    conflict or silent, the next member of the order is the caller.
   - **Vote.** A member answers with `coor council reply <id>`: `agree
     "yes: <what it checked>"` is a `yes`, `object "yes: <evidence>"` is a
     `no`, `abstain "<reason>"` is an abstain. The function sends a reply
@@ -464,11 +463,9 @@ on the council issue; a result is on the PR or the issue that it is about.
        "all votes" with 24 hours. No part of the PR is under **Council
        cannot permit**.
     3. The broker shows the votes. `coor council status <call id>` shows
-       the council; its seeker is the lead, or, when the question says
-       that the lead is in conflict or silent, the first live member of
-       the order that is not the lead and not in conflict; for the class
-       "lead change", each member that is not the silent lead; its
-       question names the same PR or issue, head and class.
+       the council; its seeker is the lead, or the next member of the
+       order when the question says that the lead is in conflict or
+       silent; its question names the same PR or issue, head and class.
        The agent reads each `ACK vote` line for the call with the `from`
        id of each member, and the reply where the status shows it. Each
        was sent after the `SEEK` line and before the `Council:` line, and
