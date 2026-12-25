@@ -198,3 +198,22 @@ fn a_flat_run_takes_line_parts_that_join_its_arcs() {
     let short = vec![FitPart::Arc(a[0]), FitPart::Line(corner.at(), Point2::new(-5.0, 20.0))];
     assert_eq!(FinishRun::with_parts(pts, short).map(|_| ()).map_err(|e| e.reason()).unwrap_err(), BAD_FINISH_RUN);
 }
+
+/// #7800: the flat check reads both ways. In a run at depth 0.3 (a quarter
+/// circle R20, then a line to (-10, 20) through (-5, 20)), a point inside
+/// the line lowered to 0.2 is refused by name, as a raised one is.
+#[test]
+fn a_line_part_over_a_lowered_point_is_refused_by_name() {
+    const UP: f64 = 0.3;
+    let q: Vec<PlanePoint> = circle(Point2::new(0.0, 0.0), 20.0, 0.0, PI / 2.0, 0.0).into_iter().map(|p| PlanePoint::new(p.at(), UP).unwrap()).collect();
+    let a = fit(&q);
+    let (corner, end) = (q.last().unwrap().at(), Point2::new(-10.0, 20.0));
+    let mut pts = q.clone();
+    pts.extend([Point2::new(-5.0, 20.0), end].map(|p| PlanePoint::new(p, UP).unwrap()));
+    let parts = vec![FitPart::Arc(a[0]), FitPart::Line(corner, end)];
+    assert!(FinishRun::with_parts(pts.clone(), parts.clone()).is_ok(), "the flat run at 0.3 is taken");
+    let k = pts.len() - 2;
+    pts[k] = PlanePoint::new(pts[k].at(), 0.2).unwrap();
+    let r = FinishRun::with_parts(pts, parts).map(|_| ()).map_err(|e| e.reason());
+    assert_eq!(r.unwrap_err(), FINISH_LINE_NOT_FLAT, "a point inside the line 0.1 under the depth of the run");
+}

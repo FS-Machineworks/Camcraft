@@ -64,3 +64,17 @@ fn a_line_part_over_a_raised_proved_point_is_refused_by_name() {
         }
     }
 }
+
+/// Law (refusal `FINISH_LINE_NOT_FLAT`, #7800): the same both ways: in a lap
+/// at depth 0.3, stage 8 makes one line part of a wall whose middle point
+/// (20, 5) is lowered to 0.2, and the run refuses it by name.
+#[test]
+fn a_line_part_over_a_lowered_proved_point_is_refused_by_name() {
+    let mut pts: Vec<PlanePoint> = stadium().into_iter().map(|q| PlanePoint::new(q.at(), 0.3).unwrap()).collect();
+    let k = wall_point(&pts, 5.0);
+    pts[k] = PlanePoint::new(p(20.0, 5.0), 0.2).unwrap();
+    let parts = lap_parts(&pts);
+    assert!(parts.first().is_some_and(FitPart::is_line), "stage 8 makes a line of the lowered wall: {parts:?}");
+    let r = FinishRun::with_parts(pts, parts).map(|_| ()).map_err(|e| e.reason());
+    assert_eq!(r.unwrap_err(), FINISH_LINE_NOT_FLAT);
+}

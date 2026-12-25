@@ -43,7 +43,8 @@ PR changes no shared stage).
   part (`fit_lap` makes one line of a wall with a raised point).
 
 **Laws.** pathkernel `plan_finish::a_flat_run_takes_line_parts_that_join_its_arcs`
-(a last point and a point inside the run over the depth);
+(a last point and a point inside the run over the depth) and
+`a_line_part_over_a_lowered_point_is_refused_by_name` (the check reads both ways);
 motion `kernel_emit::finish_tests::a_finish_lap_with_straight_walls_becomes_one_g1_move_for_each_line_part`,
 `a_line_part_off_its_proved_points_is_refused_by_name`,
 `a_part_that_ends_on_no_proved_point_is_refused_by_name`,
@@ -55,7 +56,8 @@ motion `kernel_emit::finish_tests::a_finish_lap_with_straight_walls_becomes_one_
 `the_line_moves_of_a_lap_over_the_floor_are_at_its_depth`; on the parts
 `fit_lap` makes, motion `kernel_emit::finish_line_tests::a_line_part_that_does_not_cover_its_proved_points_is_refused_by_name`
 (chords out 2 mm past the end of the line, or 3 mm before its start) and
-`a_line_part_over_a_raised_proved_point_is_refused_by_name`. The refusal
+`a_line_part_over_a_raised_proved_point_is_refused_by_name` (and its
+lowered twin, `a_line_part_over_a_lowered_proved_point_is_refused_by_name`). The refusal
 row of the line check is at 0.006, just over the tolerance. The laws of
 #7613 run unchanged on round laps, and assert that a round lap has no line
 part.
