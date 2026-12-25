@@ -94,6 +94,7 @@ mod pocket_v2;
 mod adaptive_v2;
 mod offset_v2;
 mod v2_shared;
+mod v2_contact;
 mod v2_links;
 mod contour_peck;
 mod contour_ring_link;

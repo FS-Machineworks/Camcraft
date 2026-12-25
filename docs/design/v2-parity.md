@@ -115,9 +115,10 @@ Inputs of the job that are not fields of `OpParams::Contour`:
 
 ## 2D Pocket
 
-V2 plans one closed pocket outline without islands with the Offset rings
-or the Waterline, a helix entry and a finish lap (#7786). Each option that
-it does not plan is refused by name. Each gap issue names the parameters
+V2 plans each closed pocket outline with its own entry: without islands
+with the Offset rings or the Waterline, with islands by full circles along
+the centre line (#7791); a helix entry and a finish lap (#7786). Each option
+that it does not plan is refused by name. Each gap issue names the parameters
 that it plans.
 
 | Parameter | Old planner | V2 | What V2 does | Law, test or code | Issue |
@@ -146,8 +147,7 @@ that it plans.
 | `pass_start` | yes | refused by name | Auto only | app v2/pocket.rs:187-189 | #7794 |
 | `picks` | no | refused by name | no start pick and no exit pick (the old planner takes none either, `PICK_OWED`) | app v2/pocket.rs:190-192 | #3325, #7794 |
 
-Inputs of the job that are not fields, each refused by name: islands and
-several outlines (motion pocket_v2.rs:265-273, #7791), a DXF
+Inputs of the job that are not fields, each refused by name: a DXF
 sketch source, Boundary settings, 'Do not touch' items and a tool that is
 not a flat end mill (app v2/contour.rs:152-155, #7945). Sharp inside
 corners: #7792. The entry arcs as G2/G3: #7438.
@@ -196,8 +196,8 @@ old planner's fallback to offset rings is #7377.
 
 ## 2D Offset
 
-V2 plans one closed outline without islands with the offset rings of the 2D
-Pocket, a helix entry and a finish lap (#4884). Each option that it does not
+V2 plans each closed outline, with or without islands, as the 2D Pocket
+does (#7791): a helix entry, the clearing and a finish lap (#4884). Each option that it does not
 plan is refused by name, in the name of 2D Offset.
 
 | Parameter | Old planner | V2 | What V2 does | Law, test or code | Issue |
