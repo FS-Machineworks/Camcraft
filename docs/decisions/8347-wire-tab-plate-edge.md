@@ -8,20 +8,33 @@ the main cut leaves is held only if it shares material with that plate;
 otherwise the main cut frees it. The finding is the one that exists, "the
 tabs do not hold it", and it refuses the post as before.
 
-**What was decided second** (the three geometric misses, unattended
-choice of worker-6). A piece the plate holds and that carries the product
-is held only on steel the kerf does not cut off: the firm steel of the
-plate is the stock's interior one kerf width (`2 x` the widest pass's kerf
-offset) in from its own outline and one kerf width clear of the whole
-kerf. A product-carrying piece whose holding steel shares nothing with
-the firm steel is unanchored: the post is refused by the new finding
-"HeldByCutOffSteel". A piece joined to deeper plate steel is anchored and
-silent; a piece that frees is judged by the plate rule alone. The check
-reads product-carrying pieces only (a bar's loose short end carries none
-of the product and must not refuse), and it runs in the plate branch
-only (an untabbed cut's outline rule is untouched). "TabsDoNotHold" keeps
-precedence: a cut that frees a piece is named as such, not as an unanchored
-hold.
+**What was decided second** (the pieces past the hull; the rule is from the
+review of #8968, unattended choice of tank-tbob). The law cannot see the
+clamps. Where the main cut leaves other plate steel apart from the steel
+that the punch hangs on, only the greater part is taken as clamped. The
+punch must hang on more plate steel than all the other parts together, by
+more than the area that the whole kerf takes out of the stock. At less, the
+post is refused by name (`HeldByCutOffSteel`, "the main cut splits the
+stock"). The width of the smaller part does not decide.
+
+The kerf's area is the margin because the lead-in cuts into one part only:
+without the margin, the side of the lead-in would decide between two equal
+halves.
+
+A second check stays from the first version of this fix (worker-6): the
+punch must hang on some steel that is more than one kerf width (`2 x` the
+widest pass's kerf offset) from the stock's edge and from the whole kerf. It
+now decides only where the cut splits nothing, for example a thin closed
+frame. It has its own finding and text (`HeldByThinSteel`).
+
+Both checks read only a piece that carries the product: the loose short end
+of a bar carries none, and must not refuse the bar job. Both run only for a
+tabbed cut. `TabsDoNotHold` keeps precedence.
+
+**What changes for a user.** A punch across a strip whose kerf leaves two
+equal halves is refused now, on each side; before, each half counted as
+clamped. The way out is a stock that the cut does not split, or a tab on the
+greater part. This is stricter than `main`, never looser.
 
 **Why.** Before, a piece counted as freed only when it lay inside the main
 cut's own filled outline. The tab gap keeps that outline open, so a punch
@@ -38,28 +51,26 @@ cut, so the steel that reaches past the hull is what holds.
 The new law never passes what the old one flagged: a piece inside the main
 cut's filled outline lies inside the whole path's outline, which lies
 inside the hull, and the plate lies outside the whole outline, so that
-piece shares nothing with the plate. A plate that the kerf splits in two
-halves past the cut keeps both halves as plate.
+piece shares nothing with the plate. Where the kerf
+splits the plate past the cut, the second decision above says which part
+counts.
 
 **Limits (not judged).**
-- *The holding ligament's width.* A dead-end strip one kerf width or less
-  wide is refused now (the kerf erodes it from both sides). A strip wider
-  than one kerf width still counts as plate however thin its margin: on
-  the issue's numbers (punch side at Y-10, kerf to Y-10.33), a plate edge
-  at 0.35 mm leaves a 0.02 mm strip that runs on to deeper steel in the
-  joined case, and a 0.9 mm dead-end strip holds. The minimum strip width
-  is a follow-up (the width law of #8356).
+- *The holding ligament's width.* Where the cut splits nothing, steel that
+  runs on to deeper steel holds, however thin the strip at the tab is: on
+  the issue's numbers (punch side at Y-10, kerf to Y-10.33), a plate edge at
+  0.35 mm leaves a strip of 0.02 mm that joins the plate at its ends. The
+  spark gap alone would erode it on the machine. A least strip width is a
+  follow-up (the width law of #8356).
+- *The greater part is taken as clamped.* If the operator clamps only the
+  smaller part of a split stock, a punch on the greater part drops with it.
+  The law has no clamp data to see that.
+- *The thin-steel band is about two kerf widths wide.* One kerf width from
+  the edge and one from the kerf add up: a closed frame of about 0.8 mm at a
+  kerf of 0.4 mm is refused, and a wider one holds.
 - *Clamping inside the hull.* Steel the cut leaves wholly inside the hull
   of the kerf is never plate, even if it is clamped there. Such a cut is
   refused (fails safe).
-- *Steel deeper than one kerf width reads as clamped.* The anchor check
-  refuses the steel the kerf erodes from both sides; it cannot see the
-  clamps beyond that. A rim bulge whose top stands more than one kerf
-  width above the hull, or a dead-end strip wider than one kerf width,
-  still reads as plate and the program posts. The three known misses of
-  this law (the edge strip cut off at both ends, the round blank's rim
-  bulge, the thin cut-off strips) are within one kerf width and are
-  refused now; the misses that remain start past it.
 - On a punch cut, a freed piece that holds none of the product is worded as a loose scrap
   piece, not "the tabs do not hold it": the product is held, but the
   scrap drops loose. A die cut keeps the one wording: its freed slug holds
@@ -74,26 +85,19 @@ plate: wrong where the kerf splits the plate frame in two clamped halves.
 (2) Test whether a piece touches the stock's outer edge: the sliver and the
 plug touch the edge too. (3) A piece outside the whole path's filled outline
 is plate (the first version of this fix): misses the notch plug.
-For the anchor check: (4) A minimum strip width inside `plate_at`: a
-width constant invented for the misses, and it would refuse the thin strip
-joined to deep plate steel that must hold (the 5.4005 case of #8356).
-(5) The anchor check on every held piece: a bar's loose short end is held
-by the plate rule and carries no product; refusing it would break the bar
-job. (6) A scale from the stock's own size instead of the kerf: the kerf
-is what erodes the steel, so one kerf width is the reading's own scale;
-no invented constant.
+For the split plate: (4) A width limit alone (the first version of this
+fix): a cut-off end wider than about two kerf widths still read as clamped,
+and the program posted. (5) The check on every held piece: a bar's loose
+short end carries no product, and refusing it would break the bar job.
+(6) A fixed ratio between the parts: an invented constant. (7) Both halves
+of an even split count as clamped (the rule of #8356): nothing in the
+project says so, and a wrong guess drops the punch on the machine.
 
-**Cost to change later.** The anchor check lives in `freed_at`, the firm
-zone in `kerf_at` and the refusal in `judge`
-(`crates/sim/src/verify/wire/slug.rs`), with the finding
-`HeldByCutOffSteel` in `finding.rs`. The pins are
-`an_edge_strip_cut_off_at_both_ends_is_refused`,
-`a_rim_bulge_past_the_hull_is_refused`,
-`a_bar_hangs_on_its_long_end_and_posts` and
-`a_thin_strip_joined_to_deep_plate_steel_still_holds`, and the plate
-rule's own pins `a_tab_on_a_sliver_cut_off_from_the_plate_holds_nothing`,
-`a_tab_on_a_plug_left_in_a_dent_holds_nothing`,
-`a_tab_on_either_half_of_a_split_plate_holds` and
-`a_loose_scrap_piece_is_named_as_scrap` (sim), and
-`a_tab_whose_kerf_runs_off_the_plate_edge_refuses_the_post` and
-`a_tab_on_a_plug_left_in_a_notch_refuses_the_post` (app).
+**Cost to change later.** `weak` holds both checks and `plate_at` the plate
+rule (`crates/sim/src/verify/wire/slug.rs`); the findings are in
+`finding.rs`. The pins are `hold_split_tests.rs` (each split case, the thin
+frame and the two holds that must stay), the sliver, plug and scrap pins in
+`hold_tests.rs`, and in `crates/app/tests/wire_tabs.rs`
+`a_tab_whose_kerf_runs_off_the_plate_edge_refuses_the_post`,
+`a_tab_on_a_plug_left_in_a_notch_refuses_the_post` and
+`a_tab_on_the_smaller_end_of_a_split_bar_refuses_the_post`.

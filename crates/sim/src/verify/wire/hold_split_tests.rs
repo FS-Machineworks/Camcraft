@@ -1,0 +1,108 @@
+//! The hold law where the main cut splits the clamped plate (#8347): the
+//! punch must hang on clearly the greater part of the plate, and never
+//! only on steel that is nowhere one kerf width deep.
+//! Provenance: our own fixtures.
+
+use super::hold_tests::{assert_held, punch_by_edge, rect, square, tabbed_punch, P};
+use super::*;
+use crate::geo2d::Loop;
+
+fn assert_split(v: &WireVerdict, case: &str) {
+    let f = v.findings.iter().find(|f| matches!(f, WireFinding::HeldByCutOffSteel { .. }));
+    let Some(f) = f else { panic!("{case}: expected the split-stock refusal, got {:?} (held {})", v.findings, v.held) };
+    assert!(!v.held, "{case}: {v:?}");
+    let t = f.describe();
+    assert!(t.starts_with("slug: ") && t.contains("splits the stock"), "{case}: {t}");
+}
+
+/// A round blank: the 360-gon of radius `r` about (0, `cy`).
+fn disc(cy: f64, r: f64) -> Region {
+    let pts = (0..360).map(|i| f64::from(i).to_radians()).map(|a| Point2::new(r * a.cos(), cy + r * a.sin())).collect();
+    Region::new(vec![Loop::new(pts).expect("loop")]).expect("region")
+}
+
+/// The 10 x 10 punch with its one tab (Y-1..1) on its left side, and the
+/// lead-in from the left.
+fn tab_on_the_left(stock: &Region) -> WireVerdict {
+    let main = [(-P, 3.0), (-P, 1.0), (-P, 3.0), (-P, P), (P, P), (P, -P), (-P, -P), (-P, -1.0)];
+    tabbed_punch((-8.0, 3.0), &main, &[(-P, 1.0)], &square(5.0), stock)
+}
+
+/// The same punch with its tab on its right side, away from the lead-in.
+fn tab_on_the_right(stock: &Region) -> WireVerdict {
+    let main = [(-P, 0.0), (-P, P), (P, P), (P, 1.0), (P, P), (-P, P), (-P, -P), (P, -P), (P, -1.0)];
+    tabbed_punch((-8.0, 0.0), &main, &[(P, 1.0)], &square(5.0), stock)
+}
+
+/// The same punch with its tab on its top side.
+fn tab_on_the_top(stock: &Region) -> WireVerdict {
+    let main = [(-P, 0.0), (-P, P), (-1.0, P), (-P, P), (-P, -P), (P, -P), (P, P), (1.0, P)];
+    tabbed_punch((-8.0, 0.0), &main, &[(-1.0, P)], &square(5.0), stock)
+}
+
+/// A bar whose long sides run inside the kerf band: the kerf cuts the left
+/// end off the rest. The width of that end does not decide: as long as it
+/// is the smaller part, a punch that hangs on it can be loose.
+#[test]
+fn a_punch_on_the_smaller_end_of_a_bar_is_refused_at_each_width() {
+    for left in [-5.6, -6.0, -6.2, -6.25, -6.5, -7.0, -8.0, -15.0] {
+        for half in [5.2, 5.3] {
+            assert_split(&tab_on_the_left(&rect(left, -half, 20.0, half)), &format!("left end at X{left}, half-height {half}"));
+        }
+    }
+}
+
+/// A round blank whose rim bulges past the punch's top side: the kerf cuts
+/// the bulge off the body of the blank. With the rim outside the kerf at
+/// the corners, the blank stays in one piece and the punch is held.
+#[test]
+fn a_punch_on_the_rim_bulge_of_a_round_blank_is_refused() {
+    for (cy, r) in [(-24.3, 30.0), (-8.7, 15.0), (-7.6, 14.0)] {
+        assert_split(&tab_on_the_top(&disc(cy, r)), &format!("R{r}, rim top at Y{}", cy + r));
+    }
+    assert_held(&tab_on_the_top(&disc(-24.0, 30.0)), "R30, rim top at Y6");
+}
+
+/// The bar job of #8347 (qsmits): the punch hangs on the long end of the
+/// bar and the short end drops: held, and no finding.
+#[test]
+fn a_bar_hangs_on_its_long_end_and_posts() {
+    assert_held(&tab_on_the_right(&rect(-15.0, -5.2, 60.0, 5.2)), "bar, tab on the long end");
+}
+
+/// Two halves of equal length: nothing states which one is clamped, and
+/// the lead-in's kerf in one of them must not decide it. Refused on each
+/// side; a part that is greater by more than the kerf takes holds.
+#[test]
+fn equal_halves_of_a_split_strip_hold_on_neither_side() {
+    let strip = rect(-15.0, -5.1, 15.0, 5.1);
+    assert_split(&tab_on_the_left(&strip), "tab on the left half");
+    assert_split(&tab_on_the_right(&strip), "tab on the right half");
+    // A near-net blank: 1.6 mm on the left, 0.85 mm on the right. Each end
+    // is a sliver, and the greater one is greater by less than the kerf.
+    assert_split(&tab_on_the_left(&rect(-7.0, -5.2, 6.25, 5.2)), "near-net blank, tab on the wider end");
+    assert_held(&tab_on_the_left(&rect(-20.0, -5.1, 15.0, 5.1)), "the left part is the greater one");
+}
+
+/// A closed frame thinner than about two kerf widths: the cut splits
+/// nothing, and the finding says what is wrong with it - thin steel. From
+/// 1.1 mm past the punch the frame holds.
+#[test]
+fn a_thin_closed_frame_is_refused_as_thin() {
+    for half in [5.5, 5.8, 6.0] {
+        let v = tab_on_the_top(&square(half));
+        let f = v.findings.iter().find(|f| matches!(f, WireFinding::HeldByThinSteel { .. }));
+        let Some(f) = f else { panic!("frame at {half}: {v:?}") };
+        let t = f.describe();
+        assert!(!v.held && t.contains("thin steel") && !t.contains("splits"), "frame at {half}: {t}");
+    }
+    assert_held(&tab_on_the_top(&square(6.1)), "frame at 6.1");
+}
+
+/// #8356's width limit, kept: a strip half a micrometre wide past the
+/// kerf's reach runs on to the plate's deep frame around the corners. The
+/// punch is held; the least width of a strip stays unjudged.
+#[test]
+fn a_thin_strip_joined_to_deep_plate_steel_still_holds() {
+    assert_held(&punch_by_edge(5.4005), "plate edge at Y5.4005");
+}

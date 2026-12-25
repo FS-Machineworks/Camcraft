@@ -1,8 +1,7 @@
 //! The hold law (#539): a freed piece with nothing holding it is
 //! refused, a stated capture lets it drop, and a tabbed cut holds the
-//! slug through its main cut and frees it in the cut-off. A hold that
-//! rests only on steel the kerf cuts off from the plate is refused
-//! (#8347).
+//! slug through its main cut and frees it in the cut-off. A main cut that
+//! splits the plate is in `hold_split_tests` (#8347).
 //! Provenance: our own fixtures.
 
 use super::*;
@@ -12,7 +11,7 @@ use crate::geometry::Point3;
 
 const K: f64 = 0.2;
 
-fn square(h: f64) -> Region {
+pub(super) fn square(h: f64) -> Region {
     let l = Loop::new(vec![Point2::new(-h, -h), Point2::new(h, -h), Point2::new(h, h), Point2::new(-h, h)]).expect("loop");
     Region::new(vec![l]).expect("region")
 }
@@ -120,14 +119,14 @@ fn the_main_cut_ends_on_its_own_last_move() {
     assert!(v.held && v.slugs.len() == 1, "{v:?}");
 }
 
-fn rect(x0: f64, y0: f64, x1: f64, y1: f64) -> Region {
+pub(super) fn rect(x0: f64, y0: f64, x1: f64, y1: f64) -> Region {
     let l = Loop::new(vec![Point2::new(x0, y0), Point2::new(x1, y0), Point2::new(x1, y1), Point2::new(x0, y1)]).expect("loop");
     Region::new(vec![l]).expect("region")
 }
 
 /// A tabbed punch cut on `stock`: lead in from `start`, the main cut
 /// `main`, then the tab cut-off `cutoff`.
-fn tabbed_punch(start: (f64, f64), main: &[(f64, f64)], cutoff: &[(f64, f64)], part: &Region, stock: &Region) -> WireVerdict {
+pub(super) fn tabbed_punch(start: (f64, f64), main: &[(f64, f64)], cutoff: &[(f64, f64)], part: &Region, stock: &Region) -> WireVerdict {
     let mut pts = main.to_vec();
     pts.extend_from_slice(cutoff);
     let start = Point2::new(start.0, start.1);
@@ -150,12 +149,12 @@ fn tabbed_punch(start: (f64, f64), main: &[(f64, f64)], cutoff: &[(f64, f64)], p
 }
 
 /// The wire's offset from the 10 x 10 punch's sides.
-const P: f64 = 5.0 + K;
+pub(super) const P: f64 = 5.0 + K;
 
 /// A tabbed punch 10 x 10 whose one tab (X-1..1) stands on its top
 /// edge, on a plate whose top edge is at `edge`; the main cut, then the
 /// cut-off across the tab.
-fn punch_by_edge(edge: f64) -> WireVerdict {
+pub(super) fn punch_by_edge(edge: f64) -> WireVerdict {
     let main = [(-P, 0.0), (-P, P), (-1.0, P), (-P, P), (-P, -P), (P, -P), (P, P), (1.0, P)];
     tabbed_punch((-8.0, 0.0), &main, &[(-1.0, P)], &square(5.0), &rect(-15.0, -15.0, 15.0, edge))
 }
@@ -165,35 +164,9 @@ fn assert_loose(v: &WireVerdict, case: &str) {
     assert!(f.is_some() && !v.held, "{case}: {v:?}");
 }
 
-fn assert_held(v: &WireVerdict, case: &str) {
+pub(super) fn assert_held(v: &WireVerdict, case: &str) {
     assert!(v.findings.is_empty(), "{case}: {:?}", v.findings);
     assert!(v.held && v.slugs.len() == 1 && v.slugs[0].product_area > SLUG_AREA_TOL, "{case}: {v:?}");
-}
-
-/// #8347: the cut holds the piece, but every part of its holding steel
-/// lies within one kerf width of both the kerf and the stock's edge: the
-/// kerf erodes it from both sides and no firm plate backs it. Refused by
-/// name, not held.
-fn assert_cut_off_steel(v: &WireVerdict, case: &str) {
-    let f = v.findings.iter().find(|f| matches!(f, WireFinding::HeldByCutOffSteel { .. }));
-    let Some(f) = f else {
-        panic!("{case}: expected the cut-off-steel refusal, got {:?} (held {})", v.findings, v.held);
-    };
-    assert!(!v.held, "{case}: {v:?}");
-    let t = f.describe();
-    assert!(t.starts_with("slug: ") && t.contains("cuts off"), "{case}: {t}");
-}
-
-/// A round blank: the `n`-gon that reads the disc of radius `r` about
-/// `(cx, cy)`.
-fn disc(cx: f64, cy: f64, r: f64, n: usize) -> Region {
-    let pts: Vec<Point2> = (0..n)
-        .map(|i| {
-            let a = 2.0 * std::f64::consts::PI * (i as f64) / (n as f64);
-            Point2::new(cx + r * a.cos(), cy + r * a.sin())
-        })
-        .collect();
-    Region::new(vec![Loop::new(pts).expect("loop")]).expect("region")
 }
 
 /// #8347: the main cut's kerf runs off the plate's edge on both sides
@@ -241,16 +214,11 @@ fn a_tab_on_a_plug_left_in_a_dent_holds_nothing() {
     assert_held(&dented_punch_by_edge(15.0), "plate edge at Y15");
 }
 
-/// A punch across a strip of plate: the kerf runs off the strip's top
-/// and bottom edges and splits the plate in two halves, both past the
-/// cut, both clamped. The tab on the left side joins the punch to the
-/// left half, which is plate: held. Both edges also hold a tab on the
-/// top side only through a sliver: loose.
+/// A strip whose top edge runs inside the kerf band: a tab on the top side
+/// joins the punch only to a sliver, and the main cut frees the punch.
 #[test]
-fn a_tab_on_either_half_of_a_split_plate_holds() {
+fn a_tab_on_the_sliver_beside_a_strip_holds_nothing() {
     let strip = rect(-15.0, -5.1, 15.0, 5.1);
-    let main = [(-P, 3.0), (-P, 1.0), (-P, 3.0), (-P, P), (P, P), (P, -P), (-P, -P), (-P, -1.0)];
-    assert_held(&tabbed_punch((-8.0, 3.0), &main, &[(-P, 1.0)], &square(5.0), &strip), "tab on the left half");
     let main = [(-P, 0.0), (-P, P), (-1.0, P), (-P, P), (-P, -P), (P, -P), (P, P), (1.0, P)];
     assert_loose(&tabbed_punch((-8.0, 0.0), &main, &[(-1.0, P)], &square(5.0), &strip), "tab on the top sliver");
 }
@@ -274,56 +242,6 @@ fn a_loose_scrap_piece_is_named_as_scrap() {
     let v = run(5.1);
     let f = v.findings.iter().find(|f| matches!(f, WireFinding::TabsDoNotHold { scrap: false, .. })).expect("punch finding");
     assert!(f.describe().contains("the tabs do not hold it"), "{}", f.describe());
-}
-
-/// #8347 (the first and the third known miss): a near-net rectangular
-/// blank whose edge strip the kerf and the lead-in cut off at both ends.
-/// The strip is a few tenths wide, so the kerf erodes it from both sides
-/// and no firm plate backs the punch: the hold rests on steel the cut
-/// severs off, and the post is refused by name. With the plate edge at
-/// X-5.45 the same strip reads as a loose scrap piece instead (the pin
-/// above): the strip is thinner there, and the main cut frees it.
-#[test]
-fn an_edge_strip_cut_off_at_both_ends_is_refused() {
-    let main = [(-P, 3.0), (-P, 1.0), (-P, 3.0), (-P, P), (P, P), (P, -P), (-P, -P), (-P, -1.0)];
-    let run = |left: f64, half: f64| tabbed_punch((-8.0, 3.0), &main, &[(-P, 1.0)], &square(5.0), &rect(left, -half, 20.0, half));
-    for &(left, half) in &[(-5.6, 5.2), (-5.6, 5.3), (-6.0, 5.2), (-6.0, 5.3)] {
-        assert_cut_off_steel(&run(left, half), &format!("plate edge at X{left}, half-height {half}"));
-    }
-}
-
-/// #8347 (the second known miss): a round blank whose rim passes within
-/// about 0.4 mm of the punch's top side. The kerf severs the rim's bulge
-/// past the hull from the blank's body, and the bulge lies within one
-/// kerf width of the kerf and the rim: no firm plate backs it. Refused
-/// by name.
-#[test]
-fn a_rim_bulge_past_the_hull_is_refused() {
-    let main = [(-P, 0.0), (-P, P), (-1.0, P), (-P, P), (-P, -P), (P, -P), (P, P), (1.0, P)];
-    let stock = disc(0.0, -24.3, 30.0, 360);
-    assert_cut_off_steel(&tabbed_punch((-8.0, 0.0), &main, &[(-1.0, P)], &square(5.0), &stock), "round blank, rim top at Y5.7");
-}
-
-/// The bar job of #8347 (qsmits): a long bar whose long sides run inside
-/// the kerf band, a tab on the end that reaches deep into the bar, and
-/// the short end cut off. The loose short end carries none of the
-/// product, and the punch hangs on deep bar steel: held, and no finding.
-/// The anchor check reads product-carrying pieces only, so the bar posts.
-#[test]
-fn a_bar_hangs_on_its_long_end_and_posts() {
-    let main = [(-P, 0.0), (-P, P), (P, P), (P, 1.0), (P, P), (-P, P), (-P, -P), (P, -P), (P, -1.0)];
-    let stock = rect(-15.0, -5.2, 60.0, 5.2);
-    assert_held(&tabbed_punch((-8.0, 0.0), &main, &[(P, 1.0)], &square(5.0), &stock), "bar, tab on the long end");
-}
-
-/// #8356's width limit, kept: a plate edge half a micrometre past the
-/// kerf's reach leaves a strip too thin to be firm steel on its own, but
-/// the strip runs on to the plate's deep frame around the corners. The
-/// hold is anchored, and the punch is held. The minimum strip width stays
-/// unjudged.
-#[test]
-fn a_thin_strip_joined_to_deep_plate_steel_still_holds() {
-    assert_held(&punch_by_edge(5.4005), "plate edge at Y5.4005");
 }
 
 /// #8360: `cut_stock` removes an earlier closed punch's kerf and freed
