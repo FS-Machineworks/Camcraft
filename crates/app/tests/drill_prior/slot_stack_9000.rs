@@ -16,7 +16,7 @@ use camcraft_app::commands::{AddTool, CreateOperation, GenerateOperation, Histor
 use camcraft_app::geo2d::Point2;
 use camcraft_app::geometry::{Point3, cube};
 use camcraft_app::model;
-use camcraft_app::operation::{Height, OpParams, SrcRef};
+use camcraft_app::operation::{Height, OpParams, SrcRef, Tilt};
 use camcraft_app::posting;
 use camcraft_app::stock::StockShape;
 use camcraft_app::tools::{Tool, catalog};
@@ -61,6 +61,11 @@ fn slot(y: f64, width: f64, bottom: f64) -> OpParams {
 /// then the slot at `y` with `stack`. The findings of that slot, and what
 /// the post says.
 fn run(stack: Stack, src: SrcRef, y: f64, ahead: &[OpParams]) -> (Vec<Warning>, Result<(), String>) {
+    run_slot(stack, src, ahead, slot(y, 6.0, 10.0))
+}
+
+/// [`run`] with the last slot given whole.
+fn run_slot(stack: Stack, src: SrcRef, ahead: &[OpParams], last: OpParams) -> (Vec<Warning>, Result<(), String>) {
     let (shank_d, shank_len, holder_d) = stack;
     let world: World = camcraft_app::world::new_world();
     let mut history = History::default();
@@ -80,7 +85,7 @@ fn run(stack: Stack, src: SrcRef, y: f64, ahead: &[OpParams]) -> (Vec<Warning>, 
     for (k, params) in ahead.iter().enumerate() {
         add(&format!("Ahead{k}"), "Long", SrcRef::Stock, params.clone());
     }
-    add("Slot1", "Shaped", src, slot(y, 6.0, 10.0));
+    add("Slot1", "Shaped", src, last);
     let e = model::find_by_name(&world, "Slot1").expect("op");
     let warns = model::toolpath_of(&world, &e).expect("path").warnings.clone();
     (warns, posting::post_setup_unwritten(&world).map(|_| ()).map_err(|e| format!("{e:?}")))
@@ -114,6 +119,33 @@ fn a_band_clear_of_the_block_and_a_narrow_stack_post() {
         assert!(!warns.iter().any(|w| matches!(w, Warning::ShankHit { .. })), "{row}: {warns:?}");
         assert!(posted.is_ok(), "{row}: {posted:?}");
     }
+}
+
+/// `params` on a 3+2 plane that lies on the world's own XY plane, so the
+/// heights and the points of the upright rows keep their meaning.
+fn on_a_plane(mut params: OpParams) -> OpParams {
+    let plane = Tilt { basis_version: 1, a_deg: 0.0, b_deg: 0.0, origin: [0.0; 3] };
+    *params.tilt_slot().expect("a slot carries a tilt") = Some(plane);
+    params
+}
+
+/// The tilted arm of the generator reads the stock beside the channel too.
+/// It has no program ahead (docs/decisions/9000-wide-band-open-stock.md), so
+/// ground that an earlier operation cleared still reads as stock: refused,
+/// not silent.
+#[test]
+fn on_a_3_plus_2_plane_the_band_is_read_against_the_raw_stock() {
+    let named = |warns: &[Warning]| warns.iter().any(|w| matches!(w, Warning::ShankHit { .. }));
+    for (name, stack, floor) in [("holder", HOLDER, 20.0), ("shank", SHANK, 16.0)] {
+        let (warns, _) = run_slot(stack, SrcRef::Stock, &[], on_a_plane(slot(0.0, 6.0, 10.0)));
+        assert!(named(&warns), "{name}, open stock: {warns:?}");
+        let ahead = [on_a_plane(slot(0.0, 26.0, floor))];
+        let (warns, posted) = run_slot(stack, SrcRef::Stock, &ahead, on_a_plane(slot(0.0, 6.0, 10.0)));
+        assert!(named(&warns), "{name}, cleared ahead: {warns:?}");
+        assert!(posted.is_err(), "{name}");
+    }
+    let (warns, _) = run_slot(NARROW, SrcRef::Stock, &[], on_a_plane(slot(0.0, 6.0, 10.0)));
+    assert!(!named(&warns), "a stack no wider than the cutter: {warns:?}");
 }
 
 /// The band stands over stock that earlier operations cleared: down to Z20

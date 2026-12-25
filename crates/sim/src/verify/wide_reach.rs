@@ -19,8 +19,9 @@
 //! is read as its cylinder, as law (c) reads it. A band wider than the
 //! cutter by no more than the tolerance has no annulus to read: law
 //! (c4)'s question is asked of it. The rings are samples: stock that
-//! enters the disc by less than [`RIM_SAG`], or an island between the
-//! points, can be missed at one point of the path.
+//! enters the disc by less than [`RIM_SAG`], or a post between the points
+//! (3 mm for a D6 cutter in a D20 holder, 8 mm for D16 in D63), can be
+//! missed at one point of the path; a feed along XY moves the rings on.
 //!
 //! Provenance: the shop rule that holder and shank stay clear of standing
 //! stock (machine-tool handbooks) on our own rest model; the ring count
@@ -162,7 +163,7 @@ impl Law<'_, '_, '_> {
         let pts = reach_points(m, self.chord_tol, self.step);
         self.bands.iter().any(|&band| {
             band_column(lean, band.0, band.1, band.2, r).is_some_and(|col| {
-                pts.iter().any(|&(p, z)| self.meets_at(m, i, (p, z), band, &col, lean, ahead))
+                (0..pts.len()).any(|k| self.meets_at(m, i, pts.get(..=k).unwrap_or(&pts), k + 1 == pts.len(), band, &col, lean, ahead))
                     && !self.cap.as_ref().is_some_and(|c| c.clears(&pts, &col, self.grow))
             })
         })
@@ -183,18 +184,39 @@ impl Law<'_, '_, '_> {
         ahead.and_then(|a| column_ahead(a.columns, q)).map_or(own, |t| own.min(t))
     }
 
-    /// [`Self::meets`] with the tip at `(p, z)`.
-    #[allow(clippy::too_many_arguments)] // one reading: the move, its tip, the band, its column and pose
+    /// What stands at `q` of `before` once move `i` has run to the last
+    /// point of `run`. A straight move's prefix is [`reach_cut`]'s; an
+    /// arc's is the chords between the points, at the shallower Z as a
+    /// ramp's span is. [`reach_cut`] clears an arc whole at each point, so
+    /// a post inside its kerf, met by the band before the flutes, was air.
+    fn less_run(&self, m: &Move, i: usize, run: &[(Point2, f64)], q: Point2, before: f64) -> f64 {
+        let Some(&(p, z)) = run.last() else { return before };
+        if m.arc.is_none() {
+            return self.rest.less_partial(q, before, reach_cut(m, i, p, z).1.as_ref().map(|c| &c[..]));
+        }
+        let span = m.from.z.max(z);
+        let tip = self.rest.less_partial(q, before, Some(&[(p, p, z, i)]));
+        run.windows(2).fold(tip, |acc, w| match w {
+            [a, b] => self.rest.less_partial(q, acc, Some(&[(a.0, b.0, span, i)])),
+            _ => acc,
+        })
+    }
+
+    /// [`Self::meets`] with the tip at the last point of `run`, the points
+    /// of the move so far; `end`: that is the move's own end.
+    #[allow(clippy::too_many_arguments)] // one reading: the move, its run, the band, its column and pose
     fn meets_at(
         &self,
         m: &Move,
         i: usize,
-        (p, z): (Point2, f64),
+        run: &[(Point2, f64)],
+        end: bool,
         band: (f64, f64, f64),
         col: &Column,
         lean: Option<[f64; 3]>,
         ahead: Option<&Ahead>,
     ) -> bool {
+        let Some(&(p, z)) = run.last() else { return false };
         let pc = Point2::new(p.x + col.offx, p.y + col.offy);
         let rad = col.r_band + self.grow;
         // Contact within the tolerance is no meeting.
@@ -205,7 +227,8 @@ impl Law<'_, '_, '_> {
         if ahead.is_some_and(|a| a.clears(pc, rad, h0 - self.tol)) {
             return false;
         }
-        let (upto, partial) = reach_cut(m, i, p, z);
+        // At its end the move is one of the completed ones.
+        let upto = if end { i + 1 } else { i };
         // The kerf, a hair outside the tolerance.
         let kerf = self.cx.tool.radius + self.tol + 1e-6;
         let inner = if lean.is_none() { kerf } else { 0.0 };
@@ -214,11 +237,19 @@ impl Law<'_, '_, '_> {
             if dx * dx + dy * dy < (kerf - 1e-7).powi(2) || !self.in_stock(q) {
                 return false;
             }
-            let own = self.rest.less_partial(q, self.rest.surface_before(q, upto), partial.as_ref().map(|c| &c[..]));
+            let own = self.rest.surface_before(q, upto);
             if own <= h0 {
                 return false;
             }
-            let surface = self.lower(q, own, ahead);
+            // The run is read last: an arc's costs one look at each chord.
+            let left = self.lower(q, own, ahead);
+            if left <= h0 {
+                return false;
+            }
+            let surface = if end { left } else { self.less_run(m, i, run, q, left) };
+            if surface <= h0 {
+                return false;
+            }
             // An axis with no direction is law (c)'s to name (#5645).
             matches!(on_sample(Slot::Open, lean, Some(band), self.grow, dx, dy, h0, surface, false), Slot::Stock | Slot::Part)
         })

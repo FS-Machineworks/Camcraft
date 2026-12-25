@@ -195,8 +195,89 @@ fn a_leaning_holder_in_open_stock_is_named() {
     let tool = stack(5.0, 6.0, 12.0);
     // Levels of 5 mm, each within the flutes: law (c4) has no word here.
     let deep = hits(&lean(&[35.0, 30.0, 25.0, 20.0, 15.0]), &tool);
-    assert!(deep.contains(&8) && deep.contains(&10), "the feeds at Z 20 and Z 15: {deep:?}");
+    // The lean lowers the holder's edge by R sin 10 = 2.1 mm: it stands at
+    // Z 38.7 with the tip at Z 25, so the plunge to that level is the first.
+    assert_eq!(deep, vec![5, 6, 7, 8, 9, 10], "plunges and feeds");
     assert_eq!(hits(&lean(&[35.0]), &tool), NONE, "5 mm deep: the holder is over the top");
+}
+
+/// Three clean levels, Z 35, 30 and 25, and no rapid out: move 7 is next.
+/// The holder's bottom is 16 mm over the tip, so it is at Z 41 there.
+fn down_to_25() -> Vec<Move> {
+    let mut m = one_slot(&[35.0, 30.0, 25.0]);
+    m.pop();
+    assert_eq!(hits(&m, &stack(5.0, 6.0, 20.0)), NONE);
+    m
+}
+
+#[test]
+fn a_ramp_that_takes_the_holder_into_open_stock_is_named() {
+    let tool = stack(5.0, 6.0, 20.0);
+    let mut down = down_to_25();
+    down.push(mv(MoveKind::Feed, (10.0, 0.0, 25.0), (-10.0, 0.0, 20.0)));
+    assert_eq!(hits(&down, &tool), vec![7]);
+    // Up and out of the stock: at its end the holder is over the top, so
+    // only a reading along the ramp names it.
+    let mut up = down_to_25();
+    up.push(mv(MoveKind::Plunge, (10.0, 0.0, 25.0), (10.0, 0.0, 20.0)));
+    up.push(mv(MoveKind::Feed, (10.0, 0.0, 20.0), (-10.0, 0.0, 26.0)));
+    assert_eq!(hits(&up, &tool), vec![7, 8]);
+}
+
+#[test]
+fn a_helix_that_takes_the_holder_into_open_stock_is_named() {
+    // A half-turn of radius 10 about the origin, there and back.
+    let (east, west) = ((10.0, 0.0), (-10.0, 0.0));
+    let turn = |from: (f64, f64), to: (f64, f64), z0: f64, z1: f64| {
+        mv(MoveKind::Feed, (from.0, from.1, z0), (to.0, to.1, z1)).with_arc(Point2::new(0.0, 0.0), from == east)
+    };
+    let mut m = vec![mv(MoveKind::Rapid, (10.0, 0.0, 50.0), (10.0, 0.0, 45.0))];
+    let (mut a, mut b, mut z0) = (east, west, 45.0);
+    for z in [35.0, 30.0, 25.0] {
+        m.push(mv(MoveKind::Plunge, (a.0, a.1, z0), (a.0, a.1, z)));
+        m.push(turn(a, b, z, z));
+        std::mem::swap(&mut a, &mut b);
+        z0 = z;
+    }
+    // The holder ends 8 mm short of the block's walls: law (c) has no sample.
+    let tool = stack(5.0, 6.0, 12.0);
+    assert_eq!(hits(&m, &tool), NONE, "the three level turns");
+    m.push(turn(a, b, 25.0, 20.0));
+    assert_eq!(hits(&m, &tool), vec![7]);
+}
+
+/// A post that stands whole inside the kerf of the feed: the shank, wider
+/// than the cutter, gets to it before the flutes do. On an arc as on a
+/// straight feed, the part of the kerf still ahead of the tip stands.
+#[test]
+fn a_post_ahead_in_the_kerf_is_met_on_an_arc_as_on_a_straight_feed() {
+    let block = sq(-40.0, -40.0, 40.0, 40.0);
+    let tool = stack(7.0, 60.0, 7.0);
+    let cx = VerifyContext {
+        region: &block,
+        stock: Some(&block),
+        tool: &tool,
+        mode: Mode::Area,
+        stock_top_z: TOP,
+        clearance_z: 50.0,
+        gouge_tol: 0.01,
+        z_tol: 0.05,
+        ..Default::default()
+    };
+    // The shank starts 10 mm over the tip, at Z 25. The post is 8 mm square.
+    let run = |feed: Move, top: f64| {
+        let down = mv(MoveKind::Rapid, (feed.from.x, feed.from.y, 50.0), (feed.from.x, feed.from.y, 15.0));
+        let path = Toolpath { moves: vec![down, feed], ..Toolpath::default() };
+        let stands = ([-4.0, 16.0, 4.0, 24.0], top);
+        shank_hits(&super::open_ground::verify_after_clearing(&path, &cx, [-40.0, -40.0, 40.0, 40.0], stands))
+    };
+    let straight = || mv(MoveKind::Feed, (-20.0, 20.0, 15.0), (20.0, 20.0, 15.0));
+    let arc = || mv(MoveKind::Feed, (-20.0, 0.0, 15.0), (20.0, 0.0, 15.0)).with_arc(Point2::new(0.0, 0.0), false);
+    assert_eq!(run(straight(), 40.0), vec![1], "straight");
+    assert_eq!(run(arc(), 40.0), vec![1], "arc");
+    // A post that ends under the shank is the flutes' to cut.
+    assert_eq!(run(straight(), 24.0), NONE, "straight, low post");
+    assert_eq!(run(arc(), 24.0), NONE, "arc, low post");
 }
 
 /// The report's shape: no finding may depend on how far a wall stands.
