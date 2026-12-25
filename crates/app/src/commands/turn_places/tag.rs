@@ -77,9 +77,12 @@ pub(super) fn some_stay(world: &World, op: &Operation, part: &Part) -> bool {
 }
 
 /// Whether a turn of its setup moves a body that the operation can cut, and
-/// whether one stays: a fixture. With both, the places go along and ask.
+/// whether one stays: a fixture. With both, the places go along and ask. The block
+/// of the setup can name a fixture while the part is in the carried box, so the
+/// bodies in that box are read too.
 pub(super) fn turn_with_setup(world: &World, op: &Operation) -> (bool, bool) {
-    let names = can_cut(world, op);
+    let mut names = can_cut(world, op);
+    names.extend(bodies::in_carried_box(world, op));
     let fixtures = names.iter().filter(|n| tagged_now(world, n)).count();
     (fixtures == 0 || fixtures < names.len(), fixtures > 0)
 }

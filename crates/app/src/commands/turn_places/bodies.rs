@@ -105,6 +105,14 @@ fn parts_with_share(world: &World, stock: &str) -> Vec<String> {
     parts.map(|(n, _)| n).filter(|n| shares(world, n, stock)).collect()
 }
 
+/// The bodies without a tag in the carried box of an operation on the stock, where
+/// the box names no part. The block of its setup can name a different body, so
+/// [`can_cut`] can be without them (#8952).
+pub(super) fn in_carried_box(world: &World, op: &Operation) -> Vec<String> {
+    let carried = carried_stock(world, op.setup.as_deref()).filter(|n| op.src == SrcRef::Stock && names_none(world, n));
+    carried.map_or_else(Vec::new, |n| parts_with_share(world, &n))
+}
+
 fn shares(world: &World, body: &str, stock: &str) -> bool {
     model::find_by_name(world, body).zip(model::find_by_name(world, stock)).is_some_and(|(e, block)| has_share(world, &e, stock, &block))
 }
@@ -225,9 +233,7 @@ impl Lay {
         let at = |n: String| { let at = lies(world, &n); (n, at) };
         let fixtures: Vec<_> = model::model_entities(world).into_iter().filter(|(_, e)| model::is_fixture(world, e)).map(|(n, _)| n).collect();
         let mut others: Vec<_> = fixtures.iter().filter(|n| stocks.iter().any(|(stock, ..)| sunk(world, n, stock))).cloned().map(at).collect();
-        if op.src == SrcRef::Stock && let Some(carried) = carried_stock(world, op.setup.as_deref()).filter(|n| names_none(world, n)) {
-            others.extend(parts_with_share(world, &carried).into_iter().map(at));
-        }
+        others.extend(in_carried_box(world, op).into_iter().map(at));
         let bodies: Vec<_> = names.into_iter().map(at).collect();
         let tagged = bodies.iter().chain(&others).map(|(n, _)| n).filter(|n| tagged_now(world, n)).cloned().collect();
         let turned = alignment(world, op.setup.as_deref()).is_some();

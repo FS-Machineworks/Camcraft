@@ -67,6 +67,15 @@ bodies asks, and a tag moves a body in a turned setup. So a tag or an untag of e
 of them asks too, and a paste after it (`bodies::cuts_unnamed`, `Lay::moved`).
 Where a body lies has one answer for the move and for the tag (`in_block.rs`).
 
+A turn reads the bodies in that box too (`bodies::in_carried_box`). The block of the
+setup can be made from a body that is a fixture now, while the part is in the box.
+Then the places go along with the part and the user is asked. Without this the
+places stayed, with no note, and the program was posted.
+
+**A soft jaw asks one time.** Its solid has a share of the block, so its tag in a
+turned setup asks for each operation on that block. Nothing in the document says
+that it is not the part, and its move asks for the same reason (#8906).
+
 **The folders.** A tag marks the pattern folders of the turned setups with a
 member that the tag moves, and not each folder as a turn of the body does, for
 the same reason.
