@@ -318,8 +318,8 @@ fn proved_points_after_the_last_part_are_refused_by_name() {
 }
 
 /// Law (#7800): a lap with line parts at a depth over the floor (0.3, with
-/// its leads) writes each line move at that depth, and the moves of the
-/// finish lap are joined.
+/// its leads) writes each line move and each arc move of the lap at that
+/// depth, and the moves of the finish lap are joined.
 #[test]
 fn the_line_moves_of_a_lap_over_the_floor_are_at_its_depth() {
     const UP: f64 = 0.3;
@@ -328,14 +328,59 @@ fn the_line_moves_of_a_lap_over_the_floor_are_at_its_depth() {
     let pts = up(stadium());
     let parts = lap_parts(&pts);
     let f = FinishStep::new(run(up(a)), FinishRun::with_parts(pts, parts).unwrap(), run(up(c))).unwrap();
+    let n_in = f.lead_in().parts().len();
+    let n_lap = f.lap().parts().len();
     let out = emit(&plan_from(PlanePoint::new(start(), UP).unwrap(), f)).unwrap();
     let moves = &out.path.moves[out.finish_moves[0].clone()];
-    let lines: Vec<_> = moves.iter().filter(|m| m.arc.is_none()).collect();
-    assert!(lines.len() >= 3, "the line moves of the walls: {lines:?}");
-    for m in lines {
-        assert!((m.from.z - (FLOOR + UP)).abs() < 1e-9 && (m.to.z - (FLOOR + UP)).abs() < 1e-9, "at the depth of its run: {m:?}");
+    let lap = &moves[n_in..n_in + n_lap];
+    assert!(lap.iter().filter(|m| m.arc.is_none()).count() >= 3 && lap.iter().any(|m| m.arc.is_some()), "the lines of the walls and the arcs of the ends: {lap:?}");
+    for m in lap {
+        assert!((m.from.z - (FLOOR + UP)).abs() < 1e-9 && (m.to.z - (FLOOR + UP)).abs() < 1e-9, "a line or an arc at the depth of its run: {m:?}");
     }
     for w in moves.windows(2) {
         assert!((w[0].to.x - w[1].from.x).hypot(w[0].to.y - w[1].from.y).hypot(w[0].to.z - w[1].from.z) < 1e-6, "moves are joined: {w:?}");
     }
+}
+
+/// Law (#7800): a proved point 0.004 off its line part, inside the fit
+/// tolerance 0.005, is replaced by the line: the lap is written, one G1
+/// move for each line part.
+#[test]
+fn a_line_part_within_the_fit_tolerance_of_its_points_is_written() {
+    let mut pts = stadium();
+    let parts = lap_parts(&pts);
+    let q = pts[5];
+    pts[5] = PlanePoint::new(p(q.at().x - 0.004, q.at().y), q.depth()).unwrap();
+    let f = changed_lap(pts, parts.clone());
+    let n_in = f.lead_in().parts().len();
+    let out = emit(&plan_at(start(), f)).unwrap();
+    let moves = &out.path.moves[out.finish_moves[0].clone()];
+    let lines = moves[n_in..n_in + parts.len()].iter().filter(|m| m.arc.is_none()).count();
+    assert_eq!(lines, parts.iter().filter(|x| x.is_line()).count(), "one G1 move for each line part");
+}
+
+/// #7800: a lap from (20, 0) counter-clockwise that ends on an arc: a
+/// quarter circle R10 about (10, 0), a wall at Y 10, a half circle R10
+/// about (-10, 0), a wall at Y -10 and a quarter circle back to (20, 0).
+fn pill() -> Vec<PlanePoint> {
+    let mut lap = circle(p(10.0, 0.0), 10.0, 0.0, PI / 2.0, 0.0, 180);
+    let mut more = |v: Vec<PlanePoint>| lap.extend(v.into_iter().skip(1));
+    more(line(p(10.0, 10.0), p(-10.0, 10.0)));
+    more(circle(p(-10.0, 0.0), 10.0, PI / 2.0, PI, 0.0, 360));
+    more(line(p(-10.0, -10.0), p(10.0, -10.0)));
+    more(circle(p(10.0, 0.0), 10.0, -PI / 2.0, PI / 2.0, 0.0, 180));
+    lap
+}
+
+/// Law (refusal `FINISH_ARC_FIT`, #7800): proved points after the end of a
+/// last part that is an arc are refused by the arc's name.
+#[test]
+fn proved_points_after_a_last_arc_part_are_refused_by_its_name() {
+    let mut pts = pill();
+    let parts = lap_parts(&pts);
+    assert!(parts.iter().any(FitPart::is_line) && parts.last().is_some_and(|x| !x.is_line()), "a lap with lines that ends on an arc: {parts:?}");
+    assert!(emit(&plan_at(start(), changed_lap(pts.clone(), parts.clone()))).is_ok(), "the lap as fitted is written");
+    pts.extend([p(23.0, 0.0), p(20.0, 0.0)].map(|q| PlanePoint::flat(q).unwrap()));
+    let r = emit(&plan_at(start(), changed_lap(pts, parts))).map(|_| ()).unwrap_err();
+    assert_eq!((r.reason(), r.step()), (FINISH_ARC_FIT, Some(1)));
 }

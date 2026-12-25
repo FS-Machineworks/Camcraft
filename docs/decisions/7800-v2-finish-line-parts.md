@@ -35,7 +35,9 @@ motion `kernel_emit::finish_tests::a_finish_lap_with_straight_walls_becomes_one_
 `a_part_that_ends_on_no_proved_point_is_refused_by_name`,
 `an_arc_part_off_its_proved_points_among_lines_is_refused_by_name`,
 `an_arc_part_that_ends_on_no_proved_point_is_refused_by_name`,
-`proved_points_after_the_last_part_are_refused_by_name` and
+`proved_points_after_the_last_part_are_refused_by_name`,
+`proved_points_after_a_last_arc_part_are_refused_by_its_name`,
+`a_line_part_within_the_fit_tolerance_of_its_points_is_written` and
 `the_line_moves_of_a_lap_over_the_floor_are_at_its_depth`. The laws of
 #7613 run unchanged on round laps, and assert that a round lap has no line
 part.
