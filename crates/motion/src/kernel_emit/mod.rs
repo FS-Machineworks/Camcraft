@@ -39,6 +39,8 @@ mod entry_arcs;
 #[cfg(test)]
 mod entry_tests;
 #[cfg(test)]
+mod finish_line_tests;
+#[cfg(test)]
 mod finish_tests;
 mod pen;
 #[cfg(test)]
