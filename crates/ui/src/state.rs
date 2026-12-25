@@ -18,7 +18,7 @@ use crate::shortcut_keys::chord;
 
 use camcraft_app::commands::{
     ActivateSetup, SetSetupRelative, SetSetupStockSource, AddTool, HolderPick, ApplyCuttingData, ChangeOperationKind, ChangeTool, CommandError, CreateOperation,
-    ClearToolpath, DeleteFixture, DeleteOperation, DeleteSetup, DeleteTool,
+    ClearToolpath, DeleteFixture, DeleteOperation, DeleteTool,
     EditOperationLinks, EditOperationParams, History,
     MoveModel, PasteOperation, MarkOperationReviewed, RenameOperation, ReorderOperation, RepairModel,
     SetFixtureFixed, SetOperationSetup, SetToolNumber, SetUnits, SetWcsOrigin,
@@ -33,7 +33,7 @@ use camcraft_app::operation::{
 };
 use camcraft_app::schema::{ColorVision, Location, Operation as OperationDef, PostRef, ThemeRef};
 use camcraft_app::sketch_recipe::SketchRecipe;
-use camcraft_app::geometry::stock_axis::{StockAxis, stock_axis_of};
+use camcraft_app::geometry::stock_axis::{StockAxis, stock_axis_of, stock_axis_rot};
 use camcraft_app::stock::StockShape;
 use camcraft_app::stock_fit::FitKind as StockFitKind;
 use camcraft_app::tools::{Tool, ToolKind, catalog};
@@ -712,6 +712,8 @@ pub enum CommandKind {
         name: Option<String>,
         datum_from: Option<String>,
     },
+    /// "New setup": one more, also beside the unnamed one of an older project.
+    AddSetup { carry: bool },
     FinishGuidedSetup,
     DeleteSetup(String),
     /// Move the active-setup cursor. Inert for every stamp - it decides
@@ -1071,7 +1073,7 @@ pub enum CommandKind {
 
 #[path = "state_ui_drafts.rs"]
 mod ui_drafts;
-pub use ui_drafts::{FixtureUi, ModelUi, OpUi, RepairUi, SetupsUi, StockUi, WcsUi};
+pub use ui_drafts::{FixtureUi, ModelUi, OpUi, RepairUi, SetupsUi, StockEdit, StockUi, WcsUi};
 
 #[path = "state_geo_chips.rs"]
 mod geo_chips;
@@ -1367,18 +1369,12 @@ pub struct State {
     pub field_mode: Option<(bool, bool, u64)>,
     /// M7.2 D: the machined stock's mesh, one extraction per field view.
     pub stock_mesh: camcraft_app::stock_export::MeshCache,
-    /// The open ribbon section dropdown (M6.2): while `Some`, that
-    /// section's overflow button stands pressed and its folded kinds
-    /// draw as a popup column. View state like the sim's playhead -
+    /// The open menu of an operation family on the ribbon (M6.2): its
+    /// "More" button and its caption open it. View state like the sim's playhead -
     /// not undoable, not saved; the ribbon's draw retires it when a
     /// machine or document change takes the section away.
     pub ribbon_more: Option<camcraft_app::operation::Section>,
-    /// The View door's open flag. At most one ribbon dropdown is open.
-    pub ribbon_view_open: bool,
-    /// The Theme door's open flag (#441): the same dropdown law as
-    /// `ribbon_view_open` - a frame fact, one door open at a time.
-    pub ribbon_theme_open: bool,
-    /// #5500: the ribbon's workflow tab and mode list (view state).
+    /// #5500: the ribbon's fold, search and machine type list (view state).
     pub ribbon_view: crate::ribbon_tabs::RibbonView,
     /// #2384: the start page is up, opened over this `doc_version`; a
     /// changed document closes it (`egui_app::home::is_open`). View state.
@@ -1390,9 +1386,6 @@ pub struct State {
     pub show_start_tip: bool,
     /// #7552: reopen the last open saved project at startup.
     pub reopen_last_project: bool,
-    /// The open recent-files drop-down (#662) under the Open (projects)
-    /// or Model (models) button - the same door law, one open at a time.
-    pub ribbon_recent_open: Option<camcraft_app::recent::RecentKind>,
     /// The recent projects and models (#662): user preference state,
     /// never document state and never on the history.
     pub recent: camcraft_app::recent::RecentFiles,
@@ -1460,7 +1453,7 @@ pub struct State {
     pub(crate) update_watcher: crate::update_check::UpdateWatcher,
     /// The dock's closable panels as of this frame (see [`PanelsOpen`]).
     pub panels_open: PanelsOpen,
-    /// The View door's pending dock ask (see [`LayoutRequest`]).
+    /// The pending dock ask of View > Panels (see [`LayoutRequest`]).
     pub layout_request: Option<LayoutRequest>,
     /// #2339: the saved panel arrangements. Application settings like the
     /// theme - the screen's, never the project file's.
@@ -1827,7 +1820,7 @@ impl State {
     }
 
     pub(crate) fn refuse(&mut self, scope: ErrorScope, msg: String) {
-        self.status.clone_from(&msg);
+        let msg = msg.replacen("invalid parameters: ", "", 1); self.status.clone_from(&msg); // no developer's lead for the user
         // The page's draft as the next frame will show it: a document
         // bump earlier in this drain re-mirrors now, not after the
         // snapshot (else the re-mirror would read as a user edit).
@@ -2481,17 +2474,9 @@ impl State {
             CommandKind::CreateSetup { name, datum_from } => {
                 self.create_setup(name.as_deref(), datum_from.as_deref());
             }
+            CommandKind::AddSetup { carry } => self.add_setup(carry),
             CommandKind::FinishGuidedSetup => self.finish_guided_setup(),
-            CommandKind::DeleteSetup(name) => match DeleteSetup::new(&self.world, &name) {
-                Ok(command) => {
-                    self.history.execute(&self.world, command);
-                    self.doc_version += 1;
-                    *self.status = format!("deleted setup {name}");
-                }
-                Err(err) => {
-                    self.refuse(ErrorScope::Setup, format!("setup not deleted: {err}"));
-                }
-            },
+            CommandKind::DeleteSetup(name) => self.delete_setup_named(&name),
             CommandKind::ActivateSetup(name) => {
                 match ActivateSetup::new(&self.world, name.as_deref()) {
                     Ok(command) => {

@@ -10,10 +10,6 @@ impl State {
     /// Dismiss the current properties page without changing the document.
     /// Clear selection so pane_target cannot reopen a selected operation.
     pub(crate) fn close_property_editor(&mut self) {
-        // #8276: a closed Stock page opens again on the document's values.
-        if matches!(self.pane_target(), UiTarget::Stock) && !self.read_stock_ui() {
-            self.stock_ui.reset_stock();
-        }
         self.ui_target = UiTarget::None;
         // The edits of an operation page are applied, not dropped. A selected
         // operation would still be the page here: the draft knows its own.

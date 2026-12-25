@@ -983,7 +983,7 @@ pub fn verification_report_by(world: &World, voice: &dyn Fn(Option<&str>) -> pos
     // #319: a feed into carried material outside a setup's declared stock is not verified.
     gate.add(K::CarriedStock, crate::operation::carried_problems(world));
     gate.add(K::CopiedStock, crate::setup_stock_copy::program_problems(world)); // #8078: a copy its source outgrew
-
+    gate.add(K::ProposedStock, crate::stock_proposal::program_problems(world)); // a stock that nobody stated
     // The limit check (M2.3 D), each op against the machine its own
     // setup mounts (#388): one block per machine, the program's order.
     gate.add(K::MachineLimits, mounts::machine_problems(world));
@@ -1013,7 +1013,7 @@ pub fn verification_report_by(world: &World, voice: &dyn Fn(Option<&str>) -> pos
     // #321: a carried setup's fixtures against the body it is entered
     // with - workholding modelled into material the program carries in.
     gate.add(K::CarriedFixture, crate::fixture_carried::carried_fixture_problems(world));
-
+    gate.add(K::FixtureStack, crate::fixture_stack::stack_problems(world)); // #8329: a fixture modelled over a gap
     // The in-process measurement ask (M5.3 D): a Part op's probe
     // budget is a claim about the FINISHED part, and the finished
     // part is the program's blades composed - so it is judged here,

@@ -1,7 +1,6 @@
 //! #8935: a number that is typed for one operation, setup, fixture or
 //! machine never lands in the one that takes the page without a press; it
-//! is said when it is left behind. The guard at the end goes red when a page
-//! that edits a named thing draws a number field that no thing owns.
+//! is said when it is left behind.
 //! Gate map: covers ui::egui_app::fields, ui::egui_app::pages, ui::egui_app::fixtures_page,
 //! ui::egui_app::setup_pages, ui::egui_app::machine_editor, ui::egui_app::machines_window,
 //! ui::egui_app::operation_graph.
@@ -9,14 +8,16 @@
 //! document; no HSMWorks material involved.
 
 use camcraft_app::commands::CreateOperation;
-use camcraft_app::operation::{KIND_COUNT, OpType, SrcRef, seed_params};
+use camcraft_app::operation::{OpType, SrcRef, seed_params};
 use camcraft_app::setup;
 use egui::accesskit::Role;
 use egui_kittest::kittest::{NodeT, Queryable};
 
 use super::super::*;
-use crate::egui_app::fields::owner::guard;
-use crate::state::{CommandKind, FixtureUi, SetupPage, ToolEditorTab, UiTarget};
+use crate::state::{CommandKind, FixtureUi, SetupPage, UiTarget};
+
+#[path = "number_owner_guard.rs"]
+mod guards;
 
 type H = Harness<'static, ShellUi>;
 type Go = fn(&mut H);
@@ -83,7 +84,10 @@ fn never_lands(h: &mut H, label: &str, window: bool, owner: &str, way: &str, go:
     type_in(h, label, window);
     go(h);
     h.run_steps(4);
-    assert!(status(h).contains(&format!("{owner}: {LEFT}")), "{way}, {label}: {}", status(h));
+    // An operation page takes the number before it is left (`op_draft`): it
+    // lands where it was typed. Each other page says that it was dropped.
+    let said = [format!("{owner}: {LEFT}"), format!("{owner}: 1 edit applied")];
+    assert!(said.iter().any(|w| status(h).contains(w)), "{way}, {label}: {}", status(h));
     press(h, egui::pos2(3.0, 1397.0));
     let on: Vec<_> = fields(h, window).into_iter().filter(|(.., v)| v.contains(TYPED)).collect();
     assert!(on.is_empty(), "{way}, {label}: the number is on {on:?}");
@@ -167,7 +171,7 @@ fn a_number_typed_for_a_setup_never_lands_in_the_next_one() {
         target(&mut h, UiTarget::Wcs);
         never_lands(&mut h, label, false, "Work zero", "the other setup", setup_two);
     }
-    for label in ["Extra material", "Depth"] {
+    for label in ["Add sides", "Depth"] {
         let mut h = setups();
         target(&mut h, UiTarget::Stock);
         never_lands(&mut h, label, false, "Stock", "the other setup", setup_two);
@@ -180,6 +184,26 @@ fn a_number_typed_for_a_setup_never_lands_in_the_next_one() {
     });
 }
 
+/// Close by a screen reader or an agent ends no field: a number that is still
+/// typed is not applied, and it is said. One that was ended is the stock's.
+#[test]
+fn a_number_that_is_typed_when_the_stock_page_closes_is_said() {
+    for ended in [false, true] {
+        let mut h = setups();
+        target(&mut h, UiTarget::Stock);
+        type_in(&mut h, "Add sides", false);
+        if ended {
+            h.key_press(egui::Key::Enter);
+            h.run_steps(3);
+        }
+        h.state_mut().state.close_property_editor();
+        h.run_steps(4);
+        assert_eq!(status(&h).contains(&format!("Stock: {LEFT}")), !ended, "{}", status(&h));
+        target(&mut h, UiTarget::Stock);
+        assert_eq!(fields(&h, false).iter().any(|(.., v)| v.contains(TYPED)), ended, "the page opens on the stock as it is");
+    }
+}
+
 /// Open puts a document in the blank tab: the same tab, another document.
 #[test]
 fn a_number_typed_in_the_blank_tab_never_lands_in_the_document_that_opens() {
@@ -189,6 +213,53 @@ fn a_number_typed_in_the_blank_tab_never_lands_in_the_document_that_opens() {
         h.state_mut().state.adopt_loaded_document(camcraft_app::project::LoadedDocument::blank());
         target(h, UiTarget::Stock);
     });
+}
+
+/// Type in the tab that is open, go to the tab `to` and back: the number is on
+/// no field there, and it is on its own one here. The switch waits for the
+/// field to end (`State::hold_for_caret`), so the number lands where it was typed.
+fn stays_in_its_tab(h: &mut H, label: &str, window: bool, to: crate::state::DocumentId) {
+    let here = h.state().state.document_id();
+    let typed = |h: &H| fields(h, window).into_iter().filter(|(.., v)| v.contains(TYPED)).count();
+    type_in(h, label, window);
+    for (tab, on) in [(to, 0), (here, 1)] {
+        crate::actions::activate_document(&mut h.state_mut().state, tab);
+        h.run_steps(8);
+        assert_eq!(h.state().state.document_id(), tab);
+        press(h, egui::pos2(3.0, 1397.0));
+        assert_eq!(typed(h), on, "{label}, tab {tab:?}: {}", status(h));
+    }
+}
+
+/// Two tabs that both have the same machine open, or the same page: the
+/// number that is typed in the first one is never put in the second.
+#[test]
+fn a_number_typed_in_one_tab_never_lands_in_the_other_tab() {
+    type Open = fn(&mut H);
+    let stock: Open = |h| target(h, UiTarget::Stock);
+    let editor: Open = |h| {
+        let first = camcraft_app::machine::library::builtins().into_iter().next().unwrap_or_else(|| panic!("a shipped machine")).name;
+        command(h, CommandKind::LoadBuiltinMachine(first));
+        open_machine(h, "a.mch");
+    };
+    for (open, window, label) in [(stock, false, "Depth"), (stock, false, "Add top"), (editor, true, "Axis Z travel max")] {
+        let mut h = setups();
+        open(&mut h);
+        let one = h.state().state.document_id();
+        let pose = model::find_by_name(&h.state().state.world, "Stock").and_then(|e| model::stock_def_of(&h.state().state.world, &e));
+        crate::actions::new_document(&mut h.state_mut().state);
+        h.run_steps(2);
+        command(&mut h, CommandKind::CreateSetup { name: None, datum_from: None });
+        if let Some(shape) = pose {
+            command(&mut h, CommandKind::SetStock { shape, pos: [0.0; 3], yaw_deg: 0.0 });
+        }
+        open(&mut h);
+        let two = h.state().state.document_id();
+        assert_ne!(one, two, "a tab of its own");
+        crate::actions::activate_document(&mut h.state_mut().state, one);
+        h.run_steps(4);
+        stays_in_its_tab(&mut h, label, window, two);
+    }
 }
 
 /// Setup1 with two equal vises, the place form of the first open.
@@ -301,77 +372,4 @@ fn a_number_that_is_answered_says_nothing() {
         target(&mut h, UiTarget::Stock);
         assert!(!status(&h).contains(LEFT), "{key:?}: {}", status(&h));
     }
-}
-
-/// The guard: each page that edits a named thing says whose its fields are.
-#[test]
-fn each_number_field_of_a_named_thing_has_an_owner() {
-    let check = |h: &mut H, page: &str, least: usize| {
-        guard::take(&h.ctx);
-        h.run_steps(2);
-        let (owned, lost) = guard::take(&h.ctx);
-        assert!(lost.is_empty(), "{page}: {} number fields have no owner; draw the page inside fields::owner::owned", lost.len());
-        assert!(owned >= least, "{page}: {owned} number fields drew");
-    };
-    let mut h = operations(OpType::Pocket, 0);
-    let pocket = h.state().state.op_ui.params.clone();
-    for kind in 0..KIND_COUNT {
-        let params = crate::operations::retype(&pocket, kind);
-        for tab in 0..=6 {
-            h.state_mut().state.op_ui.params = params.clone();
-            h.state_mut().state.op_tab = tab;
-            h.run_steps(2);
-            check(&mut h, &format!("kind {kind}, tab {tab}"), 0);
-        }
-    }
-    let mut h = operations(OpType::Pocket, super::super::super::op_tabs::SEC_FEEDS);
-    check(&mut h, "a pocket", 1);
-    h.state_mut().state.debug_op_graph = true;
-    h.state_mut().state.panels_open.operation_graph = true;
-    h.run_steps(4);
-    check(&mut h, "the operation graph", 1);
-
-    let (mut h, _) = vises();
-    check(&mut h, "Fixtures", 1);
-    for (page, t) in [
-        ("Stock", UiTarget::Stock),
-        ("Work zero", UiTarget::Wcs),
-        ("Setup", UiTarget::SetupNode("Setup1".into(), SetupPage::Settings)),
-    ] {
-        target(&mut h, t);
-        check(&mut h, page, 1);
-    }
-    for (page, t) in [("Setups", UiTarget::Setups), ("Model", UiTarget::Model("Block".into())), ("Tool", UiTarget::Tool("EM-0600-4FL".into()))] {
-        target(&mut h, t);
-        check(&mut h, page, 0);
-    }
-    for (page, node) in [("Machine", SetupPage::Machine), ("Post", SetupPage::Post)] {
-        target(&mut h, UiTarget::SetupNode("Setup1".into(), node));
-        check(&mut h, page, 0);
-    }
-    let mut h = machine();
-    check(&mut h, "the machine editor", 1);
-    let mut h = setups();
-    h.state_mut().state.open_tool_in_library("EM-0600-4FL");
-    for tab in [ToolEditorTab::Recipes, ToolEditorTab::Details, ToolEditorTab::Tool] {
-        if let Some(e) = h.state_mut().state.tool_library.as_mut().and_then(|v| v.editor.as_mut()) {
-            e.face.tab = tab;
-        }
-        h.run_steps(4);
-        check(&mut h, &format!("the tool editor, {tab:?}"), 0);
-    }
-    check(&mut h, "the tool editor", 1);
-    let mut h = setups();
-    command(&mut h, CommandKind::LoadBuiltinMachine("Tormach 770MX + microARC 4".into()));
-    command(&mut h, CommandKind::SetupNoseToAxis { setup: "Setup1".into(), value: Some(250.0) });
-    target(&mut h, UiTarget::SetupNode("Setup1".into(), SetupPage::Machine));
-    check(&mut h, "the machine of a setup", 1);
-    let mut h = super::super::tool_cutter_params::cutter_tab();
-    check(&mut h, "the tool shape", 1);
-    let mut h = setups();
-    post_options(&mut h, "Setup1");
-    check(&mut h, "the post of a setup", 1);
-    let (mut h, dir) = machine_file();
-    check(&mut h, "the machine file", 1);
-    let _ = std::fs::remove_dir_all(&dir);
 }

@@ -252,7 +252,7 @@ fn save_with_text_that_is_no_number_says_what_was_not_applied() {
 #[test]
 fn every_command_that_reads_the_page_waits_for_the_typed_number() {
     use crate::egui_app::panes::{Cmd, TABLE};
-    let cmds: Vec<Cmd> = TABLE.iter().map(|r| r.cmd).chain([Cmd::Create(0), Cmd::Copy, Cmd::Paste, Cmd::Quit]).collect();
+    let cmds: Vec<Cmd> = TABLE.iter().map(|r| r.cmd).chain([Cmd::Activate(0), Cmd::Create(0), Cmd::Copy, Cmd::Paste, Cmd::Quit]).collect();
     for cmd in cmds {
         let mut h = pair_page(&CONTOURS);
         type_in(&mut h, "Stock to leave", "0.7");
@@ -276,7 +276,6 @@ fn every_command_that_reads_the_page_waits_for_the_typed_number() {
 fn simulate_by_a_screen_reader_plays_the_typed_number() {
     let mut h = pair_page(&CONTOURS);
     type_in(&mut h, "Stock to leave", "0.7");
-    panes::select_tab(&mut h.state_mut().state, crate::ribbon_tabs::WorkTab::Simulate);
     h.run_steps(2);
     h.get_by_role_and_label(Role::Button, "Simulate").click_accesskit();
     h.run_steps(12);

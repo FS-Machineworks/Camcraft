@@ -17,7 +17,7 @@ pub(super) const READS_THE_PAGE: [&str; 17] = [
 /// returns the document as it stands; the page's edits are not in it until
 /// they are applied.
 #[cfg(test)]
-const LEAVES_THE_PAGE: [&str; 197] = [
+const LEAVES_THE_PAGE: [&str; 198] = [
     "import_model", "get_job", "get_selection", "list_operation_types", "list_tool_catalog", "list_holder_library",
     "set_tool_holder", "add_tool", "edit_tool", "delete_tool", "export_tool_library", "import_tool_library",
     "set_stock", "add_operation", "edit_operation", "detect_holes", "detect_pockets", "delete_operation", "set_tool",
@@ -34,7 +34,7 @@ const LEAVES_THE_PAGE: [&str; 197] = [
     "create_model_group", "rename_model_group", "set_model_group_members", "delete_model_group", "move_model_to_group", "move_model_group", "rotate_model_group",
     "remove_model_from_group", "create_shared_geometry", "rename_shared_geometry", "delete_shared_geometry",
     "list_shared_geometries", "align_model_to_z_plane", "set_tilt_from_face", "set_model_link", "model_brep",
-    "vouch_model_fidelity", "add_builtin_vise", "seat_fixture", "set_vise", "add_accessory", "set_accessory",
+    "vouch_model_fidelity", "add_builtin_vise", "seat_fixture", "confirm_fixture_gap", "set_vise", "add_accessory", "set_accessory",
     "get_tool_cutter_profile", "set_tool_cutter_params", "set_tool_cutter_profile", "create_indexable_mill",
     "set_work_material", "set_stock_material", "suggest_cutting_data", "apply_cutting_data", "get_tool_body",
     "set_tool_body", "set_lathe_tool_body", "attach_tool_body_piece", "remove_tool_body_piece", "set_lathe_insert_zone",

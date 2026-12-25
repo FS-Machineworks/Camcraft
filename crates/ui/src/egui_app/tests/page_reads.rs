@@ -98,7 +98,7 @@ fn every_named_height_has_its_row() {
             found += 1;
         }
     }
-    assert_eq!(found, 27, "the pairs of a kind and a height that its generator names");
+    assert_eq!(found, 75, "the pairs of a kind and a height that a refusal or a finding names");
 }
 
 /// The inch number that the field showed first is the stored number
@@ -118,4 +118,28 @@ fn the_first_inch_number_typed_back_is_the_stored_one() {
     assert_eq!(draft(&h).to_bits(), 0.2f64.to_bits());
     type_digits(&mut h, FIELD, 0, "0.008");
     assert!((draft(&h) - 0.2032).abs() < 1e-9, "another number is that number");
+}
+
+/// Esc closes the command search and the machine type list first: the edits
+/// of the page stay, and the next Esc is the page's.
+#[test]
+fn escape_of_an_open_search_or_list_leaves_the_edits_of_the_page() {
+    for search in [true, false] {
+        let mut h = shell_harness();
+        show(&mut h, SEC_PASSES);
+        type_and_enter(&mut h, "0.7");
+        h.state_mut().state.session_prefs.library.show_machine_type = true;
+        h.run_steps(2);
+        let view = &mut h.state_mut().state.ribbon_view;
+        if search { view.open_search() } else { view.mode_open = true }
+        h.run_steps(3);
+        h.key_press(Key::Escape);
+        h.run_steps(3);
+        let st = &h.state().state;
+        assert!(!st.ribbon_view.search_open && !st.ribbon_view.mode_open, "search {search}: it closed");
+        assert!(st.has_page_edits(), "search {search}: the edits stay: {}", *st.status);
+        h.key_press(Key::Escape);
+        h.run_steps(3);
+        assert!(!h.state().state.has_page_edits(), "search {search}: this Esc is the page's");
+    }
 }

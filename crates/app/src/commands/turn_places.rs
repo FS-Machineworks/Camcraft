@@ -191,9 +191,13 @@ impl Changes {
         let stock_moves = |n: &str| ride(n).is_some();
         let follows = |op: &Operation| match &op.src {
             SrcRef::Entity(n) => n == name || stock_moves(n),
-            SrcRef::Stock => stock_moves(&setup::stock_entity_name(world, op.setup.as_deref())),
+            SrcRef::Stock => stock_moves(&bodies::standing_stocks(world, op.setup.as_deref()).0),
             SrcRef::Selection(items) => items.iter().any(|i| i.entity == name || stock_moves(&i.entity)),
         };
+        // Only the second stock of the operation goes with the body: the two
+        // stocks name different parts, so nothing goes along and the user is asked.
+        let disputed = |op: &Operation| op.src == SrcRef::Stock && !follows(op)
+            && bodies::standing_stocks(world, op.setup.as_deref()).1.is_some_and(|second| stock_moves(&second));
         // A vise or a plate that no operation cuts turns under no pattern
         // folder. Each other body can be a part: its operation can be on the
         // clipboard now, and come back to the folder.
@@ -210,7 +214,7 @@ impl Changes {
             // alignment turns no fixture (`setup_align::pose_in`).
             let a = if fixture || frame == Frame::Document { None } else { alignment(world, op.setup.as_deref()) }.unwrap_or_default();
             Ok(follows(op).then(|| compose(a, compose(delta, inverse(a)))))
-        }, |op| fixture && bodies::cuts(world, op, name, &loose), true)
+        }, |op| if fixture { bodies::cuts(world, op, name, &loose) } else { disputed(op) }, true)
     }
 
     fn collect(world: &World, folders: Folders, change: impl Fn(&Operation) -> Result<Option<Location>, &'static str>, asks: impl Fn(&Operation) -> bool, single_move: bool) -> Result<Self, CommandError> {
@@ -223,6 +227,9 @@ impl Changes {
                 continue;
             }
             let meta = model::operation_meta_of(world, &e);
+            if meta.setup_work_offset_probe && finds_its_target(&op.params) {
+                continue;
+            }
             let mut next = State(op.clone(), meta.clone());
             if let Some(delta) = delta {
                 carry(&name, &mut next.0, &mut next.1.needs_review, delta, &holes::Recognised::of(world, &op))?;
@@ -272,6 +279,14 @@ fn stores_places(params: &OpParams) -> bool {
 fn vertical(delta: Location) -> Option<bool> {
     let axis = quat_rotate_point(delta.rot, Point3::new(0.0, 0.0, 1.0));
     (axis.x.hypot(axis.y) < 1e-10 && (axis.z.abs() - 1.0).abs() < 1e-10).then_some(axis.z < 0.0)
+}
+
+/// #8684: the probe of "Probe work offset" as the setup makes it. Each
+/// generation puts its target on the stock top again (`operation::job`), so
+/// it has no place to carry. A user can edit the mode and the direction.
+fn finds_its_target(params: &OpParams) -> bool {
+    use crate::probing::{ProbeDir, ProbeMode};
+    matches!(params, OpParams::Probe { mode: ProbeMode::Face, dir: ProbeDir::ZNeg, .. })
 }
 
 fn carry_points(params: &mut OpParams, delta: Location) -> Result<(), &'static str> {

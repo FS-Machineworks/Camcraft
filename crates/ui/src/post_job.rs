@@ -280,18 +280,12 @@ impl State {
         // The pages that the click left: their edits first. A refusal keeps
         // the user there, and drops what the click queued.
         self.settle_left_pages();
-        while let Some(action) = self.pending.pop_front() {
-            // A number that is still being typed is on the screen and not in
-            // the draft: let its field end first (a drawn frame), then run the
-            // command. Two drains without a draw hold both times.
-            if self.op_page.typing && crate::op_draft::needs_the_page(&action, &self.op_ui.name).is_some() {
-                self.pending.push_front(action);
-                self.op_page.end_typing = true;
-                break;
-            }
-            let _span = crate::frame_cost::span("commands/run");
-            self.run(action);
+        if self.run_queue() {
+            return;
         }
+        // What waited for a field to commit goes after the edit that it made.
+        self.release_held_for_caret();
+        self.run_queue();
     }
 
     /// The non-interactive drain also lands completed posts. Interactive
