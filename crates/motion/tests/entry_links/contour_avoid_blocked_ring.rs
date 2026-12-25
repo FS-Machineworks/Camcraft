@@ -160,6 +160,13 @@ fn a_ring_after_a_blocked_ring_is_safe_for_arc_ramp_and_helix_transitions() {
                         let p = ContourParams { lead, ..params(Some(transition), pass, height) };
                         let t = contour_avoid(&squares(), &p, &item_over(square, 1.0, 42.0)).unwrap();
                         assert_safe(&label, &t);
+                        // The upper limits above hold for an empty path too: the free
+                        // square must be cut on every level. The dive planes are not read.
+                        let [lo, hi] = SQUARES[1 - square];
+                        for z in LEVELS {
+                            let cut = t.moves.iter().any(|m| m.kind == MoveKind::Feed && (m.to.z - z).abs() < 1e-9 && m.to.x > lo - 10.0 && m.to.x < hi + 10.0);
+                            assert!(cut, "{label}: no feed ends at Z{z} over the free square");
+                        }
                     }
                 }
             }
