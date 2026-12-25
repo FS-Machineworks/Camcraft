@@ -91,8 +91,12 @@ that name is the record of the slot only.
   that builds for you uses your slot.
 - A review slot does not replace the build lease: a review with a local
   build holds the two.
-- An exit code 1 (the broker is down), or no `coor`: count the `cargo`
-  processes of section 1. Build only when the count is under `LIMIT`.
+- Exit 5: no slot is free; do not build (`--wait` keeps a place in the
+  line). Exit 1 with `unknown_host`: the label is wrong; correct it, do
+  not build.
+- An exit code 1 from a failed connection (the broker is down), or no
+  `coor`: count the `cargo` processes of section 1. Build only when the
+  count is under `LIMIT`.
 
 ## 4. Declare the level in one line
 

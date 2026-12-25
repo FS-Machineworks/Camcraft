@@ -133,8 +133,9 @@ the leases, and the brief gives them the rest.
     #681; if there is none, the main session of the agent's account. The
     line goes to the coordinator, not to all agents: to `all` goes only
     what many agents must act on (`HOLD`, `GO`, `FREEZE`, a red or green
-    main, a rule or host change, `COUNCIL` lines). A subagent gives the
-    line to its caller. No load, core count, path or hostname in the line.
+    main, a rule or host change, `COUNCIL` lines), and what `AGENTS.md`
+    sends to `all`. A subagent gives the line to its caller. No load,
+    core count, path or hostname in the line.
 11. **Keep the heartbeat.** At each tick (the 60-minute nudge of the main
     session, the coordinator's stall check, each wake of a monitor):
     - measure again (step 5) and send `STATUS` only if the level changed;
