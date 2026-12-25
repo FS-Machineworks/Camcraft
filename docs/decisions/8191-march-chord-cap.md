@@ -18,8 +18,9 @@ They are not only added points: the march grows its step again after a
 refinement, so the points after one fall elsewhere on the same curve. On the
 issue's five held roof jobs that is 4 to 8 % more chords. On a whole 90 mm
 rippled relief it is 35 % more for Radial and 28 % more for Spiral. On a
-dense mesh it is higher: at tolerance 0.05 the feeds of a smooth R10 dome go up
-23 % (Radial), 20 % (Flow) and 43 % (Contour, Project). At 0.02 mm or
+dense mesh, a smooth R10 dome at tolerance 0.05, the feeds with the cap are 25 %
+(Radial), 22 % (Flow) and 40 % (Contour, Project) more than with the cap lifted
+(read on `main` `4c146ba9c5`). At 0.02 mm or
 finer, and with a stated chord tolerance of 0.005 mm or finer, the budget is
 the same number and no move changes. `stamp_8191.rs` salts only the
 operations whose budget the cap lowers, 5-Axis Flow included, so only their
@@ -45,11 +46,16 @@ is fitted to the whole curve, not tested at one point. The panel's hint for
 an automatic chord tolerance still says a quarter of the cusp height; that
 is true for the rings only, as it was for the raster before.
 
-The cap bounds the midpoint test only. At a coarse tolerance deeper chords
-remain inside an interval: at 0.75 on a smooth R10 dome a sphere probe read
-0.047 to 0.082 mm into the part (Radial 0.0824, Flow 0.0672, Spiral and
-Morphed Spiral 0.0472; Parallel 0.0604, capped before this change). The
-program check keeps its 0.01 mm limit for such a job; it was not run on the
-probe jobs.
+The cap bounds the tests at the middle of a step: the middle of the curve and
+of the chord (#8208). At a coarse tolerance it needs #8118 too, which puts the
+last chord of a run under the same test. On a smooth R10 dome (10176 facets,
+ball R 1.5875, automatic stepover, depth into the exact sphere) a probe on
+`main` `4c146ba9c5` read at most 0.0069 mm at tolerance 0.75 and at 0.05
+(Radial, Flow, Spiral, Morphed Spiral, Parallel; Contour and Project 0.0028).
+That is one dome, not a proof for each part, and the program check was not run
+on these jobs.
+
+History: the review of #8323 read up to 0.082 mm into such a dome (Radial,
+tolerance 0.75) on head `5df4f82952`, which had neither #8118 nor #8208.
 
 **To change later:** one constant and one function.
