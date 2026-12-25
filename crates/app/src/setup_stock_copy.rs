@@ -22,7 +22,9 @@
 //! - **Only missing material holds the post.** A copy that is larger than
 //!   the source stock is the safe side for a path. It is not for the touch of
 //!   "Probe work offset" (#8830): a touch that expects the stock above the
-//!   source stock sets the offset wrong, so it holds the post too. Above a
+//!   source stock sets the offset wrong, so it holds the post too. The same
+//!   for the own old block of a setup that takes what an earlier one leaves:
+//!   the way out of the first hold can lead there. Above a
 //!   stock that the user stated, that touch gets a note with both heights: the
 //!   stated stock can be a different piece.
 //! - **The blocks are compared, not what the cuts leave.** Material that
@@ -142,28 +144,46 @@ fn is_copy(world: &World, name: &str) -> bool {
     setup_stock::effective(world, name) == Some(StockSource::Own) && !setup_stock::has_declared_stock(world, Some(name))
 }
 
-/// Why the touch of the work-offset probe of `user` expects the copy in
-/// `name` where the source stock has no material, if it does. The generated
-/// path is read, so a probe that aims at what the earlier cuts leave passes. A
-/// new block in a different hold is not the piece of the source stock.
-fn probe_problem(world: &World, name: &str, user: &str) -> Option<String> {
-    if !is_copy(world, name) {
+/// Why the touch of the work-offset probe of `user` expects an old block above
+/// the stock that the program has there, if it does. The old block is the
+/// unedited copy that `user` stands on (`stands`), or its own block while it
+/// takes what the setup before it leaves. The generated path is read, so a
+/// probe that aims at what the earlier cuts leave passes. A new block in a
+/// different hold is not the piece of the source stock.
+fn probe_problem(world: &World, stands: &str, user: &str) -> Option<String> {
+    let (probe, touch) = touch_of(world, user)?;
+    if is_copy(world, stands) {
+        let from = source_setup(world, stands).filter(|from| same_block_before(world, stands).contains(from))?;
+        let what = lower_there(world, &from, stands, user, touch)?;
+        return Some(format!(
+            "{probe}: 'Probe work offset' of setup '{user}' expects the top of the stock of setup '{stands}', a copy of \
+             the stock of setup '{from}', but {what} - the probe sets a wrong work offset or finds nothing: set the \
+             stock of '{stands}' again, or let it take what the setup before it leaves behind"
+        ));
+    }
+    // The own block of a turned setup is a box around the turned block, so it
+    // is higher there also when no stock changed.
+    if stands == user || !setup_stock::same_hold(world, stands, user) {
         return None;
     }
-    let from = source_setup(world, name).filter(|from| same_block_before(world, name).contains(from))?;
-    let (probe, touch) = touch_of(world, user)?;
-    let what = match (top_at(world, name, user, touch), top_at(world, &from, user, touch)) {
-        (Err(why), _) | (_, Err(why)) => format!("the two stocks cannot be compared ({why})"),
-        // The copy is no higher there, so it does not move the touch.
-        (Ok(copy), Ok(Some(top))) if copy.is_none_or(|c| c <= top + TOL) || touch.z <= top + TOL => return None,
-        (Ok(_), Ok(Some(top))) => format!("that stock is {} lower there now", length(touch.z - top)),
-        (Ok(_), Ok(None)) => "that stock has no material there now".to_owned(),
-    };
+    let what = lower_there(world, stands, user, user, touch)?;
     Some(format!(
-        "{probe}: 'Probe work offset' of setup '{user}' expects the top of the stock of setup '{name}', a copy of the \
-         stock of setup '{from}', but {what} - the probe sets a wrong work offset or finds nothing: set the stock of \
-         '{name}' again, or let it take what the setup before it leaves behind"
+        "{probe}: 'Probe work offset' of setup '{user}' expects the top of its own old stock, but the setup takes the \
+         stock of setup '{stands}', and {what} - the probe sets a wrong work offset or finds nothing: set the stock of \
+         '{user}' to the one of '{stands}'"
     ))
+}
+
+/// How the block of `real` is lower than the touch and than the block of `old`,
+/// at the X and Y of the touch; `None` where it is not.
+fn lower_there(world: &World, real: &str, old: &str, user: &str, touch: Point3) -> Option<String> {
+    match (top_at(world, old, user, touch), top_at(world, real, user, touch)) {
+        (Err(why), _) | (_, Err(why)) => Some(format!("the two stocks cannot be compared ({why})")),
+        // The old block is no higher there, so it does not move the touch.
+        (Ok(old), Ok(Some(top))) if old.is_none_or(|z| z <= top + TOL) || touch.z <= top + TOL => None,
+        (Ok(_), Ok(Some(top))) => Some(format!("that stock is {} lower there now", length(touch.z - top))),
+        (Ok(_), Ok(None)) => Some("that stock has no material there now".to_owned()),
+    }
 }
 
 /// The work-offset probe of `user` and the point where its path expects the
@@ -200,8 +220,9 @@ fn stated_note(world: &World, user: &str) -> Option<GateWarning> {
     let stands = stands_on(world, user);
     let stated = if is_copy(world, &stands) { source_setup(world, &stands)? } else { stands };
     let from = source_setup(world, &stated).filter(|from| same_block_before(world, &stated).contains(from))?;
-    let top = top_at(world, &from, user, touch).ok()?;
-    if top.is_some_and(|top| touch.z <= top + TOL) {
+    let (top, set) = (top_at(world, &from, user, touch).ok()?, top_at(world, &stated, user, touch).ok()?);
+    // An equal block does not move the touch, also when a leaned one is missed.
+    if top.is_some_and(|top| touch.z <= top + TOL || set.is_none_or(|set| set <= top + TOL)) {
         return None;
     }
     let there = top.map_or_else(|| "has no material there".to_owned(), |top| format!("ends at Z {} there", length(top)));

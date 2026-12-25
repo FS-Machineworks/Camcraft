@@ -352,3 +352,74 @@ fn a_probe_that_aims_at_what_an_earlier_cut_leaves_is_not_held() {
     assert!((touch - 9.5).abs() < 1e-6, "the touch expects Z{touch}");
     assert!(held(&world).is_empty(), "{:?}", held(&world));
 }
+
+/// The Z that the work-offset probe `name` expects.
+fn touch(world: &World, name: &str) -> f64 {
+    let probe = camcraft_app::model::find_by_name(world, name).expect("probe");
+    let path = camcraft_app::model::toolpath_of(world, &probe).expect("the probe has a path").path;
+    path.moves[path.probes[0].index].to.z
+}
+
+/// Each way out that a refusal names gives the right touch, or the next refusal.
+/// On main the probe of Setup3 reads the own old block of Setup3 there (#8770).
+#[test]
+fn the_ways_out_of_the_hold_do_not_lead_to_a_wrong_touch() {
+    for state_it in [false, true] {
+        let (world, mut h) = standing(None, 30.0);
+        first_stock(&world, &mut h, 10.0);
+        assert_eq!(held(&world).len(), 1, "{:?}", held(&world));
+        if state_it {
+            set_stock(&world, &mut h, "Setup2", square(10.0), 0.0);
+        } else {
+            h.execute(&world, SetSetupStockSource::new(&world, "Setup2", StockSource::FromPrevious).expect("carry"));
+        }
+        // Face3 cuts to Z19, over the block of 10: it is not in this program.
+        h.execute(&world, camcraft_app::commands::DeleteEntity::new(&world, "Face3").expect("delete"));
+        h.execute(&world, RegenerateProgram::new(&world));
+        let posted = posting::post_setup_unwritten(&world);
+        let right = (touch(&world, "ProbeWCS1") - 10.0).abs() < 1e-6;
+        assert_eq!(posted.is_ok(), right, "state_it={state_it}: {:?}", posted.err());
+        if !right {
+            let why = held(&world);
+            assert!(why.len() == 1 && why[0].contains("its own old stock") && why[0].contains("10 mm lower"), "{why:?}");
+        }
+
+        set_stock(&world, &mut h, "Setup3", square(10.0), 0.0);
+        h.execute(&world, RegenerateProgram::new(&world));
+        let posted = posting::post_setup_unwritten(&world);
+        assert!(posted.is_ok(), "state_it={state_it}, the last way out: {:?}", posted.err());
+        assert!((touch(&world, "ProbeWCS1") - 10.0).abs() < 1e-6, "the touch expects Z{}", touch(&world, "ProbeWCS1"));
+    }
+}
+
+/// In a leaned setup the touch can miss the top of a block that nobody changed.
+/// An equal block is not the reason, so this check says nothing.
+#[test]
+fn an_equal_block_under_a_leaned_probe_gives_no_hold_and_no_note() {
+    let mut bad = Vec::new();
+    for stated in [false, true] {
+        let (world, mut h) = standing(None, 65.0);
+        if stated {
+            set_stock(&world, &mut h, "Setup2", square(20.0), 0.0);
+        }
+        // The probe goes on again after the lean, so its target is a new one.
+        h.execute(&world, SetSetupProbeWorkOffset::new(&world, Some("Setup3"), false).expect("probe off"));
+        h.execute(&world, AlignPartToSetup::angles(&world, "Setup3", [5.0, 0.0, 0.0]).expect("lean"));
+        h.execute(&world, SetSetupProbeWorkOffset::new(&world, Some("Setup3"), true).expect("probe on"));
+        h.execute(&world, RegenerateProgram::new(&world));
+        let said = [held(&world), camcraft_app::setup_stock_copy::texts(&world, None)].concat();
+        if !said.is_empty() {
+            bad.push(format!("stated={stated}: {said:?}"));
+        }
+    }
+    assert!(bad.is_empty(), "{}", bad.join("\n"));
+}
+
+/// A probe in Setup1 removes no stock, so the simulation does not start there.
+#[test]
+fn a_probe_in_a_setup_before_does_not_bring_the_real_block() {
+    let (world, mut h) = standing(None, 65.0);
+    h.execute(&world, SetSetupProbeWorkOffset::new(&world, Some("Setup1"), true).expect("the probe of Setup1"));
+    first_stock(&world, &mut h, 40.0);
+    assert_eq!(held(&world).len(), 1, "{:?}", held(&world));
+}

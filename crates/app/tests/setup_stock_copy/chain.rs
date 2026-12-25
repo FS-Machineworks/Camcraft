@@ -99,14 +99,20 @@ fn all() -> Vec<Doc> {
     out
 }
 
-/// A wrong height that this check does not own: #8755 and #8770 correct what the
-/// probe reads (a cut that stands behind the setup's own stock, a new or a
-/// stated block between, and a changed stock behind an empty setup). When their
-/// fix is on main, this list goes.
+/// The documents with a wrong height that this check does not own, 19 of 96:
+/// #8755 and #8770 correct what the probe reads (a cut that stands behind the
+/// setup's own stock, a new or a stated block between, and a grown stock behind
+/// an empty setup). When their fix is on main, this list goes.
 fn aim_of_8770(doc: Doc) -> bool {
-    let block_between = matches!(doc.second, Second::New | Second::Set15) && doc.cut1 && !doc.cut2;
-    let changed_behind_empty = doc.second == Second::Empty && !doc.cut1 && doc.dz == if doc.cut2 { 40.0 } else { 10.0 };
-    if doc.own3 { doc.cut1 || doc.cut2 } else { block_between || changed_behind_empty }
+    let cut = doc.cut1 || doc.cut2;
+    let block_between = if doc.own3 { doc.cut2 } else { doc.cut1 && !doc.cut2 };
+    match doc.second {
+        Second::New => block_between && doc.dz != 40.0,
+        Second::Set15 => block_between && doc.dz != 10.0,
+        Second::Copy => doc.own3 && cut && doc.dz == 20.0,
+        Second::Empty if doc.own3 => cut && doc.dz == 20.0,
+        Second::Empty => doc.cut2 && !doc.cut1 && doc.dz == 40.0,
+    }
 }
 
 #[test]
