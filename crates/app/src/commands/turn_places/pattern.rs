@@ -15,11 +15,13 @@ use std::hash::Hasher;
 use flecs_ecs::prelude::{Entity, World};
 
 use super::Location;
+use super::bodies;
 use crate::model;
 use crate::operation::SrcRef;
 use crate::pattern_folder::{PatternReview, PatternTurn, ReviewedMember, copy_count, pattern_of};
 use crate::program_entry::{effective_setup, sequence};
 use crate::schema::{Operation, PatternDef, PatternKind};
+use crate::setup;
 use crate::setup_align::{alignment, compose, inverse};
 
 /// The review note of a member; only the user can clear it (`MarkOperationReviewed`).
@@ -181,15 +183,33 @@ fn same(a: &PatternReview, b: &PatternReview) -> bool {
 /// Whether a save must state that this folder did not turn: its setup holds
 /// the part turned, or a model of the document was turned by its own
 /// transform (#8879: an older file can hold that turn and no statement, and
-/// the stock names no model). A fixture is not the part (#8605 asks a
-/// turned fixture by name). An older version drops the statement, so a
-/// folder that was turned there is found again.
+/// the stock names no model). A fixture is no part only where the live turn
+/// exempts it (#8927: the tag of an imported or tagged body hides no turned
+/// part); #8605 asks a turned fixture by name. An older version drops the
+/// statement, so a folder that was turned there is found again.
 pub(crate) fn checked(world: &World, folder: &Entity) -> bool {
     let setup_turned = alignment(world, effective_setup(world, folder).as_deref()).is_some_and(turns);
     let part_turned = model::model_entities(world)
         .into_iter()
-        .any(|(_, e)| !model::is_fixture(world, &e) && turns(model::transform_of(world, &e).unwrap_or_default()));
+        .any(|(name, e)| !turned_exempt(world, &name, &e) && turns(model::transform_of(world, &e).unwrap_or_default()));
     (setup_turned || part_turned) && pattern_of(world, folder).is_some_and(|def| def.turn.is_none())
+}
+
+/// The exemption of the live turn (`Changes::model`, turn_places.rs): a vise
+/// or a plate that CamCraft made and that no operation cuts turns under no
+/// pattern folder, so it is no part of one. Each other body can be the part,
+/// with a tag or without one. A load has no stock in flight, so the cut reads
+/// the stocks the body can be the part of (`bodies::stocks_of`), as the live
+/// turn's own check of a fixture does.
+fn turned_exempt(world: &World, name: &str, e: &Entity) -> bool {
+    if !(model::is_fixture(world, e) && bodies::is_workholding(world, name)) {
+        return false;
+    }
+    let stocks = bodies::stocks_of(world, name);
+    !setup::operation_order(world)
+        .iter()
+        .filter_map(|(_, op)| model::operation_of(world, op))
+        .any(|op| bodies::cuts(world, &op, name, &stocks))
 }
 
 /// A file of an older version cannot say if the folder or the part came

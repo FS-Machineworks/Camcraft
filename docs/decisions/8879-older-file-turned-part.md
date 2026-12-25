@@ -41,3 +41,58 @@ of each folder would stop the over-ask (a folder of an un-turned part in
 a document with a turned part asks once at the load). Over-asking is the
 safe direction (the post waits, nothing posts wrong); narrowing it is a
 behaviour change with its own test rows, never a silent edit of this one.
+
+## #8927 - a fixture tag hides no turned part: the scan reads the live turn's exemption
+
+**What was decided.** The `!model::is_fixture` exclusion in `checked()` is
+replaced by the exemption of the live turn (`turned_exempt`): a body leaves
+the turned-part scan only when it is a fixture **and** `bodies::is_workholding`
+(a vise or a plate that CamCraft made) **and** no operation cuts it
+(`bodies::cuts` over `bodies::stocks_of`, the read of the live turn's
+per-op check at turn_places.rs:213; the folder exemption it mirrors is at
+:197-201). A turned imported or tagged body asks at the load as the live
+turn asks.
+
+**Why.** The pre-check of the #8927 review (mkinney, comment 8060425260)
+found the blocker candidate and tank-tbacon proved it (comment 8060767127):
+a turned part that still holds a fixture tag (a Setup2 tag, a None tag, or
+`UntagFixture` after the load) loaded with no DIRECTION note, and copy 2
+posted beside the part (X -23 to 63). The `!is_fixture` exclusion of #8879
+was wider than the live turn's: the live turn asks the operation that cuts
+a workholding vise (the per-op read at turn_places.rs:213 marks it
+`needs_review`), and only a vise no operation cuts stays exempt;
+`is_workholding` says an imported vise can be a part too. One
+rule must decide both cases: the scan reads the exemption of the live turn.
+
+**What was considered and dropped.**
+
+- The trial fix of tank-tbacon (two conditions, `is_fixture &&
+  is_workholding`, no cut condition): dropped. Without it a workholding
+  vise that an operation cuts and turns is exempt in the scan: the save
+  states no turn (the pin row is red on its save-statement assert), while
+  the live turn asks the operation that cuts the vise (turn_places.rs:213
+  marks it `needs_review`). The saved record is silent where the live
+  document is not. The three-condition version reads the cut the same way
+  the live turn's per-op check reads it; the trial left the
+  cut vise, the plate and the clamping rows unrun.
+- Keeping `!is_fixture` and adding the tag routes as special cases:
+  dropped, a list of tag routes is what #8879 replaced with one scan rule.
+- The control row `a_moved_part_and_a_turned_fixture_ask_nothing` (an
+  imported plug, tagged and turned): flipped to
+  `an_older_file_with_a_turned_imported_fixture_asks`, because the live
+  turn asks for such a body, and a new `a_moved_part_and_a_turned_vise_ask_nothing`
+  pins the exemption with a CamCraft 6 in vise. The old row pinned the
+  hole, not the law.
+
+**What it would cost to change later.** Dropping the cut condition would
+let a turned cut vise load with no question while the live turn still asks
+the operations that cut it - the residual hole above. Restoring
+`!is_fixture` reopens the proven blocker.
+Both are behaviour changes with their own test rows, never a silent edit.
+
+**Pin of the cut condition (added with the fix).** The cut condition has
+its own row: `an_older_file_with_a_cut_turned_vise_asks`, the pair of
+`a_moved_part_and_a_turned_vise_ask_nothing` (the same document, with one
+contour cut of the vise added). Without the cut condition the exemption
+hides the turned cut vise, the save states no turn, and the row is red on
+the save-statement assert.
