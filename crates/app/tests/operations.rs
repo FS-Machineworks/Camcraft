@@ -125,6 +125,8 @@ mod source_face_edges;
 mod source_face_picks;
 #[path = "operations/face_stepover.rs"]
 mod face_stepover;
+#[path = "operations/face_flat_rest.rs"]
+mod face_flat_rest;
 // #5617: 3D Finish envelope hidden-rest check against the setup stock solid.
 #[path = "operations/finish_hidden_rest.rs"]
 mod finish_hidden_rest;
