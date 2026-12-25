@@ -122,7 +122,9 @@ fn the_default_job_is_planned_with_one_entry_and_one_lift_for_each_level() {
     let plunges = path.moves.iter().filter(|m| m.kind == MoveKind::Plunge).count();
     assert_eq!((lifts, plunges), (4, 4));
     assert!(path.moves.iter().all(|m| m.kind != MoveKind::Feed || m.arc.is_some()), "only arcs cut");
-    assert!(path.notes.iter().any(|n| n.contains("7 turns a level at a 2.686 mm step")), "{:?}", path.notes);
+    // The load stage reads the cut itself: at most the stepover and its 5 percent, and not far under the radial step.
+    let read = path.notes.iter().find_map(|n| n.strip_prefix("V2 circular: 7 turns a level at a 2.686 mm step, then one circle on the wall; the widest cut read is ")?.strip_suffix(" mm")?.parse::<f64>().ok());
+    assert!(read.is_some_and(|w| (2.6..=3.15).contains(&w)), "{read:?} {:?}", path.notes);
 }
 
 #[test]
@@ -192,6 +194,8 @@ fn the_shank_and_the_holder_are_read_against_the_raw_top() {
     assert!(run(&low, &wide, 14.9).is_ok());
     assert!(run(&low, &wide, 15.1).expect_err("the rib").contains("stands up to Z15.100"));
     assert!(run(&low, &wide, 15.0).expect_err("contact").contains("shank"), "the shank rests on the rib");
+    // The clearance plane is over the hole and under the rib.
+    assert!(run(&params(), &[], 31.0).expect_err("a rib over the clearance plane").contains("above the top of the stock (Z31.000)"));
     // Each band is read, and a shank as wide as the cutter is free.
     let two = [band("shank", 15.0, 18.0, 5.0), band("holder", 18.0, 60.0, 22.0)];
     assert!(run(&params(), &two, 20.0).expect_err("the holder").contains("holder"));
@@ -265,8 +269,8 @@ fn the_proofs_read_the_moves_and_name_what_is_wrong() {
         assert!(e.contains(words), "{why}: {e}");
     };
     let at = |k: usize| good.iter().enumerate().filter(|(_, m)| m.kind == MoveKind::Feed).nth(k).map(|(i, _)| i).expect("a cut");
-    red("a gap", "one path", &|m| drop(m.remove(5)));
-    red("no last lift", "end at the clearance", &|m| drop(m.pop()));
+    red("a gap", "one path", &|m| m.retain(|n| *n != good[5]));
+    red("no last lift", "end at the clearance", &|m| m.truncate(good.len() - 1));
     red("a wrong feed", "wrong feed", &|m| m[at(3)].feed = Some(200.0));
     red("a chord for an arc", "no arc", &|m| m[at(3)].arc = None);
     red("a rapid down to the floor", "too near", &|m| m.iter_mut().filter(|m| m.kind == MoveKind::Plunge).for_each(|m| (m.kind, m.feed) = (MoveKind::Rapid, None)));
@@ -274,10 +278,14 @@ fn the_proofs_read_the_moves_and_name_what_is_wrong() {
     let half = good.len() / 2;
     red("a cut after the way off the wall", "no arc", &|m| {
         let k = m.iter().position(|m| m.to.z > 15.0 && m.from.z == 15.0 && m.arc.is_some()).expect("the way off");
-        let back = Move { from: m[k].to, to: m[k].from, ..m[k].clone() };
+        let back = Move { from: m[k].to, to: m[k].from, ..m[k] };
         let flat = Move { from: m[k].to, to: crate::geometry::Point3::new(m[k].from.x, m[k].from.y, m[k].to.z), ..back };
         let up = Move::new(MoveKind::Rapid, flat.to, crate::geometry::Point3::new(flat.to.x, flat.to.y, 30.0), None);
         m.splice(k + 1.., [flat, up]);
+    });
+    red("a way off as high as a level", "upwards", &|m| {
+        let k = m.iter().position(|m| m.to.z > 15.0 && m.from.z == 15.0 && m.arc.is_some()).expect("the way off");
+        (m[k].to.z, m[k + 1].from.z) = (20.0, 20.0);
     });
     red("only two levels", "each level", &|m| m.truncate(half));
     let e = judged(good.clone(), |f| f.rc = 19.99).expect_err("over the wall");

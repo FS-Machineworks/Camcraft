@@ -204,11 +204,12 @@ impl StockRead for Opened {
 /// The load stage on the final radii: no place of the level takes more than the stepover. The stage does not see
 /// material that was cut less than one tool diameter of path earlier. The far side of a turn was cut half a turn earlier,
 /// so the stage reads from the first turn whose half is one tool diameter long or more: before it the reading is higher
-/// than the cut is. The turns before it are held by their radial step, which is at most the stepover.
-fn load(t: &Track, area: &KernelRegion, r: f64, step: f64, start: Start) -> Result<(), GenError> {
+/// than the cut is. The turns before it are held by their radial step, which is at most the stepover. The widest
+/// cut that it read (mm); none in a hole too small for one such turn.
+fn load(t: &Track, area: &KernelRegion, r: f64, step: f64, start: Start) -> Result<Option<f64>, GenError> {
     let long = |rad: f64| std::f64::consts::PI * rad >= 2.0 * r;
     let r0 = t.xs.first().copied().unwrap_or(0.0);
-    let Some(from) = (0..=t.turns).find(|k| long(r0 + *k as f64 * t.pitch)).map(|k| 2 * k) else { return Ok(()) };
+    let Some(from) = (0..=t.turns).find(|k| long(r0 + *k as f64 * t.pitch)).map(|k| 2 * k) else { return Ok(None) };
     let entry = match start {
         Start::Plunge => (Point2::new(r0, 0.0), r),
         Start::Helix(h) => (Point2::new(0.0, 0.0), r + h),
@@ -220,7 +221,7 @@ fn load(t: &Track, area: &KernelRegion, r: f64, step: f64, start: Start) -> Resu
     }
     let input = kernel(LimitInput::new(step, LOAD_TOL))?;
     match load_limit(area, &stock, &input, &[line]) {
-        Ok(Verdict::Done { fallbacks, .. }) if fallbacks.is_empty() => Ok(()),
+        Ok(Verdict::Done { out, fallbacks, .. }) if fallbacks.is_empty() => Ok(Some(out.worst)),
         Ok(_) => Err(refuse("could not read the load of the spiral as complete")),
         Err(e) => Err(refuse(&format!("is refused: {}", e.text()))),
     }
@@ -320,7 +321,7 @@ pub fn circular_v2(p: &CircularParams, job: &CircularV2Job<'_>) -> Result<Toolpa
     if !(p.clearance_z > raw_top && p.clearance_z > top) {
         return Err(refuse(&format!("needs the clearance plane above the top of the stock (Z{:.3})", raw_top.max(top))));
     }
-    if !(p.bottom_z >= job.stock_bottom - 1e-6) {
+    if p.bottom_z < job.stock_bottom - 1e-6 || job.stock_bottom.is_nan() {
         return Err(refuse(&format!("cannot cut Z{:.3}: it is under the bottom of the stock (Z{:.3})", p.bottom_z, job.stock_bottom)));
     }
     if top - p.bottom_z <= 1e-6 {
@@ -344,7 +345,7 @@ pub fn circular_v2(p: &CircularParams, job: &CircularV2Job<'_>) -> Result<Toolpa
     steel(p, job, rc)?;
     let flute = job.flute.as_ref().map_or(r, |b| b.hi);
     let s = Shared::new(p, start, path::track(sizes, rc, r), top, flute)?;
-    load(&s.track, &s.area, r, p.stepover, start)?;
+    let widest = load(&s.track, &s.area, r, p.stepover, start)?;
     let finish = Step::Finish(s.track.step(V2_CIRCULAR)?);
     let tool: Vec<&Band> = job.flute.iter().chain(job.bands).collect();
     let mut out = Toolpath::new(Vec::new());
@@ -375,6 +376,7 @@ pub fn circular_v2(p: &CircularParams, job: &CircularV2Job<'_>) -> Result<Toolpa
         bands: &tool,
     };
     check::judge(&out, &facts).map_err(|why| refuse(&why))?;
-    out.notes.push(format!("{V2_CIRCULAR}: {} turns a level at a {:.3} mm step, then one circle on the wall", s.track.turns, s.track.pitch));
+    let widest = widest.map_or(String::new(), |w| format!("; the widest cut read is {w:.2} mm"));
+    out.notes.push(format!("{V2_CIRCULAR}: {} turns a level at a {:.3} mm step, then one circle on the wall{widest}", s.track.turns, s.track.pitch));
     Ok(out)
 }

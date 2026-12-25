@@ -6,10 +6,13 @@ use super::{Job, Piece, Report, SAME_Z, Seg, seg_dist};
 use std::collections::HashMap;
 use std::f64::consts::{PI, TAU};
 
+/// One straight piece of a cut.
+type Bit = ([f64; 3], [f64; 3]);
+
 /// The cut of one level so far, by square cells of one tool radius.
 struct Cleared {
     r: f64,
-    cells: HashMap<(i64, i64), Vec<([f64; 3], [f64; 3])>>,
+    cells: HashMap<(i64, i64), Vec<Bit>>,
 }
 
 impl Cleared {
@@ -22,7 +25,7 @@ impl Cleared {
         self.cells.entry(k).or_default().push((a, b));
     }
     /// The cuts that can reach the rim of the cutter at `p`.
-    fn near(&self, p: [f64; 3]) -> Vec<([f64; 3], [f64; 3])> {
+    fn near(&self, p: [f64; 3]) -> Vec<Bit> {
         let (i, j) = self.cell(p[0], p[1]);
         let cells = (i - 3..=i + 3).flat_map(|i| (j - 3..=j + 3).filter_map(move |j| self.cells.get(&(i, j))));
         cells.flatten().filter(|(a, b)| seg_dist([p[0], p[1]], *a, *b) < 2.0 * self.r).copied().collect()
@@ -182,10 +185,10 @@ pub(super) fn replay(all: &[Piece], segs: &[Seg], j: &Job, r: &mut Report) {
             });
             r.flute_short += usize::from(short);
             r.max_bite = r.max_bite.max(bite);
-            if all[s.mv].flat() || l < 1e-9 {
-                if let Some(k) = r.levels.iter().position(|v| (v - z).abs() < SAME_Z) {
-                    taken[k] += took;
-                }
+            if (all[s.mv].flat() || l < 1e-9)
+                && let Some(k) = r.levels.iter().position(|v| (v - z).abs() < SAME_Z)
+            {
+                taken[k] += took;
             }
         }
     }

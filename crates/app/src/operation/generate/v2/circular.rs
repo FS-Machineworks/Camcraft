@@ -251,6 +251,27 @@ mod tests {
     }
 
     #[test]
+    fn an_indexable_body_cuts_as_deep_as_its_inserts_and_the_rest_of_its_flute_is_a_band() {
+        let facts = camcraft_tools::milling_cutter::IndexableFacts {
+            nominal_diameter: 10.0,
+            max_diameter: 10.0,
+            diameter_basis: camcraft_tools::milling_cutter::DiameterBasis::Nominal,
+            lead_angle_deg: Some(90.0),
+            apmx: 9.0,
+            max_ramp_angle_deg: None,
+            insert_grade: None,
+            body_material: None,
+            occupied_seats: 2,
+            engaged_edges_per_insert: 1,
+        };
+        let (t, planner) = (Tool { indexable: Some(facts), ..tool() }, JobPlanner::default());
+        let (flute, bands) = bands_of(&job(&t, &planner));
+        assert_eq!(flute.map(|f| f.hi), Some(9.0));
+        assert!(bands.iter().any(|b| b.name == "body" && (b.lo, b.hi, b.r) == (9.0, 22.0, 5.0)), "{bands:?}");
+        assert_eq!(bands_of(&job(&tool(), &planner)).0.map(|f| f.hi), Some(22.0), "a solid mill cuts with its whole flute");
+    }
+
+    #[test]
     fn a_pick_a_tilt_and_a_setting_of_the_kernel_are_not_planned_settings() {
         assert!(settings_planned(&seed()));
         let (t, planner) = (tool(), JobPlanner::default());

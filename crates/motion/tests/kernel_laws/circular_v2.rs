@@ -162,6 +162,8 @@ fn the_seeded_hole_has_no_mark_and_no_slot_and_the_old_path_has_both() {
         let ring = std::f64::consts::TAU * c.job().rc();
         assert!(was.wall_breaks == r.levels.len() && was.slot_mm > 0.9 * ring && r.slot_mm < 2.0, "{} then {}", was.slot_mm, r.slot_mm);
         assert_eq!(r.lifts, r.levels.len(), "{name}: one lift for each level");
+        // A rapid goes down to 2 mm over the material: only those 2 mm and the bite are fed.
+        assert!((r.down_mm - (c.p.top_z - c.p.bottom_z) - 2.0 * r.levels.len() as f64).abs() < 1e-6, "{name}: fed down {}", r.down_mm);
         // With the 10 mm mill the old rings are linked at depth and the two paths compare; with the 6 mm mill the old
         // planner lifts between all rings (8 for each level).
         assert!(if c.tool.d > 6.0 { r.depth_mm < 1.15 * was.depth_mm } else { was.lifts == 8 * r.lifts }, "at depth {} against {}, lifts {}", r.depth_mm, was.depth_mm, was.lifts);
