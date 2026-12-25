@@ -27,6 +27,6 @@
 
 **Stamp:** A saved operation reads Stale one time (`stamp_9000`) when its wide band can go under the top of its stock. The run past the bottom of a through hole (Bore, Thread) counts. An operation with no known bottom or top, and a tilted or a multi-axis operation with a wide band, read Stale too. All others keep their stamp. Six shipped examples are rebuilt for their stamps: `multiaxis/indexed`, `multiaxis/five-axis`, `2d/edge-work`, `2d/hole-work`, `2d/qa-q01-plate` and `first-4axis-part`. Their NC files do not change.
 
-**Tests of other laws:** Some controls ran a wide shank or holder through the raw block and expected no finding. That is the defect of this issue. Each one now has a program ahead that cut the open ground, or a tool that fits. What the control is about still stands.
+**Tests of other laws:** Some controls ran a wide shank or holder through the raw block and expected no finding. That is the defect of this issue. Each one now has a program ahead that cut the open ground, or a tool that fits. What the control is about still stands. Two tilted chamfers of `stock_source_holes` now name their plunge too: solid geometry, with no law in it, puts the shank 2.8 mm deep in the block and 3.9 mm or more deep in the part there.
 
 **Cost to change later:** One module, one call in the engine and one scoped salt. No stored field, no project format and no parameter changes.
