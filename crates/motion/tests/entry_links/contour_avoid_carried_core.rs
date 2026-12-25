@@ -11,7 +11,7 @@
 //! Provenance: the pocket and the item of issue #8529, our own test; no
 //! vendor material.
 
-use camcraft_motion::cl::{MoveKind, Toolpath};
+use camcraft_motion::cl::{Move, MoveKind, Toolpath};
 use camcraft_motion::entry::Entry3D;
 use camcraft_motion::links::Link;
 use camcraft_motion::machining2d::{ContourParams, contour_avoid};
@@ -40,12 +40,19 @@ fn planes(t: &Toolpath, p: &ContourParams) -> Vec<f64> {
         .collect()
 }
 
+/// The rapids that cross with an end under the top of the carried stock.
+fn crossings_under_the_top(t: &Toolpath) -> Vec<(usize, &Move)> {
+    let across = |m: &Move| (m.to.x - m.from.x).hypot(m.to.y - m.from.y) > 1e-6;
+    t.moves.iter().enumerate().filter(|(_, m)| m.kind == MoveKind::Rapid && across(m) && m.from.z.min(m.to.z) < MATERIAL - 1e-9).collect()
+}
+
 fn planned(p: &ContourParams) -> Toolpath {
     contour_avoid(&square(20.0), p, &issue_item()).expect("the pocket and the item of issue #8529")
 }
 
 /// All 48 classes, among them a Clearance pass link under any arm, and
-/// Plunge under Plunge.
+/// Plunge under Plunge: a traverse rises over the core, and no rapid of the
+/// path crosses under the carried top.
 #[test]
 fn a_ring_that_an_item_moved_is_crossed_to_over_the_carried_core() {
     let arms = [Entry3D::Plunge, Entry3D::Ramp, Entry3D::Helix, Entry3D::Arc];
@@ -53,8 +60,11 @@ fn a_ring_that_an_item_moved_is_crossed_to_over_the_carried_core() {
         for transition in arms {
             for pass in [Link::Clearance, Link::Retract, Link::KeepDown] {
                 let p = carried(entry, transition, pass, Link::Retract);
-                let at = planes(&planned(&p), &p);
+                let t = planned(&p);
+                let at = planes(&t, &p);
                 assert!(at.iter().any(|z| (z - OVER_CORE).abs() < 1e-9), "{entry:?} / {transition:?} / {pass:?}: no traverse rises over the core: {at:?}");
+                let low = crossings_under_the_top(&t);
+                assert!(low.is_empty(), "{entry:?} / {transition:?} / {pass:?}: {} rapids cross under the carried top: {low:?}", low.len());
             }
         }
     }

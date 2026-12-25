@@ -276,6 +276,7 @@ fn a_tabbed_level_rises_over_the_core_of_a_zig_zag_two_levels_up() {
 /// over the core, an arm that starts from the lead-in's start at the link's
 /// lower plane would come down across the core in one diagonal rapid
 /// (7.21 mm). The arm traverses on at the plane that the tool crossed at.
+/// No rapid of the whole path meets the carried stock.
 fn helix_ring_case(entry: Entry3D, transition: Entry3D) -> (ContourParams, Region) {
     let c = Case {
         tool: 6.0,
@@ -308,9 +309,6 @@ fn an_arm_off_the_lead_in_never_drops_across_the_carried_core() {
         let tp = contour(&region, &p).expect("the contour posts");
         let material = p.links.approach.material_top.expect("carried");
         let deep = per_move(&tp, p.tool_diameter / 2.0, 24.0, material);
-        for (i, m) in tp.moves.iter().enumerate() {
-            let drop = m.kind == MoveKind::Rapid && m.to.z < m.from.z - 1e-9 && (m.to.x - m.from.x).hypot(m.to.y - m.from.y) > 1e-9;
-            assert!(!drop || deep[i] <= RAPID_SLACK, "{entry:?} / {transition:?}: move {i} drops {:.3} mm into the carried core: {m:?}", deep[i]);
-        }
+        no_rapid_meets_stock(&tp, &deep);
     }
 }
