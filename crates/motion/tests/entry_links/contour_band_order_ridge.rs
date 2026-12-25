@@ -287,7 +287,7 @@ fn a_ridge_dive_never_meets_more_than_one_stepdown() {
 
 /// The lane of a wall arc is read as the leads are: with a step at Z 18 the
 /// arc into the lower band came down over stock of more than one stepdown
-/// (9.502 mm). The Linear lead only; the Arc lead there is #9038.
+/// (9.848 mm, the bodies of #9038; 8.567 mm with an Arc lead).
 #[test]
 fn the_lane_of_a_wall_arc_is_cut_before_the_arc() {
     for (tower_x, base_x) in [(-60.0, 30.0), (-45.0, 0.0)] {
@@ -295,10 +295,13 @@ fn the_lane_of_a_wall_arc_is_cut_before_the_arc() {
         let n = f.len();
         f.extend(stepped(base_x, 0.0, &[(20.0, 18.0), (10.0, TOP)]));
         let all = f.len();
-        let mut p = params(0.0, Link::Retract, Some(Entry3D::Arc));
-        p.links.level = Link::Retract;
-        for (word, t) in paths_of((f, [0..n, n..all]), &p) {
-            assert_safe(&format!("{word} tower at {tower_x}"), &t);
+        for lead in [Lead::Linear { length: 6.0 }, Lead::Arc { radius: 4.0 }] {
+            let mut p = params(0.0, Link::Retract, Some(Entry3D::Arc));
+            p.links.level = Link::Retract;
+            p.lead = lead;
+            for (word, t) in paths_of((f.clone(), [0..n, n..all]), &p) {
+                assert_safe(&format!("{word} tower at {tower_x} {lead:?}"), &t);
+            }
         }
     }
 }
