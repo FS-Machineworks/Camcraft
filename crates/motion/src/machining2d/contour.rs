@@ -179,10 +179,11 @@ pub(super) fn emit_band(
             // start stops this high and the lead descends along itself -
             // not above a level that lands on its cut plane (#8367).
             let lead_top = super::contour_step::lead_top(p, &lead, z, rz.get(rzi + 1), is_tabbed, inside, lead_notes);
-            if let (Some(s), Some(&zp)) = (stay_in, rzi.checked_sub(1).and_then(|i| rz.get(i))) {
-                // Stayed down: the tool stands on the seam at the level
-                // above (back from its lead-out); descend on the ring.
-                push_stay(b, s, &poly, &walk, zp, z, p, &legal, lead_notes);
+            // Stayed down: the tool stands on the seam at the level
+            // above (back from its lead-out); descend on the ring.
+            if let (Some(s), Some(&zp)) = (stay_in, rzi.checked_sub(1).and_then(|i| rz.get(i)))
+                && push_stay(b, s, &poly, &walk, zp, z, p, &legal, lead_notes)
+            {
                 first_entry = false;
                 push_segs(b, &walk, z, p.feed);
                 push_lead_out(b, poly.last().copied(), &lead_off, z, p.feed, stay_out);
