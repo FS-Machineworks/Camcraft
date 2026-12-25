@@ -168,6 +168,39 @@ fn a_paste_into_a_setup_with_a_new_stock_is_right_or_asks() {
     assert!(bad.is_empty(), "{} of {rows} rows\n{}", bad.len(), bad.join("\n"));
 }
 
+/// Each way in which a stock or a body changes between the copy and the paste,
+/// and its undo. After the undo all is as it was at the copy: no question. A
+/// new tag moves nothing, so the place stays right.
+#[test]
+fn a_change_that_is_undone_before_the_paste_asks_nothing() {
+    for old in [SEVERAL, "part", "jaw"] {
+        for way in ["stock", "part", "jaw", "turn", "tag", "untag", "import"] {
+            let (world, mut h) = pair(old, "part", false);
+            let before = cut(&world);
+            let places = Places::copy(&world, &before);
+            let paste = || {
+                let (mut op, mut said) = (before.clone(), Vec::new());
+                places.place(&world, "Cut2", &mut op, &mut said).expect("a paste");
+                (x_of(&op), said)
+            };
+            match way {
+                "stock" => set_stock(&world, &mut h, BESIDE),
+                "part" => h.execute(&world, MoveModel::new(&world, "part", shifted(&world, "part", 8.0)).expect("move")),
+                "jaw" => h.execute(&world, MoveFixture::new(&world, "jaw", shifted(&world, "jaw", 8.0)).expect("move")),
+                "turn" => h.execute(&world, AlignPartToSetup::angles(&world, "Setup1", [0.0, 0.0, 90.0]).expect("turn")),
+                "tag" => h.execute(&world, TagFixture::new(&world, "part", Some("Setup1")).expect("tag")),
+                "untag" => h.execute(&world, UntagFixture::new(&world, "jaw").expect("untag")),
+                _ => body_beside(&world, &mut h, 0),
+            }
+            if ["tag", "untag", "import"].contains(&way) {
+                assert_eq!(paste().0, X, "{old}, {way}: nothing moved");
+            }
+            assert!(h.undo(&world), "{old}, {way}");
+            assert_eq!(paste(), (X, Vec::new()), "{old}, {way}: undone");
+        }
+    }
+}
+
 /// An older file with a second body beside the stock: nothing names the part,
 /// and the holes are on no hole of any body.
 #[test]
