@@ -21,7 +21,7 @@ use crate::machining2d::pocket_started_on;
 
 use super::super::raster::Raster;
 use super::super::{AdaptiveSpec, BITE_LOAD, first_crossing, lift};
-use super::plan::MAX_PART_VERTS;
+use super::prescreen::{MAX_PART_VERTS, points_read};
 use super::probe_tests::{SynthFixture, all_11_fixtures, assert_zero_part_gouge, disc, rect, rotated_rect};
 use super::{
     ThinOutcome, ThinWallPolicy, WallMap, audit_passes, detect_thin_features, plan_thin_aware, section_feed_scale,
@@ -179,36 +179,26 @@ fn production_2d_auto_engages_thin_wall_and_stiffness_and_prescreens_fast() {
     assert!(planned.plan.notes.iter().any(|n| n.contains("cantilever stiffness recommends Z band height")));
 
     // Large heavily-faceted slice (> 1,200 part vertices) declines at the vertex-budget
-    // gate with a named note. The check counts the pre-screen work instead of the clock:
-    // the note carries the part vertices, the work count of the polygon calls before the
-    // gate, and the budget limit. The gate sits before feature detection, rasterization
-    // and every planner stage, and the work count grows with the pre-gate work, so the
-    // test holds it to a fixed limit: doubled work before the gate turns it red.
+    // gate with a named note. The work of the pre-screen is bounded by the points that its
+    // polygon calls read, not by the clock (#8868): a call in `prescreen` that runs again, or
+    // a new call there, adds to the count. Work that is not a polygon call is not in it.
     let big_part = disc(25.0, 25.0, 8.0, 1_500);
     let big_stock = rect(0.0, 0.0, 50.0, 50.0);
     let big_center = big_stock.offset(5.0).expect("b1").difference(&big_part).expect("b2").offset(-r).expect("b3");
+    let read_before = points_read();
     let outcome = plan_thin_aware(&big_center, &big_stock, &spec, 17.0, ThinWallPolicy::default()).expect("prescreen");
-    let note = match &outcome {
-        ThinOutcome::Declined(n) => n.clone(),
-        other => panic!("expected Declined for 1500-vertex slice, got {other:?}"),
+    let read = points_read() - read_before;
+    let ThinOutcome::Declined(note) = &outcome else {
+        panic!("expected Declined for 1500-vertex slice, got {outcome:?}");
     };
     assert!(
-        note.contains("vertex budget") && note.contains("part vertices") && note.contains(&format!("limit {MAX_PART_VERTS}")),
-        "pre-screen must decline at the vertex-budget gate with the counted work in the note, got: {note}"
+        note.contains("vertex budget") && note.contains(&format!("limit {MAX_PART_VERTS}")),
+        "the pre-screen must decline at the vertex-budget gate, got: {note}"
     );
-    // Fixed limit on the work the polygon calls before the gate did. Set from the
-    // measured count at the time of the change (docs/decisions/8868-prescreen-work-count.md).
-    // The doubled-work mutation (disc segments 1_500 -> 3_000) must fail this assert.
-    const MAX_PRESCREEN_VERTS: usize = 9232;
-    let prescreen_verts: usize = note
-        .split_once(" prescreen vertices")
-        .and_then(|(head, _)| head.rsplit(|c: char| !c.is_ascii_digit()).next())
-        .and_then(|n| n.parse().ok())
-        .unwrap_or_else(|| panic!("note must carry the prescreen vertex count, got: {note}"));
-    assert!(
-        prescreen_verts <= MAX_PRESCREEN_VERTS,
-        "pre-screen work before the vertex gate grew past its fixed limit ({prescreen_verts} > {MAX_PRESCREEN_VERTS}), note: {note}"
-    );
+    // The limit is the measured count of this slice (docs/decisions/8868-prescreen-work-count.md).
+    const MAX_POINTS_READ: usize = 12_468;
+    assert!(read > 0, "the count must see the polygon calls of the pre-screen");
+    assert!(read <= MAX_POINTS_READ, "the pre-screen read more points than its fixed limit ({read} > {MAX_POINTS_READ})");
     let ((_, decline_notes, _, _, _), _) =
         adaptive_passes_with_feeds(&big_center, &params, "faceted", false, Some(&big_stock), Some(17.0)).expect("fallback");
     assert!(

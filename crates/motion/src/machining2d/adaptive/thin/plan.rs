@@ -28,26 +28,20 @@ use super::channel::{detect_open_bays, find_open_mouth};
 use super::features::detect_thin_features;
 use super::join::{join_thin_passes, note_worst, pass_cut_scales};
 use super::policy::ThinWallPolicy;
+use super::prescreen::{Counted, Prescreen, prescreen};
 use super::stage0::{MIN_REM_CELLS, State, ThinOutcome, ThinPlan, run_stage0_air_spiral};
 use super::wall_map::WallMap;
 
 /// Prefix of the note emitted whenever `plan_thin_aware` produces an accepted plan.
 pub(crate) const THIN_PLAN_NOTE_PREFIX: &str = "adaptive: thin-wall aware plan";
 
-/// Pre-screen limits: slices exceeding the vertex cap decline before feature
-/// detection; slices with detected thin features or open bays whose full
-/// `D / GRID_PER_D` raster exceeds the cell budget decline by name before
-/// allocating the planner raster (clean low-vertex slices get a 5M-cell cap,
-/// denser faceted slices use a 2.5M-cell cap).
-pub(super) const MAX_PART_VERTS: usize = 1_200;
+/// Raster limits (the vertex cap is in `prescreen`): slices with detected thin
+/// features or open bays whose full `D / GRID_PER_D` raster exceeds the cell
+/// budget decline by name before allocating the planner raster (clean low-vertex
+/// slices get a 5M-cell cap, denser faceted slices use a 2.5M-cell cap).
 const MAX_EST_CELLS_SIMPLE: usize = 5_000_000;
 const MAX_EST_CELLS_DENSE: usize = 2_500_000;
 const SIMPLE_VERT_LIMIT: usize = 250;
-
-/// Total vertices over all loops of a region.
-fn region_verts(region: &Region) -> usize {
-    region.loops().iter().map(|l| l.points().len()).sum()
-}
 
 /// Plan one planar open-side level with thin-wall, thin-island, and open-bay
 /// protection.
@@ -66,23 +60,11 @@ pub(crate) fn plan_thin_aware(
     let w = d * s.load;
     let seg = (r / 4.0).clamp(0.2, 1.0);
 
-    let reach = center.offset(r)?;
-    let mat = reach.intersect(stock)?;
-    if mat.is_empty() || center.difference(stock)?.area() <= r * r * 1e-3 {
-        return Ok(ThinOutcome::NotApplicable);
-    }
-
-    let part = stock.difference(&reach)?;
-    let part_verts = region_verts(&part);
-    if part_verts > MAX_PART_VERTS {
-        // The work the polygon calls before this gate took in and produced: the
-        // input regions and the offset and difference results. The count grows
-        // with the pre-screen work, so the pin test holds it to a fixed limit.
-        let prescreen_verts = region_verts(center) + region_verts(stock) + region_verts(&reach) + part_verts;
-        return Ok(ThinOutcome::Declined(format!(
-            "slice exceeds thin-wall vertex budget ({part_verts} part vertices, {prescreen_verts} prescreen vertices, limit {MAX_PART_VERTS})"
-        )));
-    }
+    let (mat, part, part_verts) = match prescreen(&Counted::of(center), &Counted::of(stock), r)? {
+        Prescreen::NotApplicable => return Ok(ThinOutcome::NotApplicable),
+        Prescreen::Declined(note) => return Ok(ThinOutcome::Declined(note)),
+        Prescreen::Fits { mat, part, part_verts } => (mat, part, part_verts),
+    };
 
     // Screen features on the bounded 250k-cell grid first so thick slices
     // return `NotApplicable` silently instead of emitting a spurious budget note.
