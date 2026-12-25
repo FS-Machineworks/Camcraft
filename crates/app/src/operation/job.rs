@@ -18,6 +18,9 @@ use std::sync::Arc;
 
 use super::*;
 
+#[path = "setup_probe_aim.rs"]
+mod setup_probe_aim;
+
 /// Everything one generation reads from the world, and nothing else.
 /// The world-touching precomputes ride as stored `Result`s, taken at
 /// their generation-time call sites, so a batch surfaces exactly the
@@ -290,7 +293,7 @@ pub fn collect_job(world: &World, op: &Operation, op_name: &str) -> Result<GenJo
     let fold_frame = opframe.checked_frame().ok().flatten();
     let mut hs = resolve_params_folded(world, setup, Some(&op.src), &op.params, fold_frame.as_ref())
         .map_err(GenError::Invalid)?;
-    super::waterline_reach::check(&tool, &op.params)?; // #8136: no post between the rings
+    super::waterline_reach::check(&tool, &op.params)?; // #8136, #8407, #8540: no post or ridge between the passes
     super::indexable_gate::check(&op.tool, &tool, &op.params, &hs)?; // #6120: lead angle, APMX, plunge, ramp angle
     // #2774: the rotary kinds' radial heights, resolved against the same
     // world so the generator reads numbers, never a source.
@@ -594,15 +597,16 @@ pub fn collect_job(world: &World, op: &Operation, op_name: &str) -> Result<GenJo
     let wcs_yaw = super::wcs_yaw::WcsYaw::from_world(world, setup, machine_kind, &op.params);
     let (keep_parts, keep_bodies) = super::keep_law::parts_in_stock(world, setup, &op.params, part_solid);
     let mut params = super::waterjet_recipe::resolved(world, op, &tool, &hs)?;
-    super::setup_probe_target::resolve(
-        world,
-        op_name,
-        setup,
-        tool.diameter * 0.5,
-        carried.incoming.as_ref().map(|inc| (inc, carried.distrust_prior)),
-        &mut params,
-        &mut hs,
-    )?;
+    let standing = setup_probe_aim::aim(world, op_name, setup, (carried.incoming.as_ref(), carried.distrust_prior), tool.diameter * 0.5, &mut params, &mut hs.clearance)?;
+    // #8770: the box of what stands, as a carried body is judged (#319).
+    if let (Some(top), Some((lo, hi))) = (standing, stock_aabb) {
+        let hi = Point3::new(hi.x, hi.y, top);
+        material.facets = crate::geometry::cube(lo, hi).facets.to_vec();
+        material.top = top;
+        stock_facets = Some(material.facets.clone());
+        stock_aabb = Some((lo, hi));
+        analytic_stock = true;
+    }
     Ok(GenJob {
         op_name: op_name.to_owned(),
         params: super::exact_loop::fitted(world, op, params),
