@@ -144,12 +144,13 @@ fn a_rapid_into_the_changed_stock_is_held() {
 fn a_hole_through_the_block_at_the_probe_point_is_refused_by_name() {
     let (world, mut h) = two(None, StockSource::Own);
     h.execute(&world, ActivateSetup::new(&world, Some("Setup1")).expect("Setup1"));
-    add_tool(&world, &mut h, "DR-0400");
+    let long = camcraft_app::tools::Tool { flute_len: 40.0, ..catalog_tool("DR-0400") };
+    h.execute(&world, AddTool::new(&world, "LONG", long).expect("a drill that goes through"));
     let mut hole = one_hole();
     if let OpParams::Drill { holes, .. } = &mut hole {
         holes[0] = Hole { xy: Point2::new(0.0, 0.0), radius: 2.0, entry_z: 20.0, floor_z: 0.0, through: true, stepped: false };
     }
-    h.execute(&world, CreateOperation::new(&world, "Drill1", "DR-0400", SrcRef::Stock, hole).expect("drill"));
+    h.execute(&world, CreateOperation::new(&world, "Drill1", "LONG", SrcRef::Stock, hole).expect("drill"));
     h.execute(&world, GenerateOperation::new(&world, "Drill1").expect("generates"));
     let why = expects(&world, &mut h).expect_err("the probe goes through the hole");
     assert!(why.contains("no stock stands at the probe center"), "{why}");
@@ -181,6 +182,8 @@ fn a_long_tool_does_not_post_a_rapid_into_the_larger_stock() {
 /// Setup2 holds the part turned by 90 degrees about Z.
 fn turned(world: &World, h: &mut History, source: StockSource) {
     off(world, h);
+    let part = camcraft_app::geometry::cube(Point3::new(-25.0, -25.0, 0.0), Point3::new(25.0, 25.0, 5.0));
+    h.execute(world, ImportModel::from_mesh("part", part));
     h.execute(world, AlignPartToSetup::angles(world, "Setup2", [0.0, 0.0, 90.0]).expect("turn"));
     h.execute(world, SetSetupStockSource::new(world, "Setup2", source).expect("the stock source"));
 }
