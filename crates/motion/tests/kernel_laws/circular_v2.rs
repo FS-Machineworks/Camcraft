@@ -222,24 +222,25 @@ fn the_wall_the_floor_the_first_bite_and_the_hand_are_as_the_job_says() {
     assert!(quick.elapsed().as_millis() < 200, "a refusal by the work bound allocates nothing");
 }
 
-/// Job 18 by numbers: the block was faced to 15 over the hole only, and a rib stands at 22 beside it.
+/// Job 18 by numbers: the block was faced to 14.9 over the hole only, and a rib stands at 22 beside it.
 #[test]
 fn a_rib_beside_a_faced_hole_is_read_at_its_own_height() {
     let faced = |tool: Tool, raw: f64| {
-        let c = case(tool, 25.0, 15.0).with(|p| p.clearance_z = 40.0);
+        let c = case(tool, 25.0, 14.9).with(|p| p.clearance_z = 40.0);
         let r = c.p.radius + 1.0;
-        Case { raw_top: raw, patches: vec![Patch::Disc([c.p.center.x, c.p.center.y, r], 15.0)], ..c }
+        Case { raw_top: raw, patches: vec![Patch::Disc([c.p.center.x, c.p.center.y, r], 14.9)], ..c }
     };
-    // The shank of the 6 mm mill starts 15 mm up: with the block at 15 it is free, with the rib at 22 it is not.
-    Case { patches: Vec::new(), ..faced(D6, 15.0) }.clean("18: the block at 15");
+    // The shank of the 6 mm mill starts 15 mm up: with the block at 14.9 it is free, with the rib at 22 it is not.
+    Case { patches: Vec::new(), ..faced(D6, 14.9) }.clean("18: the block at 14.9");
+    case(D6, 25.0, 15.0).refused("the shank (Ø8.0)");
     faced(D6, 22.0).refused("the shank (Ø8.0) would stand 1.000 mm in the wall");
     // The same path flown beside the rib is seen by the measure: the rib is at R26 and the shank reaches R26.
-    let near = Case { patches: vec![Patch::Disc([12.5, -8.25, 25.5], 15.0)], ..faced(D6, 22.0) };
-    let blind = Case { raw_top: 15.0, ..near.clone() };
+    let near = Case { patches: vec![Patch::Disc([12.5, -8.25, 25.5], 14.9)], ..faced(D6, 22.0) };
+    let blind = Case { raw_top: 14.9, ..near.clone() };
     let hit = measure(&blind.plan().unwrap_or_else(|e| panic!("{e}")).moves, &near.job());
     assert!(hit.band_in_stock > 0, "{}", hit.line());
     let (_, r) = faced(D10, 22.0).clean("18: D10 beside the rib");
-    assert_eq!(r.levels, vec![10.0, 5.0, 0.0], "the ladder starts at the faced floor");
+    assert!(r.levels.len() == 3 && (r.levels[0] - 9.9).abs() < 1e-9, "the ladder starts at the faced floor: {:?}", r.levels);
 }
 
 /// Job 20: a hole of 10 mm was drilled at the centre first: the same path, and less load.

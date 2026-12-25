@@ -147,7 +147,7 @@ fn centre_law(p: &CircularParams, start: Start) -> Result<(), GenError> {
 }
 
 /// The whole tool against the wall that stands beside it: each bite within the flute, and each band above the flute that
-/// goes under the top of the stock no wider than the cutter. The wall stands up to `raw_top`, all round the hole: the
+/// goes down to the top of the stock no wider than the cutter: contact counts, as in the shared shank law. The wall stands up to `raw_top`, all round the hole: the
 /// stock is taken as solid, so a rib beside a hole that was faced lower is never missed.
 fn assembly(job: &CircularV2Job<'_>, levels: &[(f64, f64)], r: f64) -> Result<(), GenError> {
     let Some(flute) = &job.flute else { return Err(refuse("needs the flute of the tool: its length is the usable edge, and none is known")) };
@@ -155,7 +155,7 @@ fn assembly(job: &CircularV2Job<'_>, levels: &[(f64, f64)], r: f64) -> Result<()
         if top - z > flute.hi + 1e-6 {
             return Err(refuse(&format!("cannot cut a level of {:.3} mm at Z{z:.3}: it is deeper than the flute ({:.3} mm)", top - z, flute.hi)));
         }
-        if let Some(b) = job.bands.iter().find(|b| z + b.lo < job.raw_top - 1e-6 && b.r > r + 1e-6) {
+        if let Some(b) = job.bands.iter().find(|b| z + b.lo <= job.raw_top + 1e-6 && b.r > r + 1e-6) {
             return Err(refuse(&format!(
                 "cannot cut at Z{z:.3}: the {} (Ø{:.1}) would stand {:.3} mm in the wall, from Z{:.3} up to the top of the stock at Z{:.3}",
                 b.name, 2.0 * b.r, b.r - r, z + b.lo, job.raw_top
@@ -166,13 +166,13 @@ fn assembly(job: &CircularV2Job<'_>, levels: &[(f64, f64)], r: f64) -> Result<()
 }
 
 /// The first fixture in the reach of a band: the tool centre goes up to `rc` from the centre, at each height from the
-/// floor to the clearance plane. Contact counts, and a clamp over the floor is as much in the way as one beside it.
+/// floor to the clearance plane. Contact counts (but the tip may run on the plane of what lies under the floor), and a clamp over the floor is as much in the way as one beside it.
 fn steel(p: &CircularParams, job: &CircularV2Job<'_>, rc: f64) -> Result<(), GenError> {
     let c = p.center;
     for o in job.obstacles {
         let [x0, y0, _, x1, y1, top] = o.bx;
         let gap = (x0 - c.x).max(c.x - x1).max(0.0).hypot((y0 - c.y).max(c.y - y1).max(0.0));
-        let hit = job.flute.iter().chain(job.bands).find(|b| p.bottom_z + b.lo < top - 1e-9 && gap <= rc + b.r + 1e-9);
+        let hit = job.flute.iter().chain(job.bands).find(|b| (p.bottom_z + b.lo < top - 1e-9 || (b.lo > 0.0 && p.bottom_z + b.lo <= top + 1e-9)) && gap <= rc + b.r + 1e-9);
         // A box with a side that is no number hides nothing: it is a hit.
         if let Some(b) = hit.or_else(|| job.flute.as_ref().filter(|_| !o.bx.iter().all(|v| v.is_finite()))) {
             return Err(refuse(&format!("cannot keep the {} (Ø{:.1}) off the {}: it stands in the reach of the tool", b.name, 2.0 * b.r, o.who)));

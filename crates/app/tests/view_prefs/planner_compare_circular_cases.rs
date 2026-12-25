@@ -113,11 +113,13 @@ fn a_block_lowered_only_over_the_hole_starts_low_and_keeps_its_rib_for_the_shank
             assert!(why.contains("the shank (Ø8.0)") && why.contains("top of the stock at Z17.000"), "{why}");
         }
     }
-    // The whole block at 15: the same mill is free.
-    let f = Fix::seeded(EM6, 15.0, 15.0);
+    // The whole block at 14.9: the same mill is free. At 15 its shank rests on the block, and the shared shank law says so too.
+    let f = Fix::seeded(EM6, 14.9, 14.9);
     let (world, mut h) = world_of(&f, SrcRef::Stock);
     let planned = generated(&world, &mut h, true);
-    clean("18: the whole block at 15", &world, planned, &measure_job(&f));
+    clean("18: the whole block at 14.9", &world, planned, &measure_job(&f));
+    let why = refusal(under(&Fix::seeded(EM6, 15.0, 15.0), true), "18: contact");
+    assert!(why.contains("the shank (Ø8.0)"), "{why}");
 }
 
 /// Job 19: the second setup gets the block turned over, as the first one left it: 2 mm stand over the part.

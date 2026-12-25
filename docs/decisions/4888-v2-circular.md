@@ -56,7 +56,8 @@ as the source the read works.
 | R25, 6 mm mill (flute 15, shank 8 mm), stock 22, to Z0 | refused at Z2: the shank stands 1 mm in the wall. The old path of this job strikes the wall |
 | R25, 10 mm mill, 60 deep / 64 deep (holder 44 mm wide from 62 mm up) | planned / refused: the holder |
 | Stock 17, a disc of R40 over the hole lowered to 15, 6 mm mill | refused at the top Z17; 10 mm mill: planned, first level Z10 |
-| The whole block at 15, 6 mm mill | planned |
+| The whole block at 14.9, 6 mm mill | planned |
+| The whole block at 15, 6 mm mill | refused: the shank rests on the block at Z0. Contact counts, as in the shared shank law |
 
 **The load.** The stage reads the radial WIDTH of new material, in mm, and it
 is at most the stepover. It does not read an angle. At the same width the
