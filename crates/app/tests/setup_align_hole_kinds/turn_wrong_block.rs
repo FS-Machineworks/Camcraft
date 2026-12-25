@@ -99,6 +99,67 @@ fn each_of_two_bodies_in_the_carried_box_asks() {
     }
 }
 
+/// The two bodies are in one model group, so they move together. The places go
+/// along with the body of the block, and the question stays, in each order of the
+/// members: the move of the second body does not write over that of the first.
+#[test]
+fn the_order_of_the_members_of_a_group_decides_nothing() {
+    use camcraft_app::commands::{CreateModelGroup, MoveModelGroup, RotateModelGroup};
+    for (source, turn) in [("other", false), ("part", false), ("other", true), ("part", true)] {
+        let ends = [["part", "other"], ["other", "part"]].map(|members| {
+            let row = format!("the block of {source}, turn={turn}, members {members:?}");
+            let (world, mut h) = left_over(false, source, INSIDE);
+            let group = CreateModelGroup::new(&world, None, &members.map(str::to_owned)).expect("group");
+            let key = group.name().to_owned();
+            h.execute(&world, group);
+            let before = cut(&world);
+            if turn {
+                h.execute(&world, RotateModelGroup::new(&world, &key, None, 2, 0.1).expect("turn the group"));
+            } else {
+                h.execute(&world, MoveModelGroup::new(&world, &key, None, 0, 45.0).expect("move the group"));
+            }
+            let after = cut(&world);
+            assert!(after != before, "{row}: the places go along");
+            assert_eq!(notes(&world, "Cut"), [LOOSE], "{row}");
+            assert!(h.undo(&world) && cut(&world) == before && notes(&world, "Cut").is_empty(), "{row}: undo");
+            assert!(h.redo(&world) && cut(&world) == after && notes(&world, "Cut") == [LOOSE], "{row}: redo");
+            assert!(posts(&world, &mut h).is_err_and(|why| why.contains(LOOSE)), "{row}: held");
+            after
+        });
+        assert!(ends[0] == ends[1], "the block of {source}, turn={turn}: one end for the two orders");
+    }
+}
+
+/// The block names the correct part. While the part has a share of the carried box,
+/// the places go along and nothing asks. The move that takes it out of the box asks,
+/// because the box stays: no later move brings the places back.
+#[test]
+fn the_part_asks_when_it_leaves_the_carried_box() {
+    let (world, mut h) = left_over(false, "part", FAR);
+    // The setup turns the part by 90 degrees, so X of the document is Y here.
+    let y = |world: &World| match cut(world).params {
+        OpParams::Slot { a, .. } => a.y,
+        other => panic!("expected Slot, got {other:?}"),
+    };
+    let start = y(&world);
+    for x in [45.0, 45.2, 0.0] {
+        h.execute(&world, MoveModel::new(&world, "part", at(x, 0.0)).expect("move"));
+        assert!(notes(&world, "Cut").is_empty(), "X{x}: it has a share of the box");
+        assert!((y(&world) - start - x).abs() < 1e-9, "X{x}: the places go along");
+    }
+    h.execute(&world, MoveModel::new(&world, "part", at(100.0, 0.0)).expect("move out"));
+    assert_eq!(notes(&world, "Cut"), [LOOSE], "out of the box");
+    let out = cut(&world).params;
+    assert!((y(&world) - start - 100.0).abs() < 1e-9, "the places go along");
+    assert!(posts(&world, &mut h).is_err_and(|why| why.contains(LOOSE)), "held");
+    // A confirmation covers one move only: the way back asks again.
+    h.execute(&world, MarkOperationReviewed::new(&world, "Cut").expect("checked"));
+    h.execute(&world, MoveModel::new(&world, "part", at(0.0, 0.0)).expect("move back"));
+    assert_eq!(notes(&world, "Cut"), [LOOSE], "the way back");
+    assert!(cut(&world).params == out, "nothing shows where the places go");
+    assert!(posts(&world, &mut h).is_err_and(|why| why.contains(LOOSE)), "held on the way back");
+}
+
 /// The body of the block has a tag now, so the part is the only body without a tag in
 /// the carried box. A third body stands away, so the box names no part. The move of
 /// the part takes nothing along, and asks.

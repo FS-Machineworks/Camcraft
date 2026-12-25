@@ -31,7 +31,8 @@ impl BodyMoves {
     /// Refused by name when a stored place cannot go with its body.
     pub(crate) fn new(world: &World, moves: Vec<RiderMove>) -> Result<Self, CommandError> {
         // A fixture moves no stock, so no DXF profile rides here.
-        let places = moves.iter().map(|m| Changes::model(world, &m.name, m.before, m.after, |_| None)).collect::<Result<_, _>>()?;
+        let mut places = moves.iter().map(|m| Changes::model(world, &m.name, m.before, m.after, |_| None)).collect::<Result<Vec<_>, _>>()?;
+        super::join(&mut places)?;
         Ok(Self { moves, places })
     }
 
@@ -134,7 +135,7 @@ pub(super) fn standing_stocks(world: &World, setup: Option<&str>) -> (String, Op
 }
 
 /// The stock where the carry into the setup starts.
-fn carried_stock(world: &World, setup: Option<&str>) -> Option<String> {
+pub(super) fn carried_stock(world: &World, setup: Option<&str>) -> Option<String> {
     let (origin, _) = crate::setup_stock::walk_carried_origin(world, setup, false)?;
     crate::setup::stock_entity(world, Some(&origin)).map(|_| crate::setup::stock_entity_name(world, Some(&origin)))
 }

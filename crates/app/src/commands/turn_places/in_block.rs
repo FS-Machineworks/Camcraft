@@ -3,10 +3,13 @@
 
 use flecs_ecs::prelude::{Entity, World};
 
+use super::bodies::carried_stock;
 use crate::commands::move_model::aligned_owner;
 use crate::fixture_clash::{PENETRATION_MM, clash, place};
 use crate::geometry::Triangle;
 use crate::model;
+use crate::operation::SrcRef;
+use crate::schema::{Location, Operation};
 use crate::setup_align::compose;
 
 /// Whether the body lies in the block, as it stands or as a turned setup turns
@@ -26,9 +29,24 @@ pub(super) fn sinks_in(world: &World, body: &Entity, name: &str, stock: &Entity)
     is_at(world, body, name, stock, |body, block| within(body, block) || (meets(body, block) && clash(body, block).is_some()))
 }
 
+/// Whether the move of `body` to `to` takes it out of the carried box that the
+/// operation cuts. The box stays where it is, so the places that go along with
+/// the body are not in it any more, and from then on the block of the setup says
+/// nothing of what is cut: a later move does not bring them back.
+pub(super) fn leaves(world: &World, op: &Operation, body: &str, to: Location, stock_moves: impl Fn(&str) -> bool) -> bool {
+    let carried = || carried_stock(world, op.setup.as_deref()).filter(|n| op.src == SrcRef::Stock && !stock_moves(n));
+    let Some((name, body)) = carried().zip(model::find_by_name(world, body)) else { return false };
+    let Some(stock) = model::find_by_name(world, &name) else { return false };
+    has_share(world, &body, &name, &stock) && !is_placed(world, &body, to, &name, &stock, meets)
+}
+
 fn is_at(world: &World, body: &Entity, name: &str, stock: &Entity, test: fn(&[Triangle], &[Triangle]) -> bool) -> bool {
+    is_placed(world, body, model::transform_of(world, body).unwrap_or_default(), name, stock, test)
+}
+
+/// [`is_at`] with the body at the place `at`.
+fn is_placed(world: &World, body: &Entity, at: Location, name: &str, stock: &Entity, test: fn(&[Triangle], &[Triangle]) -> bool) -> bool {
     let (Some(raw), Some(block)) = (model::facets_of(world, body), model::world_facets(world, stock)) else { return false };
-    let at = model::transform_of(world, body).unwrap_or_default();
     let poses = [Some(at), aligned_owner(world, name).map(|a| compose(a, at))];
     poses.into_iter().flatten().any(|pose| test(&raw.iter().map(|t| place(*t, pose)).collect::<Vec<_>>(), &block))
 }

@@ -1,6 +1,6 @@
 ## #8952 - A stock that names a body which the operation does not cut
 
-**Decided.** Three rules in `turn_places` (`bodies.rs`, `in_block.rs`):
+**Decided.** Five rules in `turn_places` (`bodies.rs`, `in_block.rs`, `joint.rs`):
 
 1. **A block left over from another body names no part.** A setup takes the
    carried stock, which is a box, and has a block of its own that is made from a
@@ -13,6 +13,13 @@
    asks. A paste asks after a move of the same bodies.
 3. **A tagged body whose solid is in a box stock asks**, also when a body with no
    tag lies in that box. A paste reads the same bodies.
+4. **The move that takes the named body out of the carried box asks.** The places
+   go along with it. The box stays, so from then on rule 1 applies: a later move of
+   the body takes nothing along, and asks. A move back does not bring the places
+   back; the user checks them, or takes the moves back with undo.
+5. **The order of the bodies in one command decides nothing.** A model group moves
+   each member with its own edit of the operation. The edits are joined: the places
+   of the member that takes them along, and the question of any member.
 
 In each case the post is held until the user confirms.
 
@@ -49,6 +56,8 @@ only its own place can miss a tagged part.
   with the wrong body, out of the carried stock, and posted.
 - To ask for each tagged body whose box meets the block: each move of an imported
   vise would hold each operation on the stock.
+- To take the places along again when the named body comes back into the box: a
+  leftover block of a different body would then take them along too.
 - To read each block on the way of the carry (Setup2 for an operation in Setup3):
   the carried box is read there, and its rules ask for each body in it.
 
