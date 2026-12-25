@@ -98,7 +98,7 @@ fn ruled(file: &str) -> super::Picks {
 #[test]
 fn one_file_of_the_commands_or_of_the_post_gate_is_sufficient() {
     // The last one is not in the tree: a deleted rule is a changed rule.
-    for f in ["crates/app/src/commands/mod.rs", "crates/app/src/posting.rs", "crates/app/src/posting_mounts.rs", "crates/app/src/commands/gone.rs"] {
+    for f in ["crates/app/src/commands/mod.rs", "crates/app/src/posting.rs", "crates/app/src/posting_mounts.rs", "crates/app/src/post_run.rs", "crates/app/src/commands/gone.rs"] {
         let p = ruled(f);
         assert_eq!(p.whole, every_suite().iter().map(|s| format!("app:{s}")).collect(), "{f}");
         assert_eq!(p.libs, BTreeSet::from(["app".to_string(), "ui".to_string()]), "{f}");

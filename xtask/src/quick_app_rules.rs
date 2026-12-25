@@ -10,7 +10,7 @@ use super::Picks;
 use crate::scan;
 
 /// Below these paths a file of `crates/app/src/` holds a rule that each document passes.
-const RULES: [&str; 2] = ["crates/app/src/commands/", "crates/app/src/posting"];
+const RULES: [&str; 3] = ["crates/app/src/commands/", "crates/app/src/posting", "crates/app/src/post_"];
 
 /// Selects each suite of `camcraft-app` whole, its lib tests and the UI lib tests, when the diff touches
 /// one of [`RULES`]. A suite that has a reason of its own keeps it.

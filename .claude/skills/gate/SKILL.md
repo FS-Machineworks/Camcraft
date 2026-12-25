@@ -152,8 +152,8 @@ Quick prints its selection before it runs:
   `xtask/src/ui_readers.rs` (#8427). When the plan has the step
   `ui suites: lib` (see the next line, or a change in `crates/ui/src/`), that
   step runs them all.
-- A change in `crates/app/src/commands/` or of `crates/app/src/posting*` runs
-  each suite of `camcraft-app` and the whole step `ui suites: lib`, about 18
+- A change in `crates/app/src/commands/`, or of `posting*` or `post_*` in
+  `crates/app/src/`, runs each suite of `camcraft-app` and the whole step `ui suites: lib`, about 18
   minutes (#8915, `xtask/src/quick_app_rules.rs`). A diff that falls back to
   batch gets the steps of batch.
 - A change below `crates/app/tests/` runs the step `xtask gate map pin`: a
