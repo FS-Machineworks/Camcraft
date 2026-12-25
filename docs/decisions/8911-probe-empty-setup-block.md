@@ -15,6 +15,18 @@ stands does not depend on who set the block.
 - With no cut on the way the probe is not refused, because the height is known:
   the lower of the two blocks.
 
+**A stock from a model.** The program sim cannot clip to a model, so a clip that
+counts there refuses the probe. When all of the model is inside the box or the bar
+that stands, the clip leaves the model, and the probe takes its height, as before
+#8911. When a part of the model is outside, the lower of the two is not known, and
+the probe is refused by name. After such a clip the model is the block that stands:
+the next clip is compared with it, not with the block below it.
+
+- Still refused: a box in the setup after the model, also when it has the size of
+  the model. A box and a model have different points.
+- Dropped: to keep the old reading for each model. With a model of 15 on a block of
+  8, 10 or 12 the probe then posts 15 with no message (measured in #8948).
+
 **Why the segments and not the whole program.** The whole program has the correct
 start too. But a tilted cut or a refused carry before the new block would then hold
 a probe that it does not affect.

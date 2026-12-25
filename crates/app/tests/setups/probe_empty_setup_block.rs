@@ -167,6 +167,58 @@ fn a_tilted_cut_in_the_block_that_is_gone_holds_nothing() {
     assert!(path.path.moves.iter().any(|m| (m.to.z - 15.0).abs() < 1e-6), "the touch at 15");
 }
 
+/// `setup` gets a stock from a model: a block of 60 x 60 x `dz`.
+fn model_block(world: &World, h: &mut History, setup: &str, dz: f64) {
+    let blank = camcraft_app::geometry::cube(Point3::new(-30.0, -30.0, 0.0), Point3::new(30.0, 30.0, dz));
+    h.execute(world, ImportModel::from_mesh("blank", blank));
+    h.execute(world, ActivateSetup::new(world, Some(setup)).expect("activate"));
+    h.execute(world, SetStock::new(world, StockShape::FromModel { source: "blank".into() }, Default::default()).expect("a stock from a model"));
+}
+
+/// Setup3 has a stock from a model. All of it is inside the block of the empty
+/// Setup2, so the model is what stands, and its height is the real one.
+#[test]
+fn a_model_inside_the_block_of_the_empty_setup_has_its_own_height() {
+    let mut bad = Vec::new();
+    for dz in [15.0, 20.0, 25.0] {
+        for source4 in [None, Some(StockSource::Own), Some(StockSource::FromPrevious)] {
+            let (world, mut h) = Job { block2: high(dz), block3: None, drill3: false, source4: None }.make();
+            model_block(&world, &mut h, "Setup3", 15.0);
+            if let Some(source) = source4 {
+                h.execute(&world, SetSetupProbeWorkOffset::new(&world, Some("Setup3"), false).expect("off"));
+                next(&world, &mut h, "Setup3", "Setup4", Some(source));
+                h.execute(&world, SetSetupWorkOffset::new(&world, "Setup4", Some(3)).expect("G57"));
+                h.execute(&world, SetSetupProbeWorkOffset::new(&world, Some("Setup4"), true).expect("the probe"));
+            }
+            let probe = expects(&world, &mut h);
+            if probe != Ok(15.0) {
+                bad.push(format!("Setup2 {dz}, Setup4 {source4:?}: {probe:?}"));
+            }
+        }
+    }
+    assert!(bad.is_empty(), "{}", bad.join("\n"));
+}
+
+/// Two stocks where the own block of the last setup does not say what stands: a
+/// model that is higher than the block of Setup2, and a block in Setup4 that is
+/// higher than the model of Setup3.
+#[test]
+fn a_height_that_a_model_before_the_clip_can_change_is_not_posted() {
+    let refused = "cannot clip to a later setup's from-model stock";
+    for dz in [8.0, 10.0, 12.0] {
+        let (world, mut h) = Job { block2: high(dz), block3: None, drill3: false, source4: None }.make();
+        model_block(&world, &mut h, "Setup3", 15.0);
+        let why = expects(&world, &mut h).expect_err("the block is lower than the model of 15");
+        assert!(why.contains(refused), "{dz}: {why}");
+    }
+
+    let (world, mut h) = Job { block2: B20, block3: None, drill3: false, source4: Some(StockSource::Own) }.before();
+    model_block(&world, &mut h, "Setup3", 15.0);
+    block(&world, &mut h, "Setup4", B20);
+    let why = expects(&world, &mut h).expect_err("the model of 15 stands, and the block says 20");
+    assert!(why.contains(refused), "{why}");
+}
+
 /// The probe against `setup_stock::incoming` for blocks of different heights and
 /// widths in the two setups. A row is right, or the post is held: in 16 rows the
 /// drill is too short for the block, in 5 the wide block stands in the way.

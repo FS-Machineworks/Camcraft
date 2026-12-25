@@ -34,18 +34,25 @@ fn cuts_behind_a_clip(world: &World, name: &str, setup: Option<&str>) -> Result<
     let ahead = all_ahead(world, name, false).into_iter().filter(|a| a.cut && a.setup != consumer && in_program(&a.name)).collect();
     let mut segments = passed(world, ahead, consumer);
     let (mut start, mut cut, mut behind_clip, mut refused) = (0, false, false, None);
+    // The setup whose own block is what stands, while no clip counts.
+    let mut stands = 0;
     for i in 1..segments.len() {
         let (from, to) = (segments[i - 1].setup.as_deref(), segments[i].setup.as_deref());
         cut |= !segments[i - 1].ops.is_empty();
         let other_machine = || from.zip(to).is_some_and(|(from, to)| carry::one_machine(world, from, to).is_err());
         match carry::entry(world, from, to) {
-            Ok(Entry::Clip) if !other_machine() => behind_clip |= cut || blocks_differ(world, segments[start].setup.as_deref(), to),
+            Ok(Entry::Clip) if !other_machine() => {
+                behind_clip |= cut || blocks_differ(world, segments[stands].setup.as_deref(), to);
+                if !behind_clip {
+                    stands = i; // the same block, or a model inside it
+                }
+            }
             Ok(Entry::Carry(turn)) => segments[i].turn = Some(turn),
             Ok(entry) => match taken_along(world, from, to).filter(|_| matches!(entry, Entry::Clip)) {
                 // The cuts go with the part to the other machine, by a carry
                 // that nothing can judge.
                 Some(why) => (behind_clip, refused) = (behind_clip | cut, refused.or(Some(why))),
-                None => (start, cut, behind_clip, refused) = (i, false, false, None),
+                None => (start, stands, cut, behind_clip, refused) = (i, i, false, false, None),
             },
             Err(why) => refused = refused.or(Some(why)),
         }
@@ -66,6 +73,18 @@ fn taken_along(world: &World, from: Option<&str>, to: Option<&str>) -> Option<St
     carry::entry(world, Some(&change[0]), Some(&change[1])).err()
 }
 
+#[cfg(test)]
+thread_local!(static BEFORE_8911: std::cell::Cell<bool> = const { std::cell::Cell::new(false) });
+
+/// `true` in a test only, which makes the stamp of a file from before #8911.
+fn law_before_8911() -> bool {
+    #[cfg(test)]
+    let before = BEFORE_8911.get();
+    #[cfg(not(test))]
+    let before = false;
+    before
+}
+
 /// The digest of the program ahead, when a cut ahead stands in the stock of
 /// `setup` behind a clip; `None` when the rest chain reads the same stock.
 pub fn clipped_digest(world: &World, name: &str, setup: Option<&str>) -> Option<u64> {
@@ -76,7 +95,7 @@ pub fn clipped_digest(world: &World, name: &str, setup: Option<&str>) -> Option<
         Some(Vec::new())
     })?;
     // #8911: a height made before it started on the block of the first cut.
-    if segments.first().is_some_and(|s| s.ops.is_empty()) {
+    if segments.first().is_some_and(|s| s.ops.is_empty()) && !law_before_8911() {
         h.write(b"from-the-block-of-a-setup-with-no-cut-8911");
     }
     for s in segments {
@@ -110,3 +129,7 @@ pub fn standing_stock(world: &World, name: &str, setup: Option<&str>) -> Result<
     let lead = segments.into_iter().take(end).map(|s| s.setup).collect();
     carry::walk(world, &planned, lead, Some(&into), false)?.held.into_tops().map(Some)
 }
+
+#[cfg(test)]
+#[path = "standing_tests.rs"]
+mod tests;
