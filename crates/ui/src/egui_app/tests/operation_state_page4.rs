@@ -7,6 +7,8 @@
 
 use super::*;
 
+/// Owner, 21 Dec (D33): a cut deeper than the flutes is a normal way to work.
+/// The note alone gives no word, no colour, no count and no Issues row.
 #[test]
 fn a_flute_note_alone_asks_for_nothing() {
     use camcraft_app::schema::Toolpath;
@@ -45,6 +47,9 @@ fn a_clean_operation_still_reads_up_to_date() {
 }
 
 
+/// Beside a finding that stops the post, the flute note stays in the count of
+/// the operation (the post's own count); only alone is it quiet. Pins the
+/// `hold.blocking == 0` limit of `OperationState`.
 #[test]
 fn a_flute_note_beside_a_blocking_finding_still_counts() {
     use camcraft_app::schema::Toolpath;

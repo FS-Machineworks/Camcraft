@@ -323,8 +323,6 @@ fn an_advisory_only_operation_reads_review_in_band_pill_and_row() {
     assert!(props.iter().any(|t| t.contains("Review")), "pill: {props:?}");
 }
 
-/// Owner, 21 Dec (D33): a cut deeper than the flutes is a normal way to work.
-/// The note alone gives no word, no colour, no count and no Issues row.
 #[test]
 fn a_notes_only_operation_reads_review_in_the_row_and_the_folded_browser() {
     use camcraft_app::schema::Toolpath;
@@ -415,6 +413,3 @@ fn moving_a_tagged_fixture_updates_live_first_traverse_in_ui_state_and_banner() 
     assert_eq!(tone, Tone::Ok);
     assert!(!details.iter().any(|d| d.contains("fixture top")), "{details:?}");
 }
-
-/// Beside a finding that stops the post, the flute note stays in the count of
-/// the operation (the post's own count); only alone is it quiet. Pins the

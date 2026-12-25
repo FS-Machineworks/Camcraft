@@ -153,7 +153,7 @@ impl Named {
         // An assembly states where its bodies stand in its own way.
         let assembly = entity.is_some_and(|t| model::tool_attachment_of(w, &t).is_some());
         let holder = def.as_ref().filter(|t| t.holder_d > 0.0 && t.holder_len > 0.0).map(|t| t.flute_len + t.shank_len);
-        let stepdown = super::refusal_field::field_of(w, e, STEPDOWN_FIELD)
+        let stepdown = crate::egui_app::issues_card::refusal_field::field_of(w, e, STEPDOWN_FIELD)
             .and_then(|_| model::operation_of(w, e))
             .and_then(|op| camcraft_app::operation::stepdown_of(&op.params));
         Self {

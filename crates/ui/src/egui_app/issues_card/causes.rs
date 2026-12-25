@@ -22,7 +22,8 @@ use crate::state::State;
 
 #[path = "causes_words.rs"]
 mod words;
-use words::{BODY, FLUTES, Named, Said, at_least, at_most, said};
+use words::{BODY, FLUTES, Said, at_least, at_most, said};
+pub(crate) use words::Named;
 #[cfg(test)]
 use words::length;
 
