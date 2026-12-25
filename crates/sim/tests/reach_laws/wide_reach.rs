@@ -265,12 +265,12 @@ fn a_post_ahead_in_the_kerf_is_met_on_an_arc_as_on_a_straight_feed() {
         ..Default::default()
     };
     // The shank starts 10 mm over the tip, at Z 25. The post is 8 mm square.
-    let run = |feed: Move, top: f64| {
+    let over = |feed: Move, post: [f64; 4], top: f64| {
         let down = mv(MoveKind::Rapid, (feed.from.x, feed.from.y, 50.0), (feed.from.x, feed.from.y, 15.0));
         let path = Toolpath { moves: vec![down, feed], ..Toolpath::default() };
-        let stands = ([-4.0, 16.0, 4.0, 24.0], top);
-        shank_hits(&super::open_ground::verify_after_clearing(&path, &cx, [-40.0, -40.0, 40.0, 40.0], stands))
+        shank_hits(&super::open_ground::verify_after_clearing(&path, &cx, [-40.0, -40.0, 40.0, 40.0], (post, top)))
     };
+    let run = |feed: Move, top: f64| over(feed, [-4.0, 16.0, 4.0, 24.0], top);
     let straight = || mv(MoveKind::Feed, (-20.0, 20.0, 15.0), (20.0, 20.0, 15.0));
     let arc = || mv(MoveKind::Feed, (-20.0, 0.0, 15.0), (20.0, 0.0, 15.0)).with_arc(Point2::new(0.0, 0.0), false);
     assert_eq!(run(straight(), 40.0), vec![1], "straight");
@@ -278,6 +278,17 @@ fn a_post_ahead_in_the_kerf_is_met_on_an_arc_as_on_a_straight_feed() {
     // A post that ends under the shank is the flutes' to cut.
     assert_eq!(run(straight(), 24.0), NONE, "straight, low post");
     assert_eq!(run(arc(), 24.0), NONE, "arc, low post");
+    // On a radius of 500 the chord joints stand 6 mm apart: between two of
+    // them a post of 2 mm went from ahead of the shank to cut.
+    let y = 500.0 - (500.0f64.powi(2) - 30.0f64.powi(2)).sqrt();
+    for x in [-3.0, -1.5, 0.0, 2.0, 3.5] {
+        let post = [x, -1.0, x + 2.0, 1.0];
+        let flat = || mv(MoveKind::Feed, (-30.0, 0.0, 15.0), (30.0, 0.0, 15.0));
+        let wide = || mv(MoveKind::Feed, (-30.0, -y, 15.0), (30.0, -y, 15.0)).with_arc(Point2::new(0.0, -500.0), false);
+        assert_eq!(over(flat(), post, 40.0), vec![1], "straight, thin post at X {x}");
+        assert_eq!(over(wide(), post, 40.0), vec![1], "R 500, thin post at X {x}");
+        assert_eq!(over(wide(), post, 24.0), NONE, "R 500, low thin post at X {x}");
+    }
 }
 
 /// The report's shape: no finding may depend on how far a wall stands.

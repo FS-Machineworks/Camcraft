@@ -21,7 +21,8 @@
 //! (c4)'s question is asked of it. The rings are samples: stock that
 //! enters the disc by less than [`RIM_SAG`], or a post between the points
 //! (3 mm for a D6 cutter in a D20 holder, 8 mm for D16 in D63), can be
-//! missed at one point of the path; a feed along XY moves the rings on.
+//! missed at one point of the path; a feed along XY moves the rings on,
+//! by no more than one step from point to point, on an arc too ([`stops`]).
 //!
 //! Provenance: the shop rule that holder and shank stay clear of standing
 //! stock (machine-tool handbooks) on our own rest model; the ring count
@@ -45,6 +46,9 @@ use crate::stock_sim::Columns;
 const RIM_SAG: f64 = 0.05;
 /// The most steps from the kerf to the rim.
 const MAX_RINGS: usize = 6;
+/// The most parts of one chord of an arc: an absurd radius must not hang
+/// the verifier.
+const MAX_SPLIT: usize = 1024;
 
 /// The program ahead's columns, with the block bound of #7104.
 struct Ahead<'p, 'd> {
@@ -160,11 +164,16 @@ impl Law<'_, '_, '_> {
         if lean.is_none() && buried(m, self.cx, &self.skin, (self.chord_tol, self.step), &top, &in_stock) {
             return true;
         }
-        let pts = reach_points(m, self.chord_tol, self.step);
+        let joints = reach_points(m, self.chord_tol, self.step);
+        // A straight move's points are within the step already.
+        let split = if m.arc.is_some() { self.step } else { f64::INFINITY };
+        let (runs, tips): (Vec<usize>, Vec<(Point2, f64)>) = stops(&joints, split).unzip();
         self.bands.iter().any(|&band| {
             band_column(lean, band.0, band.1, band.2, r).is_some_and(|col| {
-                (0..pts.len()).any(|k| self.meets_at(m, i, pts.get(..=k).unwrap_or(&pts), k + 1 == pts.len(), band, &col, lean, ahead))
-                    && !self.cap.as_ref().is_some_and(|c| c.clears(&pts, &col, self.grow))
+                runs.iter().zip(&tips).enumerate().any(|(k, (&run, &tip))| {
+                    let run = joints.get(..run).unwrap_or(&joints);
+                    self.meets_at(m, i, (run, tip), k + 1 == tips.len(), band, &col, lean, ahead)
+                }) && !self.cap.as_ref().is_some_and(|c| c.clears(&tips, &col, self.grow))
             })
         })
     }
@@ -184,39 +193,44 @@ impl Law<'_, '_, '_> {
         ahead.and_then(|a| column_ahead(a.columns, q)).map_or(own, |t| own.min(t))
     }
 
-    /// What stands at `q` of `before` once move `i` has run to the last
-    /// point of `run`. A straight move's prefix is [`reach_cut`]'s; an
-    /// arc's is the chords between the points, at the shallower Z as a
-    /// ramp's span is. [`reach_cut`] clears an arc whole at each point, so
-    /// a post inside its kerf, met by the band before the flutes, was air.
-    fn less_run(&self, m: &Move, i: usize, run: &[(Point2, f64)], q: Point2, before: f64) -> f64 {
-        let Some(&(p, z)) = run.last() else { return before };
+    /// What stands at `q` of `before` once move `i` has run to the tip of
+    /// `at`: the joints it passed, and the tip. A straight move's prefix is
+    /// [`reach_cut`]'s; an arc's is the chords between the joints and on to
+    /// the tip, at the shallower Z as a ramp's span is. [`reach_cut`]
+    /// clears an arc whole at each point, so a post inside its kerf, met
+    /// by the band before the flutes, was air.
+    fn less_run(&self, m: &Move, i: usize, at: Stop, q: Point2, before: f64) -> f64 {
+        let (run, (p, z)) = at;
         if m.arc.is_none() {
             return self.rest.less_partial(q, before, reach_cut(m, i, p, z).1.as_ref().map(|c| &c[..]));
         }
         let span = m.from.z.max(z);
-        let tip = self.rest.less_partial(q, before, Some(&[(p, p, z, i)]));
-        run.windows(2).fold(tip, |acc, w| match w {
-            [a, b] => self.rest.less_partial(q, acc, Some(&[(a.0, b.0, span, i)])),
+        let cut = |acc: f64, a: Point2, b: Point2, z: f64| self.rest.less_partial(q, acc, Some(&[(a, b, z, i)]));
+        let mut left = cut(before, p, p, z);
+        if let Some(last) = run.last() {
+            left = cut(left, last.0, p, span);
+        }
+        run.windows(2).fold(left, |acc, w| match w {
+            [a, b] => cut(acc, a.0, b.0, span),
             _ => acc,
         })
     }
 
-    /// [`Self::meets`] with the tip at the last point of `run`, the points
-    /// of the move so far; `end`: that is the move's own end.
-    #[allow(clippy::too_many_arguments)] // one reading: the move, its run, the band, its column and pose
+    /// [`Self::meets`] with the tip at the stop `at`; `end`: that is the
+    /// move's own end.
+    #[allow(clippy::too_many_arguments)] // one reading: the move, its stop, the band, its column and pose
     fn meets_at(
         &self,
         m: &Move,
         i: usize,
-        run: &[(Point2, f64)],
+        at: Stop,
         end: bool,
         band: (f64, f64, f64),
         col: &Column,
         lean: Option<[f64; 3]>,
         ahead: Option<&Ahead>,
     ) -> bool {
-        let Some(&(p, z)) = run.last() else { return false };
+        let (p, z) = at.1;
         let pc = Point2::new(p.x + col.offx, p.y + col.offy);
         let rad = col.r_band + self.grow;
         // Contact within the tolerance is no meeting.
@@ -246,7 +260,7 @@ impl Law<'_, '_, '_> {
             if left <= h0 {
                 return false;
             }
-            let surface = if end { left } else { self.less_run(m, i, run, q, left) };
+            let surface = if end { left } else { self.less_run(m, i, at, q, left) };
             if surface <= h0 {
                 return false;
             }
@@ -254,6 +268,31 @@ impl Law<'_, '_, '_> {
             matches!(on_sample(Slot::Open, lean, Some(band), self.grow, dx, dy, h0, surface, false), Slot::Stock | Slot::Part)
         })
     }
+}
+
+/// Where a move is read: the joints it passed, and the tip.
+type Stop<'p> = (&'p [(Point2, f64)], (Point2, f64));
+
+/// The stops along `joints`: each joint, and between two of them points no
+/// further apart than `step`, on the chord with Z in proportion. The chord
+/// joints of an arc follow its radius (6 mm apart at R 500), so a thin
+/// post went from ahead of the band to cut between two of them. The count
+/// with each stop is that of the joints passed before it. A length or a
+/// step that is not finite, or no step, gives the joints alone.
+fn stops(joints: &[(Point2, f64)], step: f64) -> impl Iterator<Item = (usize, (Point2, f64))> + '_ {
+    joints.iter().enumerate().flat_map(move |(k, &(b, zb))| {
+        let (a, za) = k.checked_sub(1).and_then(|j| joints.get(j)).copied().unwrap_or((b, zb));
+        let spans = (b.x - a.x).hypot(b.y - a.y) / step;
+        // The cast saturates; the clamp bounds it.
+        let n = if spans.is_finite() { (spans.ceil() as usize).clamp(1, MAX_SPLIT) } else { 1 };
+        (1..=n).map(move |j| {
+            if j == n {
+                return (k, (b, zb));
+            }
+            let t = j as f64 / n as f64;
+            (k, (Point2::new(a.x + (b.x - a.x) * t, a.y + (b.y - a.y) * t), za + (zb - za) * t))
+        })
+    })
 }
 
 /// Points on rings from radius `inner` to `outer` about `c`, the rim
@@ -282,6 +321,25 @@ fn rings(c: Point2, inner: f64, outer: f64, gap: f64) -> impl Iterator<Item = Po
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_stops_stand_within_the_step_and_keep_each_joint() {
+        let at = |x: f64, z: f64| (Point2::new(x, 0.0), z);
+        let joints = [at(0.0, 10.0), at(6.0, 4.0), at(6.5, 4.0)];
+        let got: Vec<_> = stops(&joints, 1.0).collect();
+        assert_eq!(got.len(), 8, "{got:?}");
+        assert_eq!((got[0], got[6], got[7]), ((0, joints[0]), (1, joints[1]), (2, joints[2])));
+        for w in got.windows(2) {
+            assert!(w[1].1.0.x - w[0].1.0.x <= 1.0 + 1e-12, "{w:?}");
+        }
+        // Z rides the chord, and the part of a chord counts its own start only.
+        assert!(got[1..6].iter().all(|&(k, (p, z))| k == 1 && (z - (10.0 - p.x)).abs() < 1e-12), "{got:?}");
+        for step in [f64::INFINITY, f64::NAN, 0.0] {
+            assert_eq!(stops(&joints, step).map(|s| s.1).collect::<Vec<_>>(), joints, "step {step}");
+        }
+        assert_eq!(stops(&[at(0.0, 0.0), at(1.0e300, 0.0)], 1.0).count(), 1 + MAX_SPLIT);
+        assert_eq!(stops(&[], 1.0).count(), 0);
+    }
 
     #[test]
     fn the_rings_fill_the_annulus_and_a_bad_one_is_empty() {
