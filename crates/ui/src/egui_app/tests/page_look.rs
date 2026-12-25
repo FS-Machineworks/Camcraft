@@ -82,7 +82,7 @@ fn an_automatic_tab_count_of_a_sheet_cut_changes_only_when_typed() {
     use camcraft_app::waterjet::AutoTabs;
     let tabs = JetTabsOp { count: 1, width: 1.0, at: vec![[0.0, 0.0]], auto: Some(AutoTabs::Count(300)), ..JetTabsOp::default() };
     let mut h = Harness::builder().with_size(Vec2::new(700.0, 700.0)).build_ui_state(
-        |ui, t: &mut Option<JetTabsOp>| super::super::sheet_tabs_page::tab_fields(ui, Unit::Millimeters, t),
+        |ui, t: &mut Option<JetTabsOp>| crate::egui_app::sheet_tabs_page::tab_fields(ui, Unit::Millimeters, t),
         Some(tabs),
     );
     let auto = |h: &Harness<'static, Option<JetTabsOp>>| h.state().as_ref().and_then(|t| t.auto);
