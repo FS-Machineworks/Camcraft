@@ -393,6 +393,24 @@ fn an_overlap_that_only_the_import_error_excuses_is_named() {
     assert!(touching.problems.is_empty() && touching.not_judged.is_none(), "{touching:?}");
 }
 
+/// The known error of an open mesh does not hide that nobody can judge it.
+#[test]
+fn an_open_mesh_that_overlaps_by_less_than_its_import_error_is_named() {
+    let open = |z0: f64| {
+        let (world, mut h) = job(23.0);
+        let mut f = cube(p(-10.0, -50.0, z0), p(10.0, 50.0, z0 + 10.0)).facets.to_vec();
+        f.pop();
+        h.execute(&world, ImportModel::from_mesh("bar", Mesh::from_facets(f)).with_fidelity(Some(1.0)));
+        h.execute(&world, TagFixture::new(&world, "bar", Some("Setup1")).expect("tag"));
+        judge(&world)
+    };
+    let within = open(11.4);
+    assert!(within.problems.is_empty(), "{within:?}");
+    assert!(within.not_judged.as_deref().is_some_and(|s| s.contains("fixture 'bar' against the stock '")), "{within:?}");
+    let touching = open(12.0);
+    assert!(touching.problems.is_empty() && touching.not_judged.is_none(), "{touching:?}");
+}
+
 #[test]
 fn an_open_sheet_that_lies_on_the_stock_only_touches() {
     // One square facet pair that faces up: no side of it is its own.

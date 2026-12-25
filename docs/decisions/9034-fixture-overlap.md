@@ -38,7 +38,8 @@
    (`seat_check`), not for steel in the material.
 7. A fixture or a body that is not a closed mesh cannot be judged. If its
    box overlaps the other box, the gate says that the pair is not judged.
-   This does not hold the post: an imported vise is often an open mesh, and
+   A known import error does not change that: the boxes are compared with
+   the contact allowance of 0.05 mm only. This does not hold the post: an imported vise is often an open mesh, and
    each toolpath is still judged against its box.
 
 **Why.** The Prime Directive says that a result that a check finds unsafe

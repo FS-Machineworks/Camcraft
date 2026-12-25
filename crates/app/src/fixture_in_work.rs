@@ -224,7 +224,8 @@ pub fn judge(world: &World) -> InWork {
                 match body.clash(&solid, depth) {
                     Some(_) if w.cut => in_cut.push(pair()),
                     Some(at) => hits.push((&w.what, at)),
-                    None if body.unread(&solid, depth) => open.push(pair()),
+                    // The known error excuses no open mesh: nobody can read one.
+                    None if body.unread(&solid, PENETRATION_MM) => open.push(pair()),
                     None if depth > PENETRATION_MM && body.clash(&solid, PENETRATION_MM).is_some() => coarse.push(pair()),
                     None => {}
                 }
