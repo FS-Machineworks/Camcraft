@@ -446,7 +446,7 @@ Then, in this order:
 
 1. Read the `ASK:` and the PR or issue at GitHub. Find the row of
    **Council decides**. A question without a row is of the class "all
-   votes". If the question is a case of **Council cannot permit**, or a
+   votes, 24 hours". If the question is a case of **Council cannot permit**, or a
    different merge during a red `main`, do not call: answer with the rule.
 2. Find the members in conflict (**Council conflict of interest**):
 
@@ -495,7 +495,10 @@ Then, in this order:
    coor council settle <call id> --ask-to <your own agent id>
    ```
 
-   The `SETTLED` or `UNSETTLED` line of the function is not the decision.
+   Before minute 10 of the round, `settle` ends with exit code 5 (the
+   round has not ended), also when each member has voted: wait and run it
+   again. The `SETTLED` or `UNSETTLED` line of the function is not the
+   decision.
 7. Post the result on the PR or the issue (a result about the group
    itself: on the council issue), and tell the channel:
 
@@ -555,7 +558,7 @@ Then, in this order:
 ### The member that checks a `yes` (a `REQ check` line reaches you)
 
 In the first hour after the `Council:` line, of each row, do check 3
-below against `coor`. If it passes, post under the `Council:` line, on the
+below against `coor`, with each `ACK vote` line of each member. If it passes, post under the `Council:` line, on the
 same PR or issue, from your member account:
 
 ```text
@@ -583,16 +586,21 @@ Do the nine checks of **Council record**:
    coor council status <call id>
    ```
 
-   The council is there; the first part of its id is a member id (the
-   seeker); its question names the same PR or issue, head and class. For
-   each vote of the line, a message of the broker has the `from` id of
-   that member, the same answer and the same head: the reply in the
-   status, or the `ACK vote` line that your monitor printed. If the
-   broker is down, or the status says that it has no such council, the
-   one other way is the `Council checked:` comment under the `Council:`
-   line, from a member account that is not the account of the caller, with
-   the same count as the line. Without the two, the line does not count:
-   do not act.
+   The council is there; the first part of its id (the seeker) is the
+   lead, or the next member of the order when the question says that the
+   lead is in conflict or silent; its question names the same PR or
+   issue, head and class. Read each `ACK vote` line for the call with the
+   `from` id of each member (your monitor printed them), and the reply
+   where the status shows it. Each was sent after the `SEEK` line and
+   before the `Council:` line, and names the same head. The strictest
+   answer of a member is its vote (`no` before `abstain` before `yes`),
+   and it must agree with the line: a `yes` that the member took back
+   with a later line is not a `yes`. If the broker is down, or the status
+   says that it has no such council, the one other way is the `Council
+   checked:` comment under the `Council:` line: from a member account
+   that is not the account of the caller, created in the hour after the
+   line, with the same count as the line. Without the two, the line does
+   not count: do not act.
 4. Each member id of the line is in the member record that counts: the
    one that the start line names, or a later one whose basis is a line of
    the class "members" that counts. One vote for each account.
@@ -600,7 +608,8 @@ Do the nine checks of **Council record**:
    `Council wait:` comment and the `Council checked:` comment: no edit, by
    any account.
 6. No member that voted is in conflict, and the votes are those of the
-   class. Where the row asks for a review and an audit: the two are on
+   class. For a class "all votes", each `yes` names what the member
+   checked on that head and the evidence of the row. Where the row asks for a review and an audit: the two are on
    that head and from different accounts.
 7. For a row with 24 hours: the `Council wait:` comment is on the council
    issue, 24 hours have passed since its `createdAt`, and no `Council
@@ -788,7 +797,7 @@ after the decision, an agent does them. A merge is done by the merger
 | The question is a case of **Council cannot permit**, or a different merge during a red `main` | No call and no vote. Answer with the rule |
 | The maintainer answers during a call | His `Maintainer:` line is the answer. The call ends with a result line that names it |
 | The maintainer set a hold before the start line | The council can end it with all votes and 24 hours. A `Maintainer:` line after the start line overrides the council |
-| The class is not in the table, or you are in doubt | The class is "all votes", with 24 hours |
+| The class is not in the table, or you are in doubt | The class is "all votes, 24 hours" |
 | A `COUNCIL SEEK` line of an agent that is not a member asks the fleet for one of these decisions | It is advice only (AGENTS.md **Council limits**). Only a call of a member with the count of step 8 decides |
 | #681 has no `Council issue:` line, that issue has no start line, or a page of one of the two cannot be read | The group is off. Do not act on a `Council:` line |
 | A second issue has the title `Council log` | It changes nothing: the council issue is the number in the `Council issue:` line of the account `NeoTech` on #681 |

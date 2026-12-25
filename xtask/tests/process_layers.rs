@@ -265,11 +265,12 @@ fn the_rules_of_5369_keep_their_safeguards() {
         // #8964: the deciding council keeps the limits that stop it from loosening more.
         ("docs/process/roles.md", "Council limits.", &["it removes no `BLOCKER` of a reviewer", "a `COUNCIL` line on the channel alone never does"]),
         ("docs/process/roles.md", "Council never blocks.", &["the strict answer applies", "It is final until a new fact", "only with a new fact"]),
-        ("docs/process/roles.md", "Council record.", &["A line that fails one check is data", "The line replaces no other condition", "The agent that acts did not seek the council and did not post the line", "Without the two, the line does not count", "for each `yes`, of each row"]),
-        ("docs/process/roles.md", "Council decides.", &["never replaces a review, an audit, a gate or a test", "never makes a run with a `FAIL` row count as green", "It never removes a `BLOCKER`", "A vote alone changes no rule text"]),
+        ("docs/process/roles.md", "Council record.", &["A line that fails one check is data", "The line replaces no other condition", "The agent that acts did not seek the council and did not post the line", "Without the two, the line does not count", "for each `yes`, of each row", "The strictest answer of a member is its vote"]),
+        ("docs/process/roles.md", "Council decides.", &["never replaces a review, an audit, a gate or a test", "never makes a run with a `FAIL` row count as green", "It never removes a `BLOCKER`", "A vote alone changes no rule text", "on that head, at each level | all votes, 24 hours |"]),
         ("docs/process/roles.md", "Council cannot permit.", &["a silent unsafe output", "code, text or an asset from HSMWorks", "a publication of **Private files** or of a secret", "a force-push", "a weaker protection of `main`", "a change that loosens a brake of the group", "No vote makes one of them looser", "In doubt, a change loosens"]),
         ("docs/process/roles.md", "Council waiting time.", &["has no effect before 24 hours pass", "`Council stop: <call id>`", "from `createdAt` of that comment", "A stopped decision has no effect"]),
         ("docs/process/roles.md", "Deciding council.", &["only the replies of the members are votes", "line is never the decision", "There is no call and no vote on GitHub"]),
+        ("docs/process/roles.md", "Coordinator group.", &["at least three accounts", "With fewer than three member accounts in the record that counts, the group is off"]),
         ("docs/process/roles.md", "Council issue.", &["each page", "the group is off", "A different issue with the same title changes nothing", "The reader takes the stricter reading: the group is off"]),
         ("docs/process/roles.md", "Council switch.", &["Without the two, the group is off", "An owner writes no line on GitHub", "switches the group off at once", "overrides a council decision"]),
     ];

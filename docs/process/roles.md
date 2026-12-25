@@ -209,7 +209,9 @@ on the council issue; a result is on the PR or the issue that it is about.
   writes that comment in the same turn (**Council switch**). A different
   issue with the same title changes nothing. The issue holds only the
   member record, the `Maintainer:` lines about the group, the `Lead:`,
-  `Council wait:`, `Council stop:` and `Council go:` lines, the results about the group itself and the digest. No comment
+  `Council wait:`, `Council stop:` and `Council go:` lines, the results
+  about the group itself with their `Council checked:` comments, and the
+  digest. No comment
   there has an example or a quote of a record line at the start of a line.
   - An agent that needs the state reads all comments of that issue, each
     page (`gh api graphql --paginate`; the skill has the command), and each
@@ -238,7 +240,9 @@ on the council issue; a result is on the PR or the issue that it is about.
     (**Council switch**). A later record counts only when its basis is a
     `Council:` line of the class "members" that counts (**Council
     record**). Each member account can write it. An edited record does not
-    count. This rule is the one place that says who is a member.
+    count. This rule is the one place that says who is a member. After
+    each change of a member, the failover test runs again (skill
+    `coordinator-group`).
   - With fewer than three member accounts in the record that counts, the
     group is off.
   - Each member does the work of the coordinator role ("Agent roles") for
@@ -304,7 +308,7 @@ on the council issue; a result is on the PR or the issue that it is about.
   read with the council in his place. The text of those rules does not
   change.
   - The class of the question is its row in **Council decides**. A class
-    that has no row is of the class "all votes".
+    that has no row is of the class "all votes, 24 hours".
   - No `ASK:` goes to the maintainer or to the maintainer session. The one
     `ASK:` of **ASK, one time, without a stop** goes to the lead, and the
     lead opens the call.
@@ -362,8 +366,8 @@ on the council issue; a result is on the PR or the issue that it is about.
     votes `yes`, and each `yes` names what the member checked on that head
     and the evidence of its row. One `no` with evidence, one `abstain` or
     one missing vote stops it. A decision that loosens a check, a
-    tolerance, a refusal, a hold or a rule is of this class, also when the
-    table does not name it. Where a row asks for a review and an audit,
+    tolerance, a refusal, a hold or a rule is of this class, with 24
+    hours, also when the table does not name it. Where a row asks for a review and an audit,
     the two are from different accounts.
   - A decision is for one question and one head.
 - **Council conflict of interest.** A member has no vote on a PR when an
@@ -452,20 +456,27 @@ on the council issue; a result is on the PR or the issue that it is about.
        "all votes" with 24 hours. No part of the PR is under **Council
        cannot permit**.
     3. The broker shows the votes. `coor council status <call id>` shows
-       the council; its seeker is a member; its question names the same
-       PR or issue, head and class. For each vote of the line, the
-       messages of the broker have the reply or the `ACK vote` line with
-       the `from` id of that member, the same answer and the same head.
-       When the broker is down or no longer has the messages, a `Council
-       checked:` comment that agrees with the line counts in their place.
-       Without the two, the line does not count (**Council never
-       blocks** says when a new call is permitted).
+       the council; its seeker is the lead, or the next member of the
+       order when the question says that the lead is in conflict or
+       silent; its question names the same PR or issue, head and class.
+       The agent reads each `ACK vote` line for the call with the `from`
+       id of each member, and the reply where the status shows it. Each
+       was sent after the `SEEK` line and before the `Council:` line, and
+       names the same head. The strictest answer of a member is its vote,
+       and it must agree with the line. When the broker is down or no
+       longer has the messages, a `Council checked:` comment counts in
+       their place: it agrees with the line, it is from a member account
+       that is not the account of the caller, and it was created in the
+       hour after the line. Without the two, the line does not count
+       (**Council never blocks** says when a new call is permitted).
     4. Each member id of the line is in the member record that counts
        (**Coordinator group**), one for each account.
     5. The line, the member record, the `Council wait:` comment and the
        `Council checked:` comment were not edited, by any account.
     6. No member that voted is in conflict (**Council conflict of
-       interest**), and the votes are those that the class needs. Where
+       interest**), and the votes are those that the class needs. For a
+       class "all votes", each `yes` names what the member checked on that
+       head and the evidence of its row. Where
        the row asks for a review and an audit, the two are on that head
        and from different accounts.
     7. For a row with 24 hours: the `Council wait:` comment is on the
@@ -485,7 +496,7 @@ on the council issue; a result is on the PR or the issue that it is about.
     review, each audit and each hold of a different owner stays (**Merge
     loop conditions**).
 - **Council decides.** Each class of decision has one row. A class that is
-  not in the table is of the class "all votes".
+  not in the table is of the class "all votes, 24 hours".
 
   | Class | Votes | Without a decision |
   |---|---|---|
