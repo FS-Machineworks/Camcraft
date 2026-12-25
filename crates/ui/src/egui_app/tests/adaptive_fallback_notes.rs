@@ -122,7 +122,7 @@ fn a_slower_ring_feed_is_a_note_to_look_at_in_the_issues_title() {
     state.history.execute(&state.world, camcraft_app::commands::EditOperationParams::new(&state.world, OP, params).expect("edit"));
     state.history.execute(&state.world, GenerateOperation::new(&state.world, OP).expect("generate"));
     state.doc_version += 1;
-    let words = camcraft_app::machining2d::RING_FEED_WORDS;
+    let words = camcraft_app::machining2d::ring_feed::RING_FEED_WORDS;
     let slow = notes(&state).into_iter().find(|n| n.contains(words)).expect("the generator says the slower feed");
     let row = rows::collect(&state).into_iter().find(|r| r.operation() == Some(OP)).expect("the row");
     assert!(row.cause.contains(&slow), "{}", row.cause);
@@ -206,7 +206,7 @@ fn a_held_path_keeps_its_changed_feed_note_in_the_issues_row() {
     meta.needs_review = vec!["Legacy rest settings were dropped".into()];
     e.entity_view(&state.world).set(meta);
     state.doc_version += 1;
-    let slow = notes(&state).into_iter().find(|n| n.contains(camcraft_app::machining2d::RING_FEED_WORDS)).expect("the slower feed is said");
+    let slow = notes(&state).into_iter().find(|n| n.contains(camcraft_app::machining2d::ring_feed::RING_FEED_WORDS)).expect("the slower feed is said");
     let row = rows::collect(&state).into_iter().find(|r| r.operation() == Some(OP)).expect("the row");
     assert!(row.cause.contains("Legacy rest settings were dropped"), "the hold is there: {}", row.cause);
     assert!(row.cause.contains(&slow), "the changed feed is not lost behind the hold: {}", row.cause);
