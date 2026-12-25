@@ -85,40 +85,44 @@ fn build(doc: Doc) -> (World, f64) {
     (world, real)
 }
 
-fn all() -> Vec<Doc> {
+/// The 24 documents with `second` in Setup2.
+fn all(second: Second) -> Vec<Doc> {
     let mut out = Vec::new();
-    for second in [Second::New, Second::Empty, Second::Copy, Second::Set15] {
-        for cut1 in [false, true] {
-            for cut2 in [false, true] {
-                for own3 in [false, true] {
-                    out.extend([10.0, 20.0, 40.0].map(|dz| Doc { second, cut1, cut2, own3, dz }));
-                }
+    for cut1 in [false, true] {
+        for cut2 in [false, true] {
+            for own3 in [false, true] {
+                out.extend([10.0, 20.0, 40.0].map(|dz| Doc { second, cut1, cut2, own3, dz }));
             }
         }
     }
     out
 }
 
-/// The documents with a wrong height that this check does not own, 19 of 96:
-/// #8755 and #8770 correct what the probe reads (a cut that stands behind the
-/// setup's own stock, a new or a stated block between, and a grown stock behind
-/// an empty setup). When their fix is on main, this list goes.
-fn aim_of_8770(doc: Doc) -> bool {
-    let cut = doc.cut1 || doc.cut2;
-    let block_between = if doc.own3 { doc.cut2 } else { doc.cut1 && !doc.cut2 };
-    match doc.second {
-        Second::New => block_between && doc.dz != 40.0,
-        Second::Set15 => block_between && doc.dz != 10.0,
-        Second::Copy => doc.own3 && cut && doc.dz == 20.0,
-        Second::Empty if doc.own3 => cut && doc.dz == 20.0,
-        Second::Empty => doc.cut2 && !doc.cut1 && doc.dz == 40.0,
-    }
+// The table in four tests, so that none runs for a minute.
+
+#[test]
+fn the_probe_of_a_third_setup_is_right_or_held_behind_a_new_block() {
+    judge_each(Second::New);
 }
 
 #[test]
-fn the_probe_of_a_third_setup_is_right_or_held_or_noted_in_each_chain() {
+fn the_probe_of_a_third_setup_is_right_or_held_behind_an_empty_setup() {
+    judge_each(Second::Empty);
+}
+
+#[test]
+fn the_probe_of_a_third_setup_is_right_or_held_behind_a_copy() {
+    judge_each(Second::Copy);
+}
+
+#[test]
+fn the_probe_of_a_third_setup_is_right_or_held_or_noted_behind_a_stated_block() {
+    judge_each(Second::Set15);
+}
+
+fn judge_each(second: Second) {
     let mut bad = Vec::new();
-    for doc in all() {
+    for doc in all(second) {
         let (world, real) = build(doc);
         let probe = camcraft_app::model::find_by_name(&world, "ProbeWCS1").expect("probe");
         let touch = camcraft_app::model::toolpath_of(&world, &probe).map(|t| t.path.moves[t.path.probes[0].index].to.z);
@@ -136,7 +140,7 @@ fn the_probe_of_a_third_setup_is_right_or_held_or_noted_in_each_chain() {
         // The real block is carried past the copy, or the piece is a new one.
         let allowed = doc.second == Second::Copy && !doc.own3 && (doc.cut1 && !doc.cut2 || doc.dz == 10.0) && !no_cut
             || doc.second == Second::New && doc.dz == 10.0;
-        let ok = (posted.is_err() || right || noted || aim_of_8770(doc))
+        let ok = (posted.is_err() || right || noted)
             && noted == two_heights
             && (!old_copy || posted.is_err() && ours == 1)
             && (!allowed || ours == 0 && posted.is_ok());

@@ -17,10 +17,6 @@ gets a note:
   touch expects the copy above the source stock at the X and Y of the touch, or
   where the source stock has no material. A copy in a different hold is a new
   block (#320), so its height is not compared.
-- **The own old block of a setup that takes an earlier stock.** The way out of
-  the hold (take what the setup before leaves, or state the stock of Setup2) can
-  leave Setup3 with a probe on its own old block. The touch is compared with the
-  stock that the setup takes, so that program is held too, with its own way out.
 - **A note for a stock that the user stated.** When the touch expects a stated
   stock above the stock that its setup was made from, in the same hold, the
   program gets the warning `probe_on_stated_stock`, which names both heights.
@@ -40,29 +36,22 @@ gets a note:
 - A stated stock can be a different piece, or the same one. The document does
   not say which. The scope comment of the maintainer session on #8830 asks for a
   note and no refusal.
-- A touch in a leaned setup can miss the top of a block that nobody changed
-  (#8755). So a hold or a note also needs an old block that is higher there.
-  The own block is compared in the same hold only: in a turned setup it is a box
-  around the turned block.
 - A carry that the simulation refuses is walked too. The old copy behind it is
   then named beside the other refusal.
 
 **The table.** The 96 chains of the review of #8808 are a test
 (`crates/app/tests/setup_stock_copy/chain.rs`): each document expects the height
-on the machine, is held, or has the note. On `main` some of them have a wrong
-height for a different reason, the aim of the probe (#8755, #8770). The test
-names them in `aim_of_8770`. That list goes when that fix is on `main`.
+on the machine, is held, or has the note, with no exception.
 
-**Open until #8770 is on `main`.** A setup that takes an earlier stock with no
-cut before it starts the simulation on its own old block. A probe there is held
-now, in the same hold. A program with no probe is not, for example a stock that
-grows by 2 mm, and a turned setup is not.
-#8808 corrects the start of the simulation, so it is not repeated here.
+**The own old block of a setup that takes an earlier stock** is not judged here.
+Since #8808 (#8770) the probe and the simulation read the stock that the setup
+takes, and not that block. Tests in `setup_stock_copy.rs` follow the ways out
+of the hold and read the touch, also in a setup that is turned about Z.
 
 **Dropped.**
 
-- A stack on #8808: the two changes have no file in common, and this one is
-  correct with and without it.
+- A check of that own old block. An earlier head of this PR had it, for a `main`
+  without #8808. No program can reach it now.
 - A refusal of each larger copy under a probe: it holds the correct program
   above.
 - A copy that follows its source stock: dropped in #8078 for the same reason, a
