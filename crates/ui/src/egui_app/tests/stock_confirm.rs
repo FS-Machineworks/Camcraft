@@ -51,6 +51,8 @@ fn stock_shape(h: &H) -> Option<camcraft_app::stock::StockShape> {
 #[test]
 fn looking_at_a_control_does_not_state_the_proposal() {
     let mut h = proposed_page();
+    h.get_by_label("Position and rotation").click();
+    h.run_steps(3);
     h.get_by_label("Custom").click();
     h.run_steps(3);
     assert!(is_proposed(&h), "Custom with no angle typed");
@@ -158,10 +160,11 @@ fn a_small_turn_of_the_work_zero_counts_as_an_edit() {
 #[test]
 fn a_value_under_the_caret_lands_before_a_quit_judges_the_document() {
     use egui::accesskit::Role;
-    use egui_kittest::kittest::{NodeT, Queryable};
+    use egui_kittest::kittest::Queryable;
     let mut h = page_of(ShellUi::seeded());
     h.state_mut().state.ui_target = UiTarget::Wcs;
     h.run_steps(3);
+    h.state_mut().state.history.mark_clean();
     assert!(!h.state().state.history.is_dirty(), "a clean document");
     let field = |h: &H| h.query_all_by_role_and_label(Role::SpinButton, "X origin").next().is_some_and(|n| n.is_focused());
     h.query_all_by_role_and_label(Role::SpinButton, "X origin").next().expect("the field").click();
@@ -189,7 +192,7 @@ fn near_box(b: &camcraft_app::geometry::Aabb, lo: [f64; 3], hi: [f64; 3]) -> boo
 fn a_second_model_as_the_stock_stands_where_it_stands() {
     let mut h = proposed_page();
     let mesh = cube(Point3::new(100.0, 0.0, 0.0), Point3::new(120.0, 10.0, 5.0));
-    h.state_mut().state.land_import_for_test("b.stl".into(), camcraft_app::commands::ImportModel::from_mesh("b", mesh));
+    h.state_mut().state.land_import_for_test("z.stl".into(), camcraft_app::commands::ImportModel::from_mesh("z", mesh));
     h.run_steps(4);
     h.get_by_label("From model").click();
     h.run_steps(4);
