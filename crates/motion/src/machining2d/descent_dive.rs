@@ -358,7 +358,7 @@ pub(super) fn substituted_dive_at(
     if (cur.x != target.x || cur.y != target.y) && cur.z < tz {
         b.push(MoveKind::Rapid, Point3::new(cur.x, cur.y, tz), None);
     }
-    if cur.x != target.x || cur.y != target.y || cur.z != tz {
+    if cur.x != target.x || cur.y != target.y || cur.z < tz {
         b.push(MoveKind::Rapid, Point3::new(target.x, target.y, tz), None);
     }
     feed_down(b, target, z, l.mat_top, m, pf);

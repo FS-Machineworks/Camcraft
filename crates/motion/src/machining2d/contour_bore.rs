@@ -13,7 +13,7 @@
 
 use crate::approach::{CENTER_CUT_REFUSAL, NOT_CENTER_CUTTING};
 use crate::cl::{Move, MoveKind, PathBuilder};
-use crate::entry::{Entry3D, disc_clears, dive_room};
+use crate::entry::Entry3D;
 use crate::geo2d::Point2;
 use crate::geometry::Point3;
 use crate::links::helix_turns;
@@ -24,7 +24,7 @@ use super::contour_bore_helix::helix_onto;
 use super::contour_entry::{Engage, OpenedArc, bore_arc_entry, flatten, seg_dist};
 use super::contour_wall_ramp::zig_segs_onto;
 use super::contour_pass_floor::opened_dive;
-use super::descent::{Lvl, dive_link};
+use super::descent::Lvl;
 use super::descent_dive::{dive_point, substituted_dive_at};
 use super::descent_pass_room::{along_pass, links_to};
 use super::slots::chord_clears;

@@ -9,8 +9,11 @@
 use camcraft_motion::cl::{MoveKind, Toolpath};
 use camcraft_motion::entry::Entry3D;
 use camcraft_motion::geo2d::{Loop, Point2, Region};
+use camcraft_motion::geometry::{Point3, Triangle};
 use camcraft_motion::links::{Link, Links};
-use camcraft_motion::machining2d::{ContourParams, Lead, Side, contour};
+use camcraft_motion::machining2d::{ContourParams, Lead, Side, contour, contour_avoid};
+use camcraft_motion::tools::ToolGeom;
+use camcraft_motion::verify::{AvoidItem, AvoidSpec, Cutter};
 
 const PITCH: f64 = 0.2;
 const INSET: f64 = 0.05;
@@ -220,6 +223,7 @@ fn probe_island_pockets_and_short_rings_have_no_rapid_in_carried_stock() {
     let links = [Link::Retract, Link::Clearance, Link::KeepDown];
     let plunge_heights = [0.0, 0.5];
 
+    let mut cut = 0usize;
     for (gname, reg, dia, max_len, overlap, half) in geometries {
         for entry in entries {
             for transition in transitions {
@@ -236,6 +240,7 @@ fn probe_island_pockets_and_short_rings_have_no_rapid_in_carried_stock() {
                             p.links.approach.plunge_height = ph;
                             let name = format!("{gname}/{entry:?}/{transition:?}/{lead:?}/{link:?}/ph={ph}");
                             if let Ok(tp) = contour(reg, &p) {
+                                cut += 1;
                                 let (ri, rd, count) = deepest_rapid(
                                     &tp,
                                     p.tool_diameter * 0.5,
@@ -257,5 +262,48 @@ fn probe_island_pockets_and_short_rings_have_no_rapid_in_carried_stock() {
                 }
             }
         }
+    }
+    assert_eq!(cut, 432, "expected all 432 probe cases to cut cleanly");
+}
+
+fn box_facets(min: [f64; 3], max: [f64; 3]) -> Vec<Triangle> {
+    let v = |i: usize| Point3::new([min[0], max[0]][i & 1], [min[1], max[1]][(i >> 1) & 1], [min[2], max[2]][(i >> 2) & 1]);
+    let quad = |a: usize, b: usize, c: usize, d: usize| [Triangle::new(v(a), v(b), v(c)), Triangle::new(v(a), v(c), v(d))];
+    [quad(4, 5, 7, 6), quad(0, 2, 3, 1), quad(0, 1, 5, 4), quad(2, 6, 7, 3), quad(1, 3, 7, 5), quad(2, 0, 4, 6)].concat()
+}
+
+#[test]
+fn outside_contour_with_carried_stock_and_retract_has_no_rapid_in_stock() {
+    let reg = Region::new(vec![rect_ccw(-15.0, -15.0, 15.0, 15.0)]).unwrap();
+    let mut p = common_params(6.0, Entry3D::Ramp, Lead::Linear { length: 2.0 });
+    p.side = Side::Outside;
+    assert_no_rapid_in_stock("outside_ramp_retract", &reg, &p, 30.0);
+}
+
+#[test]
+fn contour_beside_do_not_touch_with_and_without_carried_stock() {
+    let reg = Region::new(vec![rect_ccw(-30.0, -20.0, 30.0, 20.0)]).unwrap();
+    let mut tris = box_facets([27.0, -6.0, 10.0], [38.0, 6.0, 36.0]);
+    tris.extend(box_facets([-38.0, -6.0, 10.0], [-27.0, 6.0, 36.0]));
+    let cutter = Cutter::flat(&ToolGeom {
+        radius: 3.0,
+        nose_radius: 0.0,
+        flute_len: 12.0,
+        shank_radius: 3.0,
+        shank_len: 15.0,
+        holder_radius: 10.0,
+        holder_len: 20.0,
+    });
+    let avoid = AvoidSpec { items: vec![AvoidItem { label: "blocks".into(), tris, edges: vec![] }], cutter, clearance: 1.0 };
+
+    for (label, mat_top) in [("carried_stock", Some(32.0)), ("no_carried_stock", None)] {
+        let mut p = common_params(6.0, Entry3D::Ramp, Lead::Linear { length: 2.0 });
+        p.side = Side::Outside;
+        p.links.approach.material_top = mat_top;
+        let tp = contour_avoid(&reg, &p, &avoid).unwrap_or_else(|e| panic!("{label}: {e:?}"));
+        let top = mat_top.unwrap_or(p.top_z);
+        let (ri, rd, count) = deepest_rapid(&tp, 3.0, Point2::new(-45.0, -35.0), Point2::new(45.0, 35.0), top);
+        assert!(rd <= 0.05, "{label}: {count} rapid(s) hit stock at #{ri} ({rd:.3} mm)");
+        assert!(tp.is_chained() && tp.all_finite(), "{label}: path not chained or finite");
     }
 }
