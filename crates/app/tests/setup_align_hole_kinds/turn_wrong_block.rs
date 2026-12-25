@@ -166,7 +166,10 @@ fn the_part_asks_when_it_leaves_the_carried_box() {
 #[test]
 fn the_part_asks_when_it_leaves_the_box_of_a_turned_setup() {
     for (x, out) in [(0.2, false), (30.0, false), (100.0, true), (250.0, true)] {
-        let (p, tool) = a_slot();
+        let (mut p, tool) = a_slot();
+        // In the 10 mm hole at X20: it cuts stock and no part.
+        let OpParams::Slot { a, b, .. } = &mut p else { panic!("expected Slot") };
+        (a.x, a.y, b.x, b.y) = (19.5, 0.0, 20.5, 0.0);
         let (world, mut h) = document(Case::Baked, tool);
         h.execute(&world, AlignPartToSetup::angles(&world, "Setup1", [0.0, 0.0, 90.0]).expect("turn Setup1"));
         let long = StockShape::Box { dx: 300.0, dy: 90.0, dz: 10.0 };
@@ -176,7 +179,7 @@ fn the_part_asks_when_it_leaves_the_box_of_a_turned_setup() {
         activate(&world, &mut h, "Setup2");
         let block = StockShape::FromModel { source: "part".into() };
         h.execute(&world, SetStock::new(&world, block, Location::default()).expect("a block of its own"));
-        h.execute(&world, SetSetupStockSource::new(&world, "Setup2", StockSource::FromPrevious).expect("what is left"));
+        assert!(camcraft_app::setup_stock::uses_carried_stock(&world, Some("Setup2")));
         // After the turn: a setup turns about the centre of all the bodies.
         import(&world, &mut h, "other", [600.0, 0.0, 0.0], [610.0, 10.0, 10.0]);
         h.execute(&world, CreateOperation::new(&world, "Cut", tool, SrcRef::Stock, p).expect("create"));
