@@ -18,7 +18,7 @@ use super::super::tool_library_editor::{H, click_window_button, library_window};
 use super::super::tool_library_mockup::{HOLDER, seeded_in_holder};
 use super::*;
 use crate::egui_app::library_view::list::{ADD as STAR, REMOVE as UNSTAR};
-use crate::egui_app::tool_library_dialog::shelf_rows::{ALL, FAVOURITES, MY_TOOLS, SHIPPED};
+use crate::egui_app::tool_library_dialog::shelf_rows::{ALL, FAVOURITES, MINE, MY_TOOLS, SHIPPED};
 use crate::egui_app::tool_library_dialog::{item_actions, list};
 use crate::state::{CommandKind, ToolSource};
 
@@ -203,6 +203,76 @@ fn duplicate_makes_a_starred_copy_and_remove_asks_and_leaves_the_document_alone(
     open(&mut h, &dir, ToolSource::Catalog);
     segment(&mut h, ALL);
     assert!(!mine(&h) && !ids(&h).is_empty(), "a new visit reads the file again");
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+/// Two rows of one name: the own one says so, under All and Favourites and
+/// also when both are in the document; a star and Remove take the own one.
+#[test]
+fn an_own_tool_is_told_from_the_shipped_one_of_the_same_name() {
+    const NAME: &str = "EM-0800-4FL";
+    let (own, shipped) = (format!("mine:{NAME}"), NAME.to_owned());
+    let dir = folder("twins");
+    let mut h = Harness::builder().with_size(Vec2::new(1366.0, 768.0)).build_ui_state(frame, ShellUi::seeded());
+    h.run_steps(2);
+    open(&mut h, &dir, ToolSource::Catalog);
+    select(&mut h, &shipped);
+    click_window_button(&mut h, item_actions::DUPLICATE);
+    let favourites = |h: &H| h.state().state.session_prefs.library.favorite_tools.clone();
+    assert_eq!(favourites(&h), std::slice::from_ref(&own), "the star of the copy is not the shipped one's");
+    let rows_marked = |h: &H| {
+        let win = library_window(h);
+        let marks: Vec<egui::Rect> = win.query_all_by_role_and_label(Role::Label, MINE).map(|n| n.rect()).collect();
+        let mut rows: Vec<egui::Rect> = win.query_all_by_role_and_label(Role::Button, NAME).map(|n| n.rect()).collect();
+        rows.sort_by(|a, b| a.top().total_cmp(&b.top()));
+        rows.iter().map(|r| marks.iter().filter(|m| r.contains_rect(**m)).count()).collect::<Vec<_>>()
+    };
+    segment(&mut h, ALL);
+    assert_eq!(ids(&h).iter().filter(|i| **i == own || **i == shipped).collect::<Vec<_>>(), [&own, &shipped], "the own tool stands first");
+    assert_eq!(rows_marked(&h), [1, 0], "All: the own row has the mark, the shipped one has not");
+    // Both are starred: Favourites shows both, and unstarring one leaves the other.
+    select(&mut h, &shipped);
+    click_window_button(&mut h, STAR);
+    segment(&mut h, FAVOURITES);
+    assert_eq!((ids(&h), rows_marked(&h)), (vec![own.clone(), shipped.clone()], vec![1, 0]), "Favourites");
+    select(&mut h, &own);
+    click_window_button(&mut h, UNSTAR);
+    assert_eq!((favourites(&h), ids(&h)), (vec![format!("shipped:{NAME}")], vec![shipped.clone()]), "only the own star goes");
+    segment(&mut h, ALL);
+    select(&mut h, &own);
+    click_window_button(&mut h, list::ADD);
+    assert!(h.state().state.tool_names().contains(&shipped), "the document has the tool now: {}", h.state().state.status);
+    assert_eq!(rows_marked(&h), [1, 0], "State says \"in project\" on both rows, the mark still tells them apart");
+    // Remove takes the own one, and the star of the shipped one stays.
+    select(&mut h, &own);
+    click_window_button(&mut h, item_actions::REMOVE);
+    h.get_by_role_and_label(Role::Button, &crate::egui_app::kit_prompt::named("Remove", std::slice::from_ref(&shipped))).click();
+    h.run_steps(4);
+    assert!(!ids(&h).contains(&own) && ids(&h).contains(&shipped), "the shipped tool stays: {:?}", ids(&h));
+    assert_eq!(favourites(&h), [format!("shipped:{NAME}")]);
+    assert_eq!(rows_marked(&h), [0]);
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+/// A long name is cut, never the mark behind it.
+#[test]
+fn a_long_name_leaves_the_mark_whole() {
+    const LONG: &str = "Roughing end mill 8 mm for stainless steel, long reach, coated";
+    let dir = folder("long");
+    let mut h = Harness::builder().with_size(Vec2::new(1366.0, 768.0)).build_ui_state(frame, ShellUi::seeded());
+    h.run_steps(2);
+    let tool = camcraft_app::tools::catalog().into_iter().find(|(n, _)| *n == "EM-0800-4FL").expect("shipped").1;
+    h.state_mut().state.pending.push_back(CommandKind::AddTool { name: LONG.into(), tool });
+    h.run_steps(3);
+    store::add_from(&h.state().state.world, LONG, &store::library_path(&dir)).expect("saved");
+    open(&mut h, &dir, ToolSource::Catalog);
+    segment(&mut h, MY_TOOLS);
+    let win = library_window(&h);
+    let mark = win.query_all_by_role_and_label(Role::Label, MINE).next().expect("the mark").rect();
+    let head = win.query_all_by_role_and_label(Role::Button, "Ø mm").next().expect("the head after Name").rect();
+    assert!(mark.right() <= head.left(), "the mark {mark:?} stands before the next column {head:?}");
+    let name = win.query_all_by_role_and_label(Role::Label, LONG).map(|n| n.rect()).find(|r| r.top() < mark.bottom() && r.bottom() > mark.top()).expect("the name");
+    assert!(name.left() < mark.left(), "the mark stands behind the name: {name:?} {mark:?}");
     let _ = std::fs::remove_dir_all(&dir);
 }
 
