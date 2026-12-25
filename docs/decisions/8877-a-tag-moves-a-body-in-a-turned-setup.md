@@ -22,6 +22,13 @@
 **Why.** The body moved and the places did not, or the places moved and the body
 did not. The program was posted beside the body with no message.
 
+**An untag asks more than a move of the same body.** While a part without a tag
+lies in the block, a move of a tagged body asks nothing (#8605). Its untag asks,
+where the body has a share of the block: the operation can have been made for it
+before it had the tag, and the user can have confirmed the tag. A paste asks
+after such an untag too. A block made from a model names its part, so it asks
+nothing.
+
 **A clamp asks nothing.** The user gives a tag to a clamp in most documents. So
 the tag of a body that no operation names, and that has no share of a stock with
 a part in it, asks nothing. A body that stands out of the stock has a share: the

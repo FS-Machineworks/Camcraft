@@ -22,8 +22,9 @@ impl Changes {
             return Ok(Self(Vec::new(), Vec::new()));
         }
         // The blocks that name no part, and that the body can be the part of
-        // while it has no tag (#8906).
-        let loose = if tags { bodies::unnamed_stocks(world, name) } else { Vec::new() };
+        // while it has no tag (#8906). A body that loses its tag was cut there
+        // or not, and nothing says it: so each block that it has a share of.
+        let loose = if tags { bodies::unnamed_stocks(world, name) } else { bodies::blocks_with(world, name) };
         // How the body moves in the setup of the operation. A tilted plane is a
         // place of the document, where the body stands still.
         let step = |op: &Operation| -> Option<Location> {
@@ -82,12 +83,12 @@ pub(super) fn turn_with_setup(world: &World, op: &Operation) -> (bool, bool) {
 }
 
 /// Whether the operation can cut `body`, for a tag or an untag of it. A clamp
-/// beside a stock that holds a part is not in `loose`, so its tag asks nothing.
+/// beside a stock that holds a part is not in `loose`, so it asks nothing.
 fn can_be_cut(world: &World, op: &Operation, body: &str, loose: &[String]) -> bool {
     naming_sources(world, op).iter().any(|source| {
-        source == body || stock_at(world, source).is_some() && match part_in(world, source) {
+        source == body || loose.contains(source) || stock_at(world, source).is_some() && match part_in(world, source) {
             Part::One(name) => name == body,
-            Part::Unknown(list) => list.iter().any(|n| n == body) || loose.contains(source),
+            Part::Unknown(list) => list.iter().any(|n| n == body),
         }
     })
 }

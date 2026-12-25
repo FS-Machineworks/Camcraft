@@ -208,6 +208,9 @@ pub(super) struct Lay {
     /// The bodies with a tag, and whether the setup held the part turned.
     tagged: Vec<String>,
     turned: bool,
+    /// The fixtures with a share of these stocks: the operation can cut one that
+    /// has no tag at the paste.
+    beside: Vec<String>,
 }
 
 /// A stock by its name, its shape and its place.
@@ -246,13 +249,17 @@ impl Lay {
         let held = names.iter().filter(|n| in_stocks(world, n, &stocks)).cloned().collect();
         let tagged = names.iter().filter(|n| tagged_now(world, n)).cloned().collect();
         let turned = alignment(world, op.setup.as_deref()).is_some();
-        Self { bodies: names.into_iter().map(|n| { let at = lies(world, &n); (n, at) }).collect(), stocks, held, tagged, turned }
+        let fixtures = model::model_entities(world).into_iter().filter(|(_, e)| model::is_fixture(world, e)).map(|(n, _)| n);
+        let beside = fixtures.filter(|n| stocks.iter().any(|(s, ..)| has_share(world, n, s))).collect();
+        Self { bodies: names.into_iter().map(|n| { let at = lies(world, &n); (n, at) }).collect(), stocks, held, tagged, turned, beside }
     }
 
     /// A tag moves a body too, in a setup that holds the part turned (#8877).
     pub(super) fn moved(&self, world: &World, op: &Operation) -> bool {
         let turned = self.turned || alignment(world, op.setup.as_deref()).is_some();
+        let untagged = |n: &String| model::find_by_name(world, n).is_some_and(|e| !model::is_fixture(world, &e));
         self.bodies.iter().any(|(name, at)| lies(world, name) != *at || turned && self.tagged.contains(name) != tagged_now(world, name))
+            || turned && self.beside.iter().any(untagged)
     }
 
     /// Whether the operation can cut a different body where it goes, and no
@@ -357,6 +364,18 @@ pub(super) fn unnamed_stocks(world: &World, body: &str) -> Vec<String> {
     };
     let stocks = model::named_entities(world).into_iter().filter(|(_, e)| model::stock_def_of(world, e).is_some());
     stocks.filter(|(name, e)| can_be(name, e)).map(|(name, _)| name).collect()
+}
+
+/// The blocks that `body` has a share of. A block that is made from a model
+/// names its part, so it is not one here.
+pub(super) fn blocks_with(world: &World, body: &str) -> Vec<String> {
+    model::named_entities(world).into_iter().map(|(name, _)| name).filter(|name| has_share(world, body, name)).collect()
+}
+
+fn has_share(world: &World, body: &str, block: &str) -> bool {
+    let (Some(e), Some(stock)) = (model::find_by_name(world, body), model::find_by_name(world, block)) else { return false };
+    let is_block = model::stock_def_of(world, &stock).is_some_and(|s| !matches!(s, StockShape::FromModel { .. }));
+    is_block && is_at(world, &e, block, &stock, meets)
 }
 
 pub(super) fn tagged_now(world: &World, body: &str) -> bool {
