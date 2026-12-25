@@ -159,7 +159,8 @@ asked again, because the key of a fixture is a digest of its definition and the 
   - a stack whose two lowest fixtures start at different heights, when the upper one has a gap;
   - a T-nut or a dovetail with side clearance in a base that stands on the table with no plate under it.
 - **Silent, by the rule:** a dowel that is its own fixture and stands on the floor of a blind bore in a sub-plate is a
-  chain of flat seats. It clears the base over a middle plate that is too low. Its faces are the same as those of a riser.
+  chain of flat seats. It clears the base over a middle plate that is too low. Its faces are the same as those of a riser. `main` is
+  silent there too. Accepted by the maintainer session on 2026-12-25; #8387 has it as a point.
 - Where a stud of the lower fixture stands up into a round bar, the hold can name a distance next to the crossing.
 - A loose pin that starts at the same height as the plate and beside its box reads as a riser on the table.
 - A seat that is modelled more than 0.02 mm into the lower fixture is no seat. A fixture on it that also has a gap is held.

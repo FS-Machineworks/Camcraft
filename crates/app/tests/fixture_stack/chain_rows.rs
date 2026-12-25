@@ -180,6 +180,10 @@ fn a_loose_pin_never_carries_the_base() {
                 }
             }
         }
+        // KNOWN LIMIT (#8387): a dowel on the floor of a blind bore in a sub-plate is
+        // a chain of flat seats, as a riser is. It is free at the two heights.
+        let sub = join(&[bored((-40.0, top - 5.0)), slab((27.0, 33.0), (21.0, 27.0), (-40.0, -20.0))]);
+        rows.push((format!("dowel on a sub-plate, plate {top}"), vec![("Base", seat()), ("Dowel", pin((-20.0, -3.0))), ("Plate", bored((top - 5.0, top))), ("Sub-plate", sub)], Free));
         // A bolt from above with a collar under the base.
         for collar in [false, true] {
             let mut base = slab((15.0, 27.0), (9.0, 39.0), (-3.0, 0.0));
