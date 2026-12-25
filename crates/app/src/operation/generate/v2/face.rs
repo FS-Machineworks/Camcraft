@@ -102,10 +102,10 @@ fn box_of(region: &Region, j: &Job<'_>) -> Result<[f64; 4], GenError> {
     let Some(rect) = rectangle(region) else {
         return Err(refuse("needs rectangular box stock: round bar stock and other shapes are not planned yet"));
     };
-    if let Some(a) = j.stock.aabb_xy {
-        if a.iter().zip(&rect).any(|(p, q)| (p - q).abs() > 1e-4) {
-            return Err(refuse("cannot prove that the stock is the plain box that its footprint shows"));
-        }
+    if let Some(a) = j.stock.aabb_xy
+        && a.iter().zip(&rect).any(|(p, q)| (p - q).abs() > 1e-4)
+    {
+        return Err(refuse("cannot prove that the stock is the plain box that its footprint shows"));
     }
     Ok(rect)
 }
@@ -234,7 +234,8 @@ mod tests {
     fn each_job_value_that_v2_does_not_plan_is_refused_by_name() {
         let t = tool();
         assert!(check(&face(), &job(&t)).is_ok());
-        let cases: [(&str, fn(&mut Job<'_>), &str); 10] = [
+        type Case = (&'static str, for<'a> fn(&mut Job<'a>), &'static str);
+        let cases: [Case; 10] = [
             ("tilt", |j| j.framed = true, "tilted 3+2"),
             ("yaw", |j| j.yawed = true, "rotated WCS"),
             ("dxf", |j| j.sketch = true, "DXF sketch"),
