@@ -5,7 +5,7 @@
 - The column law named the rapid of the issue correctly. The re-read then removed the finding, because the trench is air for the cutter. This was the cause.
 - Each shank or holder band that is wider than the cutter must clear the prior stock and the part, at its own radius and its own height over the tip. The bands are those of law (c), with the drawn neck and the holder body.
 - A rapid that only a band holds gets the finding `ShankHit` ("shank/holder at move N collides with the uncut stock"). A feed at that place gets the same words. "Travels through stock" is wrong there: the tip is in air.
-- The 3D Finish hop reads the same bound (`prior_band_ceiling`). So the planner lifts a hop over the walls beside its holder, and does not make a hop that verify refuses.
+- The 3D Finish hop reads the same bound (`prior_band_ceiling`). With no explicit Retract, the planner lifts a hop over the walls beside its holder. With an explicit Retract the hop keeps that height, as before: verify refuses it if the holder meets a wall, and the user raises Retract.
 
 **Why:** The laws for the shank and the holder read no rapid. The re-read against the solids at the clearance plane had the bands already. The re-read against the prior stock did not.
 
@@ -17,6 +17,6 @@
 
 **Not covered:** A rapid that stays in the cut of its own operation. The column law does not name it, so no re-read runs. This PR does not change that case and has no test for it.
 
-**Stamp:** Three saved upright operations read Stale one time (`stamp_8959`): each 3D Finish, a Drill with Retract or Clearance under the stock top, and each other kind with Clearance under the stock top. All others keep their stamp: their rapids ride at or over the stock top.
+**Stamp:** Three saved upright operations read Stale one time (`stamp_8959`): each 3D Finish, a Drill with Retract or Clearance under the judged top, and each other kind with Clearance under the judged top. The judged top is the highest of the part of the operation, the stock that the setup starts from, and a block that the setup declares beside a carried stock. The rapid law reads up to that height. An operation with no known top reads Stale too. All others keep their stamp: their rapids ride at or over that top.
 
 **Cost to change later:** One list of bands in `Traverse`, one function and one scoped salt. No stored field, no project format and no parameter changes.
