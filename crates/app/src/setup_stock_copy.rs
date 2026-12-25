@@ -62,17 +62,19 @@ pub(crate) const STATED_STOCK: &str = "probe_on_stated_stock";
 /// one for each such probe.
 #[must_use]
 pub fn program_problems(world: &World) -> Vec<String> {
-    // Each stock setup judged, and whether its copy holds the post.
+    // Each stock setup compared, and whether its copy holds the post. An excuse
+    // is of one setup of the program only, so it is not kept here.
     let mut judged: Vec<(String, bool)> = Vec::new();
     let mut out = Vec::new();
     for (name, cut) in program_setups(world) {
         let stands = stands_on(world, &name);
         let held = if let Some((_, held)) = judged.iter().find(|(s, _)| *s == stands) {
             *held
+        } else if stands != name && real_block_passes(world, &stands, &name, &cut) {
+            false
         } else {
             // A setup that cuts on its own copy is judged always (#8078).
-            let excused = stands != name && real_block_passes(world, &stands, &name, &cut);
-            let why = if excused { None } else { problem(world, &stands, &name) };
+            let why = problem(world, &stands, &name);
             judged.push((stands.clone(), why.is_some()));
             let held = why.is_some();
             out.extend(why);
@@ -116,7 +118,15 @@ fn program_setups(world: &World) -> Vec<(String, Vec<String>)> {
 ///   is on the block that stood there before the user set the source stock.
 /// - The simulation carries that stock into `user` in one step. Behind a block
 ///   that the user set between them, it is clipped to the copy too.
+///
+/// After a cut between the copy and `user`, the simulation comes from that
+/// setup. The caller asks for each setup in the order of the program and stops
+/// at the first one that is not excused, so the real block is in that setup.
 fn real_block_passes(world: &World, stands: &str, user: &str, cut: &[String]) -> bool {
+    let between = same_block_before(world, user).into_iter().take_while(|s| s != stands).find(|s| cut.contains(s));
+    if let Some(last) = between {
+        return route::carries_past(world, &last, user);
+    }
     let before = same_block_before(world, stands);
     let source = source_setup(world, stands).and_then(|from| before.iter().position(|s| *s == from));
     let last = source.and_then(|at| before.iter().take(at + 1).find(|s| cut.contains(s)));

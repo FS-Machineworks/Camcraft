@@ -20,6 +20,11 @@ gets a note:
     each setup, and is clipped to the copy too. The same is true for a setup
     that holds the part as the cut setup does, with a turned setup between and
     no picked source: it is clipped to its own old copy.
+  - The excuse is of one setup of the program. The next setup on the same copy
+    is asked again: a turned setup with only a probe is excused, and the setup
+    after it is clipped to its own old copy.
+  - After a cut in a setup between the copy and the judged setup, the simulation
+    comes from that setup, so the carry is read from there.
 - **The touch of "Probe work offset".** The post is held when the generated
   touch expects the copy above the source stock at the X and Y of the touch, or
   where the source stock has no material. A copy in a different hold is a new

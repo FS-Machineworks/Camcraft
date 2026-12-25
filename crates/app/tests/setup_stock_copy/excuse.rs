@@ -128,6 +128,47 @@ fn a_clip_to_an_equally_old_copy_does_not_excuse_the_copy() {
     assert_held(&world, "Setup2", "Setup1", "Setup4", "20 mm in +Z", "a turned setup between");
 }
 
+/// Setup1 (20, later 40, with a Face to Z39.5), Setup2 an old copy, Setup3 turned,
+/// and Setup4 in the hold of Setup1 with no picked source. `middle` adds the
+/// operation of Setup3.
+fn turned_between(middle: impl Fn(&World, &mut History), last: f64, clearance: f64) -> (World, History) {
+    let (world, mut h) = first(20.0);
+    next(&world, &mut h, "Setup1");
+    next(&world, &mut h, "Setup2");
+    h.execute(&world, AlignPartToSetup::angles(&world, "Setup3", [0.0, 0.0, 90.0]).expect("turn"));
+    next(&world, &mut h, "Setup2");
+    set_stock(&world, &mut h, "Setup1", square(40.0), 0.0);
+    face_from(&world, &mut h, "Setup1", "Face1", 39.5, 80.0);
+    middle(&world, &mut h);
+    face_from(&world, &mut h, "Setup4", "Last", last, clearance);
+    assert_eq!(setup_stock::stored(&world, "Setup4"), None);
+    h.execute(&world, RegenerateProgram::new(&world));
+    (world, h)
+}
+
+/// Setup3 has only a probe. The simulation carries the real block into Setup3,
+/// so Setup3 is excused. That says nothing about Setup4: a probe removes no
+/// stock, so the simulation enters Setup4 from Setup1 and is clipped to 20.
+#[test]
+fn the_excuse_of_a_setup_with_a_probe_does_not_pass_to_the_next_setup() {
+    let probe = |world: &World, h: &mut History| {
+        h.execute(world, SetSetupProbeWorkOffset::new(world, Some("Setup3"), true).expect("probe"));
+    };
+    let (world, _h) = turned_between(probe, 19.0, 24.0);
+    assert_held(&world, "Setup2", "Setup1", "Setup4", "20 mm in +Z", "a probe in the turned setup");
+}
+
+/// The control: with a Face in Setup3 the simulation enters Setup4 from Setup3,
+/// and carries the real block. The program is right and posts.
+#[test]
+fn a_cut_after_the_copy_brings_the_real_block_into_the_next_setup() {
+    let cut = |world: &World, h: &mut History| face_from(world, h, "Setup3", "Middle", 39.0, 80.0);
+    let (world, _h) = turned_between(cut, 38.5, 80.0);
+    assert!(held(&world).is_empty(), "{:?}", held(&world));
+    let posted = posting::post_setup_unwritten(&world);
+    assert!(posted.is_ok(), "the program is right for the block of 40: {:?}", posted.err());
+}
+
 /// The Face is before the source setup, and the simulation carries what it
 /// leaves in one step: the block of Setup3 is equal to the old copy in Setup2.
 /// The simulation holds 9.5 mm where the user set 20.
