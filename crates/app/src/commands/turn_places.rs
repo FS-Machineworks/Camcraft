@@ -19,6 +19,8 @@ mod pattern;
 pub use pattern::{DIRECTION, review_notes};
 pub(crate) use pattern::{Folders, checked, folders as turned_folders, reviewed, waits, write as write_folders};
 pub(crate) use holes::{Review, check_loaded, follows, generation_refusal, held};
+mod shapes;
+pub use shapes::SHAPE;
 #[cfg(test)]
 mod frame_table_tests;
 #[cfg(test)]
@@ -33,6 +35,7 @@ pub struct Places {
     /// `None`: a DXF profile with no face to lie on.
     pose: Option<Location>,
     holes: holes::Recognised,
+    shapes: shapes::Shapes,
 }
 
 /// The frame in which the places of an operation are stated. The turn, the
@@ -101,7 +104,8 @@ fn part_pose(world: &World, op: &Operation, setup: Option<&str>, a: Location) ->
 impl Places {
     #[must_use]
     pub fn copy(world: &World, op: &Operation) -> Self {
-        Self { pose: pose(world, op, op.setup.as_deref()), holes: holes::Recognised::of(world, op) }
+        let pose = pose(world, op, op.setup.as_deref());
+        Self { pose, holes: holes::Recognised::of(world, op), shapes: shapes::Shapes::of(world, op) }
     }
 
     /// Re-express a copy before validating it in the target setup.
@@ -113,6 +117,7 @@ impl Places {
                 carry(name, op, notes, delta, &self.holes)?;
             }
         }
+        self.shapes.check(world, op, notes);
         Ok(())
     }
 }
