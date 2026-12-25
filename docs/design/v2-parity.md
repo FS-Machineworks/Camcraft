@@ -36,8 +36,9 @@ The test `crates/app/tests/view_prefs/v2_parity.rs` (binary
 `files_u_to_w`) reads this file. It fails when:
 
 - a field of `OpParams::Contour`, `OpParams::Pocket`,
-  `OpParams::Adaptive2D` or `OpParams::Offset2D` (`crates/app/src/operation/types/params.rs`) has
-  no row, or a row names no field. A new field of one of these four
+  `OpParams::Adaptive2D`, `OpParams::Offset2D` or `OpParams::TrochoidalSlot`
+  (`crates/app/src/operation/types/params.rs`) has
+  no row, or a row names no field. A new field of one of these five
   variants does not compile until its author names it in the test, and
   then it needs a row here;
 - a row of the 2D Contour job inputs is missing or new: the test keeps
@@ -83,21 +84,21 @@ earlier pass roughed (#7774). The kind issue is #4886.
 | `plunge_feed` | yes | planned | the feed of each plunge and of each ramp and helix descent | motion contour_v2.rs:355, motion contour_v2_entry.rs:113-119 | #4886 |
 | `climb` | yes | partly planned | climb and conventional (#7775); conventional with In control or Wear is refused by name | motion contour_v2.rs:85-87, `contour_v2_side_tests::a_conventional_contour_laps_each_wall_the_other_way_round` | #7775 |
 | `side` | yes | partly planned | Inside, Outside, and Auto that the picks decide; an outside contour needs the stock of the setup and an earlier pass round the part, and In control or Wear on it is refused by name (#7775) | motion contour_v2.rs:82-84, app v2/contour.rs:191-198, `contour_v2_side_tests::a_roughed_round_part_gets_a_clockwise_lap_round_it_on_each_level` | #7775 |
-| `lead` | yes | partly planned | Arc, Perpendicular, Tangential (#8182); None and Linear where they start in cleared material, refused by name where they start in the leave; under In control and Wear the Perpendicular only (#7779) | motion contour_v2.rs:109-123, `contour_v2_lead_tests::a_lead_that_starts_in_the_leave_or_leaves_cleared_material_is_refused_by_name` | #8310 |
-| `tolerance` | yes | planned | the corner places and the fit of the lap | motion contour_v2.rs:255, 265 | #4886 |
+| `lead` | yes | partly planned | Arc, Perpendicular, Tangential (#8182); None and Linear where they start in cleared material, refused by name where they start in the leave; under In control and Wear the Perpendicular only (#7779) | motion contour_v2.rs:107-120, `contour_v2_lead_tests::a_lead_that_starts_in_the_leave_or_leaves_cleared_material_is_refused_by_name` | #8310 |
+| `tolerance` | yes | planned | the corner places and the fit of the lap | motion contour_v2.rs:253, 263 | #4886 |
 | `tab_count` | yes | refused by name | 0 only | motion contour_v2.rs:91-93 | #7778 |
 | `tab_width` | yes | ignored | read only with tabs, which are refused | motion contour_v2.rs:67, 91-93 | #7778 |
 | `tab_height` | yes | ignored | read only with tabs, which are refused | motion contour_v2.rs:68, 91-93 | #7778 |
 | `entry` | yes | partly planned | Plunge in cleared material; Ramp and Helix by the kernel entry stage onto the start of the lead in of the first lap of each level, each point of it in the material that the earlier passes cleared (#8183); Arc is refused | motion contour_v2.rs:96-98, motion contour_v2_entry.rs:42-70, `contour_v2_entry_tests::a_helix_and_a_ramp_entry_plan_on_a_roughed_round_wall_in_cleared_material`, `planner_compare_entry::the_ramp_and_the_helix_entry_plan_on_v1_and_on_v2_without_a_gouge` | #8324 |
 | `helix_radius` | yes | planned | the radius of the Helix entry and transition; a helix that does not fit is refused by name, never a smaller one | motion contour_v2_entry.rs:52, `contour_v2_entry_tests::a_helix_wider_than_the_swept_room_is_refused_by_name` | - |
-| `blend_turns` | yes | refused by name | off only | motion contour_v2.rs:99-101 | #8184 |
-| `blend_radius` | yes | ignored | read only with blends, which are refused | motion contour_v2.rs:72, 99-101 | #8184 |
-| `links` | yes | partly planned | the level and pass links and the stay-down limit (#7781); the Plunge, Ramp and Helix transitions (#8183, at the ramp angle and the helix pitch); the approach overlap and lead feed (#8310; the overlap is refused under In control and Wear by the old planner's door); the Arc transition and each other Lead in / Lead out approach setting that is not its default are refused | motion contour_v2.rs:125-135, motion contour_v2_entry.rs:59-65, `planner_compare_frames::v2_contour_plans_each_level_link_of_the_old_planner`, `contour_v2_entry_tests::the_helix_and_the_ramp_level_transitions_plan_on_two_levels`, `contour_v2_lead_tests::an_overlap_runs_the_lap_on_past_its_start_and_is_refused_under_compensation`, `contour_v2_lead_tests::the_leads_run_at_the_lead_feed_and_the_lap_at_the_cut_feed` | #8310, #8324 |
+| `blend_turns` | yes | planned | each turn of the lap sharper than the blend radius rides one arc of it, in the lap area and in cleared material, after the finish stage (#8184), climb and conventional, inside and outside (the stock outline has no turn); off the turns the lap is the sharp lap, and its fit is no nearer the walls than the sharp fit; the corner rest is said in the words of v1; a blend that does not fit, or that reaches a seam, is refused by name; under In control and Wear the old planner's door refuses blends, as on v1 | motion contour_v2.rs:98-99, crates/pathkernel/src/finish/blend.rs:81-116, crates/pathkernel/src/recipe_contour/blend_fit.rs:26-40, `contour_v2_blend_tests::a_roughed_square_wall_blends_each_turn_inside_cleared_material_and_off_the_wall`, `planner_compare_square::a_contour_with_blends_plans_on_v1_and_on_v2_and_v2_passes_the_gouge_check` | - |
+| `blend_radius` | yes | planned | the radius of each blend, at the old planner's door (none: the tool radius) | motion contour_v2.rs:71, 99, `contour_v2_blend_tests::a_roughed_square_wall_blends_each_turn_inside_cleared_material_and_off_the_wall` | - |
+| `links` | yes | partly planned | the level and pass links and the stay-down limit (#7781); the Plunge, Ramp and Helix transitions (#8183, at the ramp angle and the helix pitch); the approach overlap and lead feed (#8310; the overlap is refused under In control and Wear by the old planner's door); the Arc transition and each other Lead in / Lead out approach setting that is not its default are refused | motion contour_v2.rs:123-133, motion contour_v2_entry.rs:59-65, `planner_compare_frames::v2_contour_plans_each_level_link_of_the_old_planner`, `contour_v2_entry_tests::the_helix_and_the_ramp_level_transitions_plan_on_two_levels`, `contour_v2_lead_tests::an_overlap_runs_the_lap_on_past_its_start_and_is_refused_under_compensation`, `contour_v2_lead_tests::the_leads_run_at_the_lead_feed_and_the_lap_at_the_cut_feed` | #8310, #8324 |
 | `tilt` | yes | refused by name | none only | app v2/contour.rs:168-170 | #7928 |
 | `chain_overrides` | yes | refused by name | none only | app v2/contour.rs:178-180 | #8185 |
 | `finish` | yes | refused by name | none only | app v2/contour.rs:175-177 | #7778 |
 | `finish_feed` | yes | refused by name | none only | app v2/contour.rs:175-177 | #7778 |
-| `picks` | yes | refused by name | no start pick and no exit pick | motion contour_v2.rs:102-107 | #7537 |
+| `picks` | yes | refused by name | no start pick and no exit pick | motion contour_v2.rs:100-105 | #7537 |
 
 Inputs of the job that are not fields of `OpParams::Contour`:
 
@@ -198,7 +199,9 @@ old planner's fallback to offset rings is #7377.
 
 V2 plans one closed outline without islands with the offset rings of the 2D
 Pocket, a helix entry and a finish lap (#4884). Each option that it does not
-plan is refused by name, in the name of 2D Offset.
+plan is refused by name, in the name of 2D Offset. An outline with a sharp
+inside corner (a rectangle) is refused by the kernel stages, as for the 2D
+Pocket.
 
 | Parameter | Old planner | V2 | What V2 does | Law, test or code | Issue |
 |---|---|---|---|---|---|
@@ -263,7 +266,36 @@ All parameters: not wired. Kind issue #4896.
 
 ## Trochoidal slot
 
-All parameters: not wired. Kind issue #4897.
+V2 plans one straight slot from its end `a`: a helix, the strokes along the
+slot, one climb lap on the walls (#4897). The contact angle, the walls and the
+floor are read off the moves. Each option that it does not plan is refused by
+name.
+
+| Parameter | Old planner | V2 | What V2 does | Law, test or code | Issue |
+|---|---|---|---|---|---|
+| `a` | yes | planned | the end where the cut starts | `planner_compare_slot::v2_trochoidal_slot_clears_the_slot_within_the_limit_and_is_held` | #4897 |
+| `b` | yes | planned | the other end of the straight slot | `planner_compare_slot::v2_trochoidal_slot_clears_the_slot_within_the_limit_and_is_held` | #4897 |
+| `width` | yes | partly planned | each width in which the kernel finds a turn-back; a slot not much wider than the tool is refused | `trochoid_v2_tests::what_v2_does_not_plan_is_refused_by_name` | #4897 |
+| `loop_width` | yes | refused by name | Auto only: the slot is cut to its walls | motion trochoid_v2.rs:88-90 | #4897 |
+| `step` | yes | planned | the largest forward step; smaller where the engagement limit asks for it | `trochoid_v2_tests::a_coarse_step_is_cut_to_hold_the_limit_and_the_note_says_so` | #4897 |
+| `max_engagement` | yes | planned | the limit of the measured contact angle | `trochoid_v2_tests::a_slot_is_cleared_to_its_walls_within_the_engagement_limit` | #4897 |
+| `ret` | yes | planned | Microlift and Retract | `trochoid_v2_tests::the_returns_are_lifted_by_the_user_setting` | #4897 |
+| `smoothing` | yes | ignored | the strokes round each turn by the forward step; a note of the path says so | motion trochoid_v2.rs:380-385 | #4897 |
+| `stock_to_leave` | yes | planned | stays on the walls | `trochoid_v2_tests::each_level_is_cleared_and_stock_to_leave_stays_on_the_walls` | #4897 |
+| `clearance_z` | yes | planned | the rapid plane between levels | motion trochoid_v2.rs:302 | #4897 |
+| `retract_z` | yes | planned | the plane of the hops of one level | motion trochoid_v2.rs:297 | #4897 |
+| `top_z` | yes | planned | the first level; stock over it is cut too | `planner_compare_slot::v2_trochoidal_slot_cuts_stock_over_top_of_part_and_follows_a_rotated_wcs` | #4897 |
+| `bottom_z` | yes | planned | the last level | `planner_compare_slot::v2_trochoidal_slot_clears_the_slot_within_the_limit_and_is_held` | #4897 |
+| `stepdown` | yes | planned | the level ladder | motion trochoid_v2.rs:319 | #4897 |
+| `feed` | yes | planned | the feed of the strokes and the lap | motion trochoid_v2.rs:287 | #4897 |
+| `return_feed` | yes | planned | the feed of a lifted return | motion trochoid_v2.rs:218 | #4897 |
+| `plunge_feed` | yes | planned | the feed of the helix and of each move down | motion trochoid_v2.rs:287 | #4897 |
+| `climb` | yes | partly planned | climb; conventional is refused | motion trochoid_v2.rs:85-87 | #4897 |
+| `picks` | yes | refused by name | no start pick and no exit pick; the equal-steps ladder is planned | app v2/trochoid.rs:45-47 | #4897 |
+
+Inputs of the job that are not fields: a curved centerline, a 3+2 tilt, a DXF
+sketch, Boundary settings, 'Do not touch' items and a tool that is not a flat
+end mill are refused by name. A rotated WCS is planned.
 
 ## Slot Undercut
 
