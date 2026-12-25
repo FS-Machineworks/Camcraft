@@ -150,3 +150,27 @@ fn a_refused_finish_plunge_and_an_emit_refusal_name_their_outline() {
     assert_eq!(emit_place(3, Some(4), 3, 2), " (outline 2 of 2, level 1, step 5)");
     assert_eq!(emit_place(2, None, 3, 2), " (outline 1 of 2, level 3)");
 }
+
+/// #8778 review: a real refusal of the converter, on a hand-made plan of
+/// four levels (two outlines of two levels), reaches `emitted` and names its
+/// outline and its level within the outline. One outline keeps the text.
+#[test]
+fn a_refusal_of_the_converter_names_its_outline_and_its_level_within_it() {
+    let plan = Plan::new(vec![]).expect("an empty plan");
+    let flat = WorkPlane::setup_xy(-1.0).expect("plane");
+    let tilted = WorkPlane::planar([0.0, 0.0, -2.0], [0.0, 0.6, 0.8], [1.0, 0.0, 0.0]).expect("plane");
+    let refused_at = |planes: &[WorkPlane]| {
+        let levels: Vec<LevelPlan<'_>> = planes.iter().map(|&plane| LevelPlan { plan: &plan, plane }).collect();
+        let h = EmitHeights::new(10.0, 0.0).expect("heights");
+        let f = EmitFeeds::new(600.0, 200.0, 200.0).expect("feeds");
+        emit_levels(&levels, h, f).expect_err("the tilted plane is refused")
+    };
+    let e = refused_at(&[flat, flat, flat, tilted]);
+    assert_eq!(e.level(), Some(3));
+    let text = emitted(e, &[-1.0, -2.0], &[(), ()]).to_string();
+    assert!(text.contains("is refused: kernel plan to toolpath: ") && text.ends_with("(outline 2 of 2, level 2)"), "{text}");
+    let text = emitted(refused_at(&[flat, flat, tilted]), &[-1.0, -2.0, -3.0], &[(), (), ()]).to_string();
+    assert!(text.ends_with("(outline 2 of 3, level 1)"), "{text}");
+    let text = emitted(refused_at(&[flat, tilted]), &[-1.0, -2.0], &[()]).to_string();
+    assert!(text.ends_with("(level 2)") && !text.contains("outline"), "one outline keeps the converter's text: {text}");
+}

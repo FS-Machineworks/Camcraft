@@ -307,7 +307,7 @@ pub fn adaptive_v2(
             .collect();
         let emit_h = geometry(EmitHeights::new(p.clearance_z, p.top_z))?;
         let feeds = geometry(EmitFeeds::new(p.feed, p.plunge_feed, p.plunge_feed))?;
-        let path = emit_levels(&plans, emit_h, feeds).map_err(|e| emitted(e, levels_z.len(), selections.len()))?.path;
+        let path = emit_levels(&plans, emit_h, feeds).map_err(|e| emitted(e, &levels_z, &selections))?.path;
         Ok((path, notes))
     };
     // The closed-form step holds the load on a round first turn; the
@@ -361,9 +361,9 @@ fn placed(e: GenError, z: f64, of: &str) -> GenError {
 
 /// A refusal of the converter. In a job of several outlines its level is
 /// counted within its outline, of `per` levels each (#8778 review).
-fn emitted(e: EmitRefusal, per: usize, of: usize) -> GenError {
+fn emitted<Z, S>(e: EmitRefusal, per: &[Z], of: &[S]) -> GenError {
     match e.level() {
-        Some(l) if of > 1 => refuse(&format!("is refused: kernel plan to toolpath: {}{}", e.reason(), emit_place(l, e.step(), per, of))),
+        Some(l) if of.len() > 1 => refuse(&format!("is refused: kernel plan to toolpath: {}{}", e.reason(), emit_place(l, e.step(), per.len(), of.len()))),
         _ => refuse(&format!("is refused: {e}")),
     }
 }
