@@ -161,7 +161,8 @@ fn a_step_equal_to_the_flat_is_a_full_slot_of_the_flat_and_a_hair_less_is_not() 
     let p = FaceParams { tool_diameter: 10.0, stepover: 8.0, ..params() };
     let why = refusal(&p, &nose);
     assert!(why.contains("on the flat") || why.contains("full width"), "{why}");
-    assert!(face_v2(&FaceParams { stepover: 7.999, ..p }, &nose).is_ok());
+    let hair = face_v2(&FaceParams { stepover: 7.999, ..p }, &nose);
+    assert!(hair.is_ok(), "{:?}", hair.err().map(|e| e.to_string()));
 }
 
 #[test]
