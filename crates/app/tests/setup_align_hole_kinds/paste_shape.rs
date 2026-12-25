@@ -7,7 +7,7 @@
 use super::turn::{drill_holes, upright_drill};
 use super::*;
 use camcraft_app::commands::turn_places::{Places, SHAPE, review_notes};
-use camcraft_app::commands::{CreateSetup, MarkOperationReviewed, PasteOperation, SetOperationSetup, TagFixture, UpdateModel};
+use camcraft_app::commands::{ActivateSetup, CreateSetup, DeleteEntity, MarkOperationReviewed, PasteOperation, SetOperationSetup, TagFixture, UpdateModel};
 use camcraft_app::schema::Operation;
 
 /// The plate with its shape turned by -90 degrees about Z, and half as wide:
@@ -126,6 +126,50 @@ fn another_part_beside_the_first_asks_nothing() {
     let clip = copied(&world, &SrcRef::Stock);
     h.execute(&world, ImportModel::from_mesh("other", other_shape()));
     assert!(paste(&world, &mut h, clip, Vec::new()).is_empty());
+}
+
+/// The stock is made from the plate at the copy, and from another part at the
+/// paste, in the same setup or in another one. Only another shape asks.
+#[test]
+fn a_stock_from_another_part_asks_when_the_shape_differs() {
+    for (setup, same) in [(false, false), (true, false), (false, true), (true, true)] {
+        let (world, mut h) = upright_drill();
+        let made_from = |h: &mut History, source: &str| {
+            let shape = StockShape::FromModel { source: source.into() };
+            h.execute(&world, SetStock::new(&world, shape, Location::default()).expect("a stock made from a part"));
+        };
+        let second = if same { Mesh::from_facets(target()) } else { other_shape() };
+        h.execute(&world, ImportModel::from_mesh("second", second));
+        made_from(&mut h, "part");
+        let mut clip = copied(&world, &SrcRef::Stock);
+        if setup {
+            h.execute(&world, CreateSetup::new(&world, None, None).expect("Setup2"));
+            h.execute(&world, ActivateSetup::new(&world, Some("Setup2")).expect("activate"));
+            clip.0.setup = Some("Setup2".into());
+        }
+        made_from(&mut h, "second");
+        let notes = paste(&world, &mut h, clip, Vec::new());
+        let asked: &[&str] = if same { &[] } else { &[SHAPE] };
+        assert_eq!(notes, asked, "another setup={setup}, same shape={same}");
+        if !same {
+            h.execute(&world, camcraft_app::commands::DeleteOperation::new(&world, "Cut").expect("only the copy posts"));
+            assert_held(&world, &mut h, &notes, "a stock from another part");
+        }
+    }
+}
+
+/// The copy is on a stock with no part in the document. The same stock with
+/// no part asks nothing; with a part in it, the places were not made on it.
+#[test]
+fn a_copy_that_was_made_without_a_part_asks_when_there_is_one() {
+    let (world, mut h) = upright_drill();
+    let (op, _) = copied(&world, &SrcRef::Stock);
+    h.execute(&world, DeleteEntity::new(&world, "part").expect("a stock only"));
+    let clip = (op.clone(), Places::copy(&world, &op));
+    assert!(paste(&world, &mut h, clip.clone(), Vec::new()).is_empty(), "no part here either");
+    let (next, mut n) = second(true);
+    let notes = paste(&next, &mut n, clip, Vec::new());
+    assert_held(&next, &mut n, &notes, "a part in the stock");
 }
 
 /// A fixture tag on the part is no change of its shape; an update of the

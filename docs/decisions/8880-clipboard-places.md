@@ -11,9 +11,11 @@
    also a number from the old part.
 3. An operation that cuts the stock is compared with the bodies in the stock
    (`bodies::can_cut`, #8605), not with the stock box. A turn of the part can
-   fit a new box around the same part. A stock with no body in it, and a
-   place that goes from one known part to another one, stay with the law of
-   #8605.
+   fit a new box around the same part.
+   - A place that goes from one part to another one (a stock made from another
+     model) asks when the two shapes differ. #8605 asks nothing there, but it
+     reads the pose only. Two equal parts ask nothing.
+   - A copy that was made with no part asks when the paste finds one.
 4. An open or a New clears the clipboard of the document that it replaces.
 5. A document with a named entity is not a blank page. So a project that was
    opened from bytes stays open when the next project opens.
@@ -31,7 +33,8 @@ were posted beside the new part with no word.
 
 **Limits.** The part and the model are matched by name. A part that was
 renamed between the copy and the paste gives one note too many. The user can
-confirm it. A new part beside the first gives no note.
+confirm it. A new part beside the first gives no note, and neither does a part
+that comes under a DXF profile: those places belong to the drawing.
 
 **Beside #8605.** Its note asks when a body lies at another place, or when
 another body is cut. This note asks when the same body has another shape. A

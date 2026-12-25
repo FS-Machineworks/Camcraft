@@ -102,9 +102,9 @@ impl Places {
 
     /// Re-express a copy before validating it in the target setup.
     pub fn place(&self, world: &World, name: &str, op: &mut Operation, notes: &mut Vec<String>) -> Result<(), CommandError> {
-        // First: a return below must not skip it.
-        self.shapes.check(world, notes);
         let part = bodies::part_now(world, op, &self.part);
+        // First: a return below must not skip it.
+        self.shapes.check(world, op, (&self.part, &part), notes);
         // A body moved since the copy, or the operation goes to another one
         // that nothing names: no list of fields says what went along.
         let asks = self.lay.moved(world) || self.lay.differs(world, op, &self.part, &part);
