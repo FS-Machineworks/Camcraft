@@ -14,8 +14,13 @@
 //!   piece, or material removed outside the program (#320).
 //! - **A copy of a copy is compared with the first stock** that is not an
 //!   unedited copy itself. A setup between needs no operation for that.
+//! - **The copy that a setup stands on is judged** (#8830), not only its own
+//!   one: a setup that takes what the one before it leaves is planned on the
+//!   block of the setup where that carry starts, with or without an operation.
 //! - **Only missing material holds the post.** A copy that is larger than
-//!   the source stock is the safe side.
+//!   the source stock is the safe side for a path. It is not for the touch of
+//!   "Probe work offset" (#8830): a touch that expects the stock above the
+//!   source stock sets the offset wrong, so it holds the post too.
 //! - **The blocks are compared, not what the cuts leave.** Material that
 //!   the source setup removes does not reduce its block here. The way out is
 //!   to state the stock of the setup, or to take what the earlier one leaves.
@@ -25,7 +30,8 @@
 
 use flecs_ecs::prelude::World;
 
-use crate::geometry::{Point3, quat_rotate_point, transform_point};
+use crate::commands::setup_probe::find_setup_probe;
+use crate::geometry::{Point3, Triangle, quat_rotate_point, transform_point};
 use crate::model;
 use crate::schema::Location;
 use crate::setup;
@@ -37,11 +43,15 @@ use crate::stock::StockShape;
 /// resolution of a post, over the snap of a turned block (1e-6 mm).
 const TOL: f64 = 1e-3;
 
-/// The problem of each setup of the program that starts from an unedited
-/// copy of a stock that is larger now.
+/// The problem of each setup of the program that stands on an unedited copy
+/// of a stock that is larger now, or whose work-offset probe expects such a
+/// copy above the stock that it came from. One line for each old copy, and
+/// one for each such probe.
 #[must_use]
 pub fn program_problems(world: &World) -> Vec<String> {
     let mut seen: Vec<String> = Vec::new();
+    // Each stock setup judged, and whether its copy holds the post.
+    let mut judged: Vec<(String, bool)> = Vec::new();
     let mut out = Vec::new();
     for (_, e) in setup::operation_order(world) {
         let Some(op) = model::operation_of(world, &e).filter(|op| !op.suppressed) else {
@@ -53,15 +63,96 @@ pub fn program_problems(world: &World) -> Vec<String> {
         if seen.contains(&name) {
             continue;
         }
-        out.extend(problem(world, &name));
+        let stands = stands_on(world, &name);
+        let held = if let Some((_, held)) = judged.iter().find(|(s, _)| *s == stands) {
+            *held
+        } else {
+            let why = problem(world, &stands, &name);
+            judged.push((stands.clone(), why.is_some()));
+            let held = why.is_some();
+            out.extend(why);
+            held
+        };
+        if !held {
+            out.extend(probe_problem(world, &stands, &name));
+        }
         seen.push(name);
     }
     out
 }
 
+/// The setup whose block `name` stands on: `name`, or the setup where its
+/// carry starts. A carry that the simulation refuses is walked too, so an old
+/// copy behind it is still named.
+fn stands_on(world: &World, name: &str) -> String {
+    let mut at = name.to_owned();
+    // Each step goes one setup back, so the count of setups is the limit.
+    for _ in 0..setup::names(world).len() {
+        if setup_stock::effective(world, &at) != Some(StockSource::FromPrevious) {
+            break;
+        }
+        let Some(before) = setup_stock::previous(world, &at) else { break };
+        at = before;
+    }
+    at
+}
+
+/// Whether `name` starts from its own stock, still the unedited copy.
+fn is_copy(world: &World, name: &str) -> bool {
+    setup_stock::effective(world, name) == Some(StockSource::Own) && !setup_stock::has_declared_stock(world, Some(name))
+}
+
+/// Why the touch of the work-offset probe of `user` expects the copy in
+/// `name` where the source stock has no material, if it does. The generated
+/// path is read, so a probe that aims at what the earlier cuts leave passes.
+fn probe_problem(world: &World, name: &str, user: &str) -> Option<String> {
+    if !is_copy(world, name) {
+        return None;
+    }
+    let from = source_setup(world, name)?;
+    let probe = find_setup_probe(world, user)?;
+    let e = model::find_by_name(world, &probe)?;
+    if model::operation_of(world, &e)?.suppressed {
+        return None;
+    }
+    // Without a path the program does not post: the freshness law holds it.
+    let touch = model::with_toolpath(world, &e, |t| {
+        t.path.probes.first().and_then(|p| t.path.moves.get(p.index)).map(|m| m.to)
+    })??;
+    let what = match (top_at(world, name, user, touch), top_at(world, &from, user, touch)) {
+        (Err(why), _) | (_, Err(why)) => format!("the two stocks cannot be compared ({why})"),
+        // The copy is no higher there, so it does not move the touch.
+        (Ok(copy), Ok(Some(top))) if copy.is_none_or(|c| c <= top + TOL) || touch.z <= top + TOL => return None,
+        (Ok(_), Ok(Some(top))) => format!("that stock is {} lower there now", length(touch.z - top)),
+        (Ok(_), Ok(None)) => "that stock has no material there now".to_owned(),
+    };
+    Some(format!(
+        "{probe}: 'Probe work offset' of setup '{user}' expects the top of the stock of setup '{name}', a copy of the \
+         stock of setup '{from}', but {what} - the probe sets a wrong work offset or finds nothing: set the stock of \
+         '{name}' again, or let it take what the setup before it leaves behind"
+    ))
+}
+
+/// The highest Z of the block of setup `of` over the X and Y of `p`, in the
+/// frame of setup `seen`; `None` where the block has no material.
+fn top_at(world: &World, of: &str, seen: &str, p: Point3) -> Result<Option<f64>, String> {
+    let t = crate::setup_relative::transform_between(world, of, seen)?;
+    let facets = setup::stock_entity(world, Some(of))
+        .and_then(|e| model::world_facets(world, &e))
+        .ok_or_else(|| format!("the stock of '{of}' has no geometry"))?;
+    let turn = |q: Point3| transform_point(q, t.pos, t.rot);
+    let facets: Vec<Triangle> = facets.iter().map(|f| Triangle::new(turn(f.a), turn(f.b), turn(f.c))).collect();
+    let above = facets.iter().flat_map(|f| [f.a.z, f.b.z, f.c.z]).fold(f64::NEG_INFINITY, f64::max) + 1.0;
+    if !(above.is_finite() && p.is_finite()) {
+        return Err("a point of a stock is not a finite number".into());
+    }
+    Ok(crate::pick::soup_hit(&facets, [p.x, p.y, above], [0.0, 0.0, -1.0]).map(|(_, hit)| hit[2]))
+}
+
 /// Why the own stock of `name` is a copy that is too small now, if it is.
-fn problem(world: &World, name: &str) -> Option<String> {
-    if setup_stock::effective(world, name) != Some(StockSource::Own) || setup_stock::has_declared_stock(world, Some(name)) {
+/// `user` is the setup of the program that stands on it.
+fn problem(world: &World, name: &str, user: &str) -> Option<String> {
+    if !is_copy(world, name) {
         return None;
     }
     let from = source_setup(world, name)?;
@@ -80,9 +171,10 @@ fn problem(world: &World, name: &str) -> Option<String> {
         Ok(m) => format!("the stock of '{from}' is larger now and stands past it by {}, seen in '{name}'",m.join(", ")),
         Err(why) => format!("the two stocks cannot be compared ({why})"),
     };
+    let stands = if user == name { String::new() } else { format!("setup '{user}' takes the stock of '{name}', and ") };
     Some(format!(
         "setup '{name}' starts from its own stock, a copy of the stock of setup '{from}', but {what} - \
-         a rapid in '{name}' can go into material that no check sees: set the stock of '{name}' again, \
+         {stands}a rapid in '{user}' can go into material that no check sees: set the stock of '{name}' again, \
          or let it take what the setup before it leaves behind"
     ))
 }
