@@ -112,7 +112,7 @@ pub(crate) fn top_prompt(state: &State) -> Option<&'static str> {
         Prompt::MachineMode => "Machine mode",
         Prompt::Unsaved => "Unsaved changes",
         Prompt::LiveApproval => "Live approval",
-        Prompt::ToolLibraryDelete | Prompt::ToolLibraryToolDelete | Prompt::ToolLibraryLeave => "Tool library",
+        Prompt::ToolLibraryDelete | Prompt::ToolLibraryToolDelete => "Tool library",
         Prompt::FixtureLibrary => "Fixture library",
         Prompt::CutRecipe => "Cut recipe",
     })
