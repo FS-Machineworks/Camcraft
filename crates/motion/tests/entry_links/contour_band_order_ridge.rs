@@ -311,8 +311,6 @@ fn the_lane_of_a_wall_arc_is_cut_before_the_arc() {
 /// compensation in the control is cut, not refused.
 #[test]
 fn an_arc_over_its_own_cuts_is_not_stepped_and_not_refused() {
-    let (f, b) = bodies(-60.0, 30.0);
-    let top = slice::slice(&f, TOP - 1e-3).unwrap();
     let each = [Compensation::Computer, Compensation::Control, Compensation::Wear];
     for (compensation, transition) in each.into_iter().flat_map(|c| [(c, None), (c, Some(Entry3D::Plunge))]) {
         let mut p = params(0.0, Link::Retract, transition);
@@ -320,9 +318,11 @@ fn an_arc_over_its_own_cuts_is_not_stepped_and_not_refused() {
         p.entry = Entry3D::Arc;
         p.lead = Lead::Perpendicular { length: 8.0 };
         p.links.approach.compensation = compensation;
-        let t = contour_whole_bodies(&top, &f, &b, &p).unwrap_or_else(|e| panic!("{compensation:?} {transition:?}: {e:?}"));
-        assert_safe(&format!("{compensation:?} {transition:?}"), &t);
-        assert!(!t.notes.iter().any(|n| n.contains("the depth bands above left stock")), "{compensation:?} {transition:?}: {:?}", t.notes);
+        for (word, t) in paths(-60.0, 30.0, &p) {
+            let label = format!("{word} {compensation:?} {transition:?}");
+            assert_safe(&label, &t);
+            assert!(!t.notes.iter().any(|n| n.contains("the depth bands above left stock")), "{label}: {:?}", t.notes);
+        }
     }
 }
 
