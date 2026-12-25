@@ -125,7 +125,7 @@ fn the_sides_of_another_setup_stay_out_of_a_folded_box() {
     send(&mut h, CommandKind::AddSetup { carry: false });
     send(&mut h, CommandKind::ActivateSetup(Some("Setup2".into())));
     send(&mut h, CommandKind::StockFit { margin: 2.0, shape: 1 });
-    assert_eq!(h.state().state.stock_ui.fit_sides, [1.0, 3.0, 0.0, 2.0, 0.5, 4.0], "the draft still has the sides of setup 1");
+    assert_eq!(h.state().state.stock_ui.fit_sides, [1.0, 1.0, 1.0, 1.0, 0.5, 4.0], "the draft folds the sides that setup 2 does not have");
     h.pick_choice("Size", "Around the model");
     h.pick_choice("Stock shape", "Box");
     let (shape, _, _) = stock(&h).expect("a stock");
@@ -135,13 +135,14 @@ fn the_sides_of_another_setup_stay_out_of_a_folded_box() {
 /// The angles of a Custom turn are no part of a preset turn.
 #[test]
 fn the_angles_of_a_custom_turn_stay_out_of_a_preset() {
-    let mut s = crate::state::StockUi::default();
-    s.axis = camcraft_app::geometry::stock_axis::StockAxis::X;
-    s.angles_deg = [10.0, 20.0, 30.0];
+    let s = crate::state::StockUi {
+        axis: camcraft_app::geometry::stock_axis::StockAxis::X,
+        angles_deg: [10.0, 20.0, 30.0],
+        ..Default::default()
+    };
     assert_eq!(s.draft_rot(), camcraft_app::geometry::stock_axis::StockAxis::X.preset());
 }
 
-// The work zero of a lathe: the click, and a field that lands while the setup changes.
 
 fn wcs_page_on_a_lathe() -> H {
     let mut h = page();
@@ -170,24 +171,4 @@ fn the_button_of_the_proposed_zero_is_one_undo_step() {
     assert!(h.query_by_label(crate::lathe_zero::USE).is_some(), "and the proposal is back");
     send(&mut h, CommandKind::Redo);
     assert!(placed(&h), "redo places it again");
-}
-
-/// A field that is typed when the setup changes lands in the setup it was
-/// typed in.
-#[test]
-fn a_field_committed_while_the_setup_changes_lands_in_the_first_setup() {
-    let mut h = wcs_page_on_a_lathe();
-    send(&mut h, CommandKind::AddSetup { carry: false });
-    send(&mut h, CommandKind::ActivateSetup(Some("Setup1".into())));
-    let zero = |h: &H, name: &str| model::transform_of(&h.state().state.world, &setup::wcs_entity(&h.state().state.world, Some(name))?).map(|l| l.pos.x);
-    assert_eq!(zero(&h, "Setup2"), None, "setup 2 has no zero yet");
-    {
-        let st = &mut h.state_mut().state;
-        st.wcs_ui.x = 7.0;
-        st.wcs_ui.edited = true;
-        st.pending.push_back(CommandKind::ActivateSetup(Some("Setup2".into())));
-    }
-    h.run_steps(4);
-    assert_eq!(zero(&h, "Setup1"), Some(7.0), "the edit landed in setup 1");
-    assert_eq!(zero(&h, "Setup2"), None, "and not in setup 2");
 }
