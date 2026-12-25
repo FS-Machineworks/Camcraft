@@ -25,7 +25,7 @@ use super::face::GenError;
 use super::fillet::Legal;
 use super::fillet_tally::{FilletTally, fillet_floor};
 use super::contour_start;
-use super::lead_ext::{extend_leads, push_lead_down, retrace};
+use super::lead_ext::{extend_leads, retrace};
 
 pub use super::contour_params::{ContourParams, Lead, Side};
 pub use super::contour_region::{contour, contour_on_bodies, contour_on_part, contour_on_picked};
@@ -190,7 +190,9 @@ pub(super) fn emit_band(
             }
             // The level change's motion: the entry on the path's first
             // engagement, the user's transition after it.
-            let arm = if first_entry { p.entry } else { p.links.arm(p.entry) };
+            // #8925: over the ridge of an earlier vertical lead-in, a dive.
+            let asked = if first_entry { p.entry } else { p.links.arm(p.entry) };
+            let (arm, ridged) = said.ridges.enter(p, asked, e2, &lead, z, k, lead_notes);
             // The wall side's arc: every engagement of an untabbed
             // outside ring descends a proved arc beside the wall
             // (contour_entry::wall_arc); a tabbed level, or a ring with
@@ -198,7 +200,7 @@ pub(super) fn emit_band(
             // Ring to ring at one level re-enters by the arc too (the
             // pre-M11.2 shape) - unless the pass link keeps down, which
             // feeds straight over where proved (contour_link::ring_link).
-            let ring_to_ring = k == 0 && same_level && !first_entry;
+            let ring_to_ring = k == 0 && same_level && !first_entry && !ridged;
             // A ring after another one is entered by the user's arm too, never
             // by the pass link's plunge into material (#3830, #3917 wall side).
             let ring_in = ring_entry(p, ring_to_ring && !tabbed, inside, rzi == 0, arm, hop_z);
@@ -265,14 +267,9 @@ pub(super) fn emit_band(
             }
             first_entry = false;
             whole.cut(li, z, poly[0], e2, &lead); // #8369: the level below may cut it too
-            let (at, lead_at) = (b.at(), b.moves_len());
-            if at.x == e2.x && at.y == e2.y && at.z > z {
-                push_lead_down(b, &lead, at.z, z, lf);
-            } else {
-                if lead_top > z {
-                    say(lead_notes, "lead: the vertical lead-in rides only a dive at the lead-in's start - this entry lands on the cut plane".into());
-                }
-                push_segs(b, &lead, z, lf);
+            let lead_at = b.moves_len();
+            if !said.ridges.lead_in(b, &lead, e2, z, lf) && lead_top > z {
+                say(lead_notes, "lead: the vertical lead-in rides only a dive at the lead-in's start - this entry lands on the cut plane".into());
             }
             let walk_at = b.moves_len();
             push_segs(b, &walk, z, p.feed);

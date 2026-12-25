@@ -144,9 +144,11 @@ pub(super) fn column_opened(rzi: usize, arm: Entry3D, entry: Entry3D) -> bool {
     arm != Entry3D::Arc && (rzi >= 2 || (rzi == 1 && arm == entry))
 }
 
-/// Structural refusals, each said once per path.
+/// Structural refusals, each said once per path, and the ridges that the
+/// path's vertical lead-ins left: both go from band to band.
 #[derive(Default)]
 pub(super) struct Said {
+    pub ridges: super::contour_ridge::Ridges,
     refused: bool,
     /// The helix stood down to the wall-side ramp (said once, apart from
     /// the graze refusal: a later tabbed level can still graze).

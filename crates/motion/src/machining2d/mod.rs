@@ -98,6 +98,7 @@ mod offset_v2;
 mod v2_shared;
 mod v2_links;
 mod contour_peck;
+mod contour_ridge;
 mod contour_ring_link;
 mod contour_run_pick;
 mod contour_run_offset;
