@@ -19,7 +19,10 @@
    back; the user checks them, or takes the moves back with undo.
 5. **The order of the bodies in one command decides nothing.** A model group moves
    each member with its own edit of the operation. The edits are joined: the places
-   of the member that takes them along, and the question of any member.
+   of the member that takes them along, and each note that any member adds. One of
+   these notes is a refusal that no confirmation clears (`REPICK`, for a hole that
+   must be picked again). To join only the question lost it when the refusing member
+   was not the first one, and the old hole posted after one confirmation.
 
 In each case the post is held until the user confirms.
 
