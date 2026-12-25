@@ -271,6 +271,8 @@ fn a_long_name_leaves_the_mark_whole() {
     let mark = win.query_all_by_role_and_label(Role::Label, MINE).next().expect("the mark").rect();
     let head = win.query_all_by_role_and_label(Role::Button, "Ø mm").next().expect("the head after Name").rect();
     assert!(mark.right() <= head.left(), "the mark {mark:?} stands before the next column {head:?}");
+    let name = win.query_all_by_role_and_label(Role::Label, LONG).map(|n| n.rect()).find(|r| r.top() < mark.bottom() && r.bottom() > mark.top()).expect("the name");
+    assert!(name.left() < mark.left(), "the mark stands behind the name: {name:?} {mark:?}");
     let _ = std::fs::remove_dir_all(&dir);
 }
 
