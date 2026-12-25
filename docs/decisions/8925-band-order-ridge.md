@@ -16,4 +16,5 @@
   1. No ridge rule under Keep down - it brings back the old depth of the Ramp and the Helix, but the rows with a Plunge or an Arc stay deep.
   2. Refuse the job by name - it can be cut safely.
   3. Skip the extra passes for a Ramp or a Helix that cuts its own way down - whether that ramp stands is known only when it is posted, and a ramp that does not stand becomes a dive.
-- **Cost to change later**: one module and its two calls. A Ramp or a Helix job under Keep down gets more passes than it needs.
+- **Cost to change later**: one module and its two calls. The stock is read with a margin, so some jobs that were correct before get passes that they do not need, with each entry and each level link. In a temporary sweep of 4320 rows, 1300 of the 3064 rows that were correct before have more moves (8 % on average).
+- **Not covered**: a wall arc after an Arc lead-in, where a step of a body is not on a stepdown level (#9038). Its depth is the same with and without this change.
