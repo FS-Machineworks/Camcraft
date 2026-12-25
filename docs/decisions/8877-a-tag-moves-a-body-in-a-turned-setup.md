@@ -21,8 +21,9 @@
 did not. The program was posted beside the body with no message.
 
 **A clamp asks nothing.** The user gives a tag to a clamp in most documents. So
-the tag of a body that no operation names, and that lies outside of a stock with
-a part in it, asks nothing. A question at each clamp would be confirmed unread.
+the tag of a body that no operation names, and that has no share of a stock with
+a part in it, asks nothing. A body that stands out of the stock has a share: the
+rule of #8906 (`unnamed_stocks`) answers it, for a tag as for a move. A question at each clamp would be confirmed unread.
 
 **The folders.** A tag marks the pattern folders of the turned setups with a
 member that the tag moves, and not each folder as a turn of the body does, for
@@ -46,4 +47,4 @@ in a turned setup: the user marks the model first, then imports it again.
   refused in a turned setup.
 
 **Cost to change later.** Small: one file (`turn_places/tag.rs`) and one lookup
-(`bodies::turn_of`).
+(`tag::turn_of`).

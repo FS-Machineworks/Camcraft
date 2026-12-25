@@ -8,7 +8,8 @@ use std::collections::HashSet;
 
 use flecs_ecs::prelude::World;
 
-use super::{Changes, CommandError, Folders, Frame, bodies, pattern};
+use super::bodies::{self, Part, can_cut, naming_sources, part_in, source_of, stock_at, tagged_now};
+use super::{Changes, CommandError, Folders, Frame, pattern};
 use crate::schema::{Location, Operation};
 use crate::setup_align::{alignment, inverse};
 use crate::{model, setup};
@@ -20,16 +21,19 @@ impl Changes {
         if !setup_turns(world) || model::find_by_name(world, name).is_none_or(|e| model::is_fixture(world, &e) == tags) {
             return Ok(Self(Vec::new(), Vec::new()));
         }
+        // The blocks that name no part, and that the body can be the part of
+        // while it has no tag (#8906).
+        let loose = if tags { bodies::unnamed_stocks(world, name) } else { Vec::new() };
         // How the body moves in the setup of the operation. A tilted plane is a
         // place of the document, where the body stands still.
         let step = |op: &Operation| -> Option<Location> {
             let a = alignment(world, op.setup.as_deref()).filter(|_| Frame::of(world, op) != Frame::Document)?;
-            bodies::can_be_cut(world, op, name).then(|| if tags { inverse(a) } else { a })
+            can_be_cut(world, op, name, &loose).then(|| if tags { inverse(a) } else { a })
         };
         let folders = folders(world, |op| step(op).is_some());
         // The stock stands still, and picks on several bodies have no one move:
         // their places stay, and the user is asked.
-        let change = |op: &Operation| Ok(step(op).filter(|_| Frame::of(world, op) == Frame::Setup && bodies::is_source(world, op, name)));
+        let change = |op: &Operation| Ok(step(op).filter(|_| Frame::of(world, op) == Frame::Setup && source_of(world, op, op.setup.as_deref()).as_deref() == Some(name)));
         Self::collect(world, folders, change, |op| step(op).is_some(), false)
     }
 
@@ -50,4 +54,30 @@ fn folders(world: &World, moved: impl Fn(&Operation) -> bool) -> Folders {
     let names: HashSet<String> = ops.filter(|(_, e)| model::operation_of(world, e).is_some_and(|op| moved(&op))).map(|(name, _)| name).collect();
     let turned = setup::names(world).into_iter().filter_map(|s| alignment(world, Some(&s)).map(|a| (s, a)));
     turned.flat_map(|(s, a)| pattern::folders(world, Some(&s), a)).filter(|(_, def, _)| def.members.iter().any(|m| names.contains(m))).collect()
+}
+
+/// The alignment that turns the part of an operation: none for a fixture
+/// (`setup_align::pose_in`).
+pub(super) fn turn_of(world: &World, part: &Part, setup: Option<&str>) -> Location {
+    let fixture = matches!(part, Part::One(name) if tagged_now(world, name));
+    alignment(world, setup).filter(|_| !fixture).unwrap_or_default()
+}
+
+/// Whether a turn of its setup moves a body that the operation can cut, and
+/// whether one stays: a fixture. With both, the places go along and ask.
+pub(super) fn turn_with_setup(world: &World, op: &Operation) -> (bool, bool) {
+    let names = can_cut(world, op);
+    let fixtures = names.iter().filter(|n| tagged_now(world, n)).count();
+    (fixtures == 0 || fixtures < names.len(), fixtures > 0)
+}
+
+/// Whether the operation can cut `body`, for a tag or an untag of it. A clamp
+/// beside a stock that holds a part is not in `loose`, so its tag asks nothing.
+fn can_be_cut(world: &World, op: &Operation, body: &str, loose: &[String]) -> bool {
+    naming_sources(world, op).iter().any(|source| {
+        source == body || stock_at(world, source).is_some() && match part_in(world, source) {
+            Part::One(name) => name == body,
+            Part::Unknown(list) => list.iter().any(|n| n == body) || loose.contains(source),
+        }
+    })
 }

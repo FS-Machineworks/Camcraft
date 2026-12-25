@@ -207,6 +207,24 @@ fn a_tag_asks_where_the_places_can_belong_to_the_body_and_only_there() {
     }
 }
 
+/// The jaw stands out of the block, and a different body lies in it. The jaw can
+/// still be the part of an operation on the block, so its tag asks (#8906).
+#[test]
+fn a_tag_of_a_body_that_stands_out_of_the_block_asks() {
+    let (world, mut h) = slot_on_a_jaw(false, TURNS[1], 0.0);
+    let mut op = op_of(&world, "Cut");
+    op.src = SrcRef::Stock;
+    entity(&world, "Cut").entity_view(&world).set(op);
+    let small = camcraft_app::geometry::cube(Point3::new(-2.0, -2.0, -2.0), Point3::new(2.0, 2.0, 2.0));
+    h.execute(&world, ImportModel::from_mesh("small", small));
+    let at = Location { pos: Point3::new(0.0, 0.0, -5.0), ..Default::default() };
+    h.execute(&world, SetStock::new(&world, StockShape::Box { dx: 100.0, dy: 100.0, dz: 10.0 }, at).expect("stock"));
+    entity(&world, "Cut").entity_view(&world).set(camcraft_app::schema::OperationMeta::default());
+    assert!(notes(&world, "Cut").is_empty());
+    toggle(&world, &mut h);
+    assert_eq!(notes(&world, "Cut"), [LOOSE]);
+}
+
 /// Picks on a part and on a fixture: a turn of the setup moves the one and not
 /// the other, so the places go along and the user is asked.
 #[test]
