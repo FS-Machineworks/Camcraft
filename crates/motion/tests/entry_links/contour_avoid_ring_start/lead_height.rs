@@ -97,6 +97,43 @@ fn an_outside_ring_with_a_lead_in_height_gets_no_fault_from_it() {
     });
 }
 
+/// The wall side's plunge stops at the height, but its lead-in goes down
+/// from there to the level: its end cut 7.4 mm where the check read the
+/// lead-in at the height alone. The rows are from the pre-read of PR #9015.
+#[test]
+fn an_outside_plunge_cuts_one_stepdown_at_the_end_of_its_sloped_lead_in() {
+    for (radius, x, y) in [(8.0, 13.4, -19.6), (5.0, 7.9, -20.7)] {
+        for height in [3.9, 4.0, 5.0, 9.0] {
+            let mut p = high(Entry3D::Plunge, Lead::Arc { radius }, height, ENDS[0]);
+            p.side = Side::Outside;
+            let t = contour_avoid(&square(10.0), &p, &item(x, y, -5.0)).expect("the wall side");
+            assert_safe(&t, STEP, &format!("arc {radius}, height {height}"));
+        }
+    }
+}
+
+/// A sloped lead-in on the line of the level above is one stepdown lower all
+/// along: the wall side's plunge gets an extra pass only where it has one
+/// with no lead-in height also.
+#[test]
+fn an_outside_plunge_gets_no_extra_pass_from_its_lead_in_height() {
+    let run = |lead| {
+        let stepped = |height, (x, y)| {
+            let mut p = high(Entry3D::Plunge, lead, height, ENDS[0]);
+            p.side = Side::Outside;
+            let t = contour_avoid(&square(10.0), &p, &item(x, y, -5.0)).expect("the wall side");
+            t.notes.iter().any(|n| n.contains("one stepdown at a time"))
+        };
+        let more: Vec<_> = places().filter(|&q| stepped(STEP, q) != stepped(0.0, q)).collect();
+        assert!(more.is_empty(), "{lead:?}: the height alone changes the passes at {more:?}");
+    };
+    std::thread::scope(|s| {
+        for lead in [ARC_5, Lead::Arc { radius: 8.0 }, Lead::Linear { length: 5.0 }, Lead::Perpendicular { length: 5.0 }] {
+            s.spawn(move || run(lead));
+        }
+    });
+}
+
 /// A place can be refused by name, but only where it is refused with no
 /// lead-in height also.
 #[test]
