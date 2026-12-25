@@ -328,7 +328,8 @@ pub(super) fn emit_band_avoid(
                     let arm = ring_in.as_ref().map_or(arm, |r| r.arm);
                     let open = super::contour_step::column_opened(rzi, arm, p.entry);
                     let stepped = match stepped {
-                        None if whole_ring && open => step_to_orbit(b, &eng, &start, hop_z, sink, &mut last_arc[li]),
+                        // #8835: a helix transition's first orbit is new too, with its link to the lead-in.
+                        None if whole_ring && (open || arm == Entry3D::Helix) => step_to_orbit(b, &eng, &start, hop_z, sink, &mut last_arc[li]),
                         s => s,
                     };
                     let prev_z = stepped.map_or(above, |s| s.prev_z);
