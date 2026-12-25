@@ -1,0 +1,168 @@
+//! #8952: a stock names a body that the operation does not cut: a block left over
+//! from another body, or a box with a second body in it. The operation went with
+//! that body, or stayed behind when the real part moved, and posted.
+//! Provenance: the rows of the issue, over the analytic plate of the parent suite.
+use super::*;
+use camcraft_app::geometry::cube;
+
+fn at(x: f64, y: f64) -> Location {
+    Location { pos: Point3::new(x, y, 0.0), ..Default::default() }
+}
+
+fn import(world: &World, h: &mut History, name: &str, lo: [f64; 3], hi: [f64; 3]) {
+    let mesh = cube(Point3::new(lo[0], lo[1], lo[2]), Point3::new(hi[0], hi[1], hi[2]));
+    h.execute(world, ImportModel::from_mesh(name, mesh));
+}
+
+/// Away from the box of Setup1, and in it.
+const FAR: [[f64; 3]; 2] = [[300.0, 0.0, 0.0], [310.0, 10.0, 10.0]];
+const INSIDE: [[f64; 3]; 2] = [[-2.0, -2.0, -2.0], [2.0, 2.0, 2.0]];
+
+/// Setup1 has the box with the plate in it, and there is a second body, `other`.
+/// Setup2 holds the part turned by 90 degrees, so it takes what Setup1 leaves. It
+/// has a block made from `source`. `Cut` is on the stock of Setup2.
+fn left_over(drill: bool, source: &str, [lo, hi]: [[f64; 3]; 2]) -> (World, History) {
+    let (p, tool) = if drill { params(OpType::Drill) } else { a_slot() };
+    let (world, mut h) = document(Case::Baked, tool);
+    import(&world, &mut h, "other", lo, hi);
+    h.execute(&world, CreateSetup::new(&world, None, None).expect("Setup2"));
+    activate(&world, &mut h, "Setup2");
+    let block = StockShape::FromModel { source: source.into() };
+    h.execute(&world, SetStock::new(&world, block, Location::default()).expect("a block of its own"));
+    h.execute(&world, AlignPartToSetup::angles(&world, "Setup2", [0.0, 0.0, 90.0]).expect("turn the setup"));
+    assert!(camcraft_app::setup_stock::uses_carried_stock(&world, Some("Setup2")));
+    let p = if drill {
+        let mut found = operation::detect_holes(&world, "Cut", &p, Some("Setup2"), &SrcRef::Entity("part".into())).expect("holes").params;
+        let OpParams::Drill { holes, .. } = &mut found else { panic!("expected Drill") };
+        // The hole at X-20 of the plate.
+        holes.retain(|q| q.radius < 4.0);
+        assert_eq!(holes.len(), 1);
+        found
+    } else {
+        p
+    };
+    h.execute(&world, CreateOperation::new(&world, "Cut", tool, SrcRef::Stock, p).expect("create"));
+    (world, h)
+}
+
+/// The first case of the issue. A move of 0.2 mm and one of 45 mm pass the gouge
+/// check, so only the hold stops the old place of the Slot. For the Drill a check of
+/// the carried stock beside the block of Setup2 holds the post before the move too.
+#[test]
+fn a_block_left_over_from_a_body_beside_the_carried_box_names_no_part() {
+    for (drill, mover, to) in [false, true].into_iter().flat_map(|d| {
+        ["part", "other"].into_iter().flat_map(move |m| [at(0.2, 0.0), at(4.0, 1.0), at(45.0, 0.0)].map(|to| (d, m, to)))
+    }) {
+        let row = format!("drill={drill}, {mover} moves by {:?}", to.pos);
+        let (world, mut h) = left_over(drill, "other", FAR);
+        if !drill {
+            posts(&world, &mut h).unwrap_or_else(|why| panic!("{row}: before the move: {why}"));
+        }
+        let before = cut(&world);
+        h.execute(&world, MoveModel::new(&world, mover, to).expect("move"));
+        assert_eq!(notes(&world, "Cut"), [LOOSE], "{row}");
+        assert!(cut(&world) == before, "{row}: nothing shows where the places go");
+        assert!(h.undo(&world) && notes(&world, "Cut").is_empty() && cut(&world) == before, "{row}: undo");
+        assert!(h.redo(&world) && notes(&world, "Cut") == [LOOSE], "{row}: redo");
+        assert!(posts(&world, &mut h).is_err_and(|why| why.contains(LOOSE)), "{row}: held");
+    }
+}
+
+/// Both bodies are in the carried box. The block can name the wrong one of them:
+/// the move of the other one asks. The places go along with the named one.
+#[test]
+fn the_body_in_the_carried_box_that_the_block_does_not_name_asks() {
+    for (source, second) in [("other", "part"), ("part", "other")] {
+        for x in [0.2, 45.0] {
+            let (world, mut h) = left_over(false, source, INSIDE);
+            let before = cut(&world);
+            h.execute(&world, MoveModel::new(&world, second, at(x, 0.0)).expect("move the body with no name"));
+            assert_eq!(notes(&world, "Cut"), [LOOSE], "{source}, X{x}");
+            assert!(cut(&world) == before, "{source}, X{x}: the places stay");
+            assert!(posts(&world, &mut h).is_err(), "{source}, X{x}: held");
+        }
+        let (world, mut h) = left_over(false, source, INSIDE);
+        let before = cut(&world);
+        h.execute(&world, MoveModel::new(&world, source, at(4.0, 1.0)).expect("move the named body"));
+        assert!(cut(&world) != before && notes(&world, "Cut").is_empty(), "{source}: goes along");
+    }
+}
+
+/// The box of Setup1 with a small body in it. The block of Setup2 is made from the
+/// plate, and Setup3 has none.
+fn small_body_in_the_box(setup: &str) -> (World, History) {
+    let (p, tool) = a_slot();
+    let (world, mut h) = document(Case::Baked, tool);
+    import(&world, &mut h, "other", INSIDE[0], INSIDE[1]);
+    for name in &SETUPS[1..] {
+        h.execute(&world, CreateSetup::new(&world, None, None).expect("a setup"));
+        activate(&world, &mut h, name);
+        if *name == "Setup2" {
+            let block = StockShape::FromModel { source: "part".into() };
+            h.execute(&world, SetStock::new(&world, block, Location::default()).expect("a block of its own"));
+        }
+        h.execute(&world, SetSetupStockSource::new(&world, name, StockSource::FromPrevious).expect("what is left"));
+    }
+    activate(&world, &mut h, setup);
+    h.execute(&world, CreateOperation::new(&world, "Cut", tool, SrcRef::Stock, p).expect("create"));
+    (world, h)
+}
+
+/// The second case of the issue. While the part has a tag, the small body is the
+/// only one without a tag, and the box names it.
+#[test]
+fn a_part_that_turns_as_a_fixture_asks_also_with_a_small_body_in_its_box() {
+    for setup in SETUPS {
+        let (world, mut h) = small_body_in_the_box(setup);
+        let before = cut(&world);
+        turn_part(&world, &mut h);
+        assert_eq!(notes(&world, "Cut"), [LOOSE], "{setup}: the turn");
+        assert!(cut(&world).params == before.params, "{setup}: a fixture takes no slot along");
+        h.execute(&world, MarkOperationReviewed::new(&world, "Cut").expect("checked"));
+        // The turned plate stands out of the box, and is still the part.
+        let turned = model::transform_of(&world, &model::find_by_name(&world, "part").unwrap()).unwrap();
+        let to = Location { pos: Point3::new(turned.pos.x + 0.2, turned.pos.y, turned.pos.z), ..turned };
+        h.execute(&world, MoveFixture::new(&world, "part", to).expect("a small move"));
+        assert_eq!(notes(&world, "Cut"), [LOOSE], "{setup}: the move of 0.2 mm");
+        h.execute(&world, UntagFixture::new(&world, "part").expect("untag"));
+        assert!(posts(&world, &mut h).is_err_and(|why| why.contains(LOOSE)), "{setup}: held after the tag is gone");
+    }
+}
+
+/// The part moves as a fixture between the copy and the paste.
+#[test]
+fn a_paste_asks_when_the_tagged_part_moved_beside_a_small_body() {
+    for moved in [false, true] {
+        let (world, mut h) = small_body_in_the_box("Setup1");
+        h.execute(&world, TagFixture::new(&world, "part", Some("Setup1")).expect("tag"));
+        let mut op = cut(&world);
+        let (before, places, mut said) = (op.clone(), Places::copy(&world, &op), Vec::new());
+        if moved {
+            h.execute(&world, MoveFixture::new(&world, "part", at(0.2, 0.0)).expect("move"));
+        }
+        places.place(&world, "Cut2", &mut op, &mut said).expect("a paste");
+        assert!(op == before, "moved={moved}: the slot stays");
+        assert_eq!(said, vec![LOOSE; usize::from(moved)], "moved={moved}");
+    }
+}
+
+/// An imported vise stands round the block: its box holds the block, and its solid
+/// only touches it. Its move asks nothing while the part is in the block. A solid
+/// that sinks into the block asks.
+#[test]
+fn a_vise_round_the_block_asks_nothing() {
+    let (p, tool) = a_slot();
+    let block = model::stock_world_aabb_for(&document(Case::Baked, tool).0, Some("Setup1")).expect("the stock");
+    let (lo, hi) = (block.min, block.max);
+    for (gap, asks) in [(0.0, false), (-1.0, true)] {
+        let (world, mut h) = document(Case::Baked, tool);
+        let jaw = |from: f64, to: f64| cube(Point3::new(lo.x - 5.0, from, lo.z - 5.0), Point3::new(hi.x + 5.0, to, hi.z - 2.0));
+        let mut steel = jaw(lo.y - 20.0, lo.y - gap).facets.to_vec();
+        steel.extend_from_slice(&jaw(hi.y + gap, hi.y + 20.0).facets);
+        h.execute(&world, ImportModel::from_mesh("vise", Mesh::from_facets(steel)));
+        h.execute(&world, TagFixture::new(&world, "vise", Some("Setup1")).expect("tag"));
+        h.execute(&world, CreateOperation::new(&world, "Cut", tool, SrcRef::Stock, p.clone()).expect("create"));
+        h.execute(&world, MoveFixture::new(&world, "vise", at(3.0, 0.0)).expect("move the vise"));
+        assert_eq!(notes(&world, "Cut"), vec![LOOSE; usize::from(asks)], "gap={gap}");
+    }
+}

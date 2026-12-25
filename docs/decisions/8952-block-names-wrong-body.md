@@ -1,0 +1,49 @@
+## #8952 - A stock that names a body which the operation does not cut
+
+**Decided.** Three rules in `turn_places` (`bodies.rs`, `in_block.rs`):
+
+1. **A block left over from another body names no part.** A setup takes the
+   carried stock, which is a box, and has a block of its own that is made from a
+   body. The block names the part only when that body has a share of the carried
+   box: it lies in it, or it stands out of it. Else the carried box is read, and it
+   names no part when the document has several bodies.
+2. **Each other body in the carried box asks.** The block can name the wrong one of
+   two bodies in the box. The places go along with the named one. The move of the
+   other one takes nothing along, and asks for a check (`LOOSE`).
+3. **A tagged body whose solid is in a box stock asks**, also when a body with no
+   tag lies in that box. A paste reads the same bodies.
+
+In each case the post is held until the user confirms.
+
+**Why.** A Slot went along with a body that it does not cut, and a Drill kept its
+old hole when the real part moved. The two posted with no message. In the second
+case the part had a tag while it turned. The only body without a tag was then a
+small one in the same box, and the box named it.
+
+**What this changes of #8605.** That decision says that nothing asks while a part
+without a tag stands in the stock. A second body in the box does not show that it
+is what is cut. So the sentence is now true only for a fixture that stands round
+the block or against it.
+
+- **The solids decide, not the boxes.** The box of an imported vise holds the block
+  between its jaws. Its solid only touches the block, so its move asks nothing.
+  The test is the one of the fixture warning (`fixture_clash::clash`), and its
+  limit of 0.05 mm. An open mesh has no solid: it asks only when its box lies in
+  the box of the block.
+- **A tagged body is still never the part.** Its move takes no place on a stock
+  along. The rule adds a question, and nothing else.
+- **A block made from a tagged body stays unknown**, wherever that body stands.
+
+**Cost.** One confirmation for each operation on the box when a fixture that sinks
+into the block moves, or a second body in the carried box.
+
+**Dropped.**
+- To ask for each tagged body whose box meets the block: each move of an imported
+  vise would hold each operation on the stock.
+- To read each block on the way of the carry (Setup2 for an operation in Setup3):
+  the carried box is read there, and its rules ask for each body in it.
+
+**Not covered.** A fixture with an open mesh that stands out of the block. A body
+that comes into the box from outside: its place before the move decides (#8906).
+
+**Cost to change later.** Small: one module, no data in the file.
