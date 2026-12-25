@@ -97,7 +97,8 @@ fn another_document_with_another_zero_says_nothing() {
     run(&mut state, CommandKind::NewDocument);
     fill(&mut state, true);
     zero(&mut state, 80.0);
-    assert!(!state.status.contains("in the part"), "{}", *state.status);
+    assert!(state.status.contains("in the part"), "a move inside the second document is said: {}", *state.status);
+    *state.status = String::new();
     assert!(state.activate_document(first));
     run(&mut state, CommandKind::Select(None));
     assert!(!state.status.contains("in the part"), "{}", *state.status);
