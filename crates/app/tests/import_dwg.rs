@@ -55,40 +55,49 @@ fn target_relative_dir(scratch: &Scratch) -> PathBuf {
 /// different test thread forked; Linux then refuses to start it ("Text file busy",
 /// os error 26, #8991). It ends by itself: try again, as `job_project.rs` does
 /// (100 tries, 20 ms). Any other answer, a real refusal too, is returned at once.
-fn again_while_busy<T, E: std::fmt::Display>(mut start: impl FnMut() -> Result<T, E>) -> Result<T, E> {
-    let mut tries = 0;
+fn again_while_busy<T, E: std::fmt::Display>(start: impl FnMut() -> Result<T, E>) -> Result<T, E> {
+    again_while_busy_with(100, Duration::from_millis(20), start)
+}
+
+fn again_while_busy_with<T, E: std::fmt::Display>(
+    tries: u32,
+    wait: Duration,
+    mut start: impl FnMut() -> Result<T, E>,
+) -> Result<T, E> {
+    let mut done = 0;
     loop {
         let answer = start();
-        tries += 1;
+        done += 1;
         let busy = answer.as_ref().err().is_some_and(|e| {
             let text = e.to_string();
             text.contains("Text file busy") || text.contains("(os error 26)")
         });
-        if !busy || tries == 100 {
+        if !busy || done == tries {
             return answer;
         }
-        std::thread::sleep(Duration::from_millis(20));
+        std::thread::sleep(wait);
     }
 }
 
 #[test]
 fn again_while_busy_retries_only_a_busy_start() {
+    let wait = Duration::from_millis(1);
     let mut calls = 0;
-    let answer = again_while_busy(|| {
+    let answer = again_while_busy_with(100, wait, || {
         calls += 1;
         if calls < 3 { Err("failed to launch x: Text file busy (os error 26)".to_owned()) } else { Ok(calls) }
     });
     assert_eq!(answer, Ok(3), "a busy start is tried again until it runs");
 
     let mut calls = 0;
-    let answer: Result<(), String> = again_while_busy(|| {
+    let answer: Result<(), String> = again_while_busy_with(100, wait, || {
         calls += 1;
         Err("dwg2dxf failed: exit 2".to_owned())
     });
     assert_eq!((calls, answer.is_err()), (1, true), "a real refusal is returned at once");
 
     let mut calls = 0;
-    let answer: Result<(), String> = again_while_busy(|| {
+    let answer: Result<(), String> = again_while_busy_with(100, wait, || {
         calls += 1;
         Err("Text file busy (os error 26)".to_owned())
     });
@@ -347,9 +356,13 @@ fn dwg_import_does_not_wait_for_a_background_child() {
         RECT_DXF,
     );
     let opts = DxfOptions { units: Some(Unit::Millimeters), ..Default::default() };
-    let start = std::time::Instant::now();
-    let cmd = again_while_busy(|| ImportDwg::with_timeout(&world, None, &dwg, Some(&bg), &opts, Duration::from_millis(500)))
-        .expect("a background child must not hold the import");
+    // The clock starts at each try: waits for a busy start do not count against the limit.
+    let mut start = std::time::Instant::now();
+    let cmd = again_while_busy(|| {
+        start = std::time::Instant::now();
+        ImportDwg::with_timeout(&world, None, &dwg, Some(&bg), &opts, Duration::from_millis(500))
+    })
+    .expect("a background child must not hold the import");
     let elapsed = start.elapsed();
     assert!(elapsed < Duration::from_millis(1500), "returned after {elapsed:?}, the background sleep held it");
     let _ = cmd;
