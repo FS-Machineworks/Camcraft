@@ -47,6 +47,8 @@ fn a_ring_with_another_corner_blend_cuts_one_stepdown() {
             let deep = deepest_at(&t, x, y);
             assert!(deep <= STEP + 0.05, "climb {climb}, box {place:?}: {deep:.3} mm at ({x}, {y})");
             assert!(named(&t), "climb {climb}, box {place:?}: the reason is named: {:?}", t.notes);
+            // The retract and the new entry too: no rapid in stock.
+            assert_safe(&t, STEP, &format!("climb {climb}, box {place:?}"));
         }
     }
 }
@@ -63,6 +65,7 @@ fn a_ring_after_an_arc_transition_cuts_one_stepdown_at_the_corner() {
     let deep = deepest_at(&t, 15.364, 19.849);
     assert!(deep <= STEP + 0.05, "{deep:.3} mm");
     assert!(named(&t), "the reason is named: {:?}", t.notes);
+    assert_safe(&t, STEP, "Arc transition");
 }
 
 /// Where each level runs on one line the tool still stays down: with sharp
@@ -75,6 +78,12 @@ fn a_ring_that_keeps_its_line_still_stays_down() {
                 let t = cut(&pocket(entry, climb, blend), place, -5.0);
                 assert!(!named(&t), "{entry:?}, climb {climb}, blend {blend}: {:?}", t.notes);
             }
+            // No new lift: as many rapids as with no box.
+            let p = pocket(entry, climb, true);
+            let rapids = |t: &Toolpath| t.moves.iter().filter(|m| m.kind == MoveKind::Rapid).count();
+            let free = contour(&square(20.0), &p).expect("no item");
+            let far = cut(&p, (-2.0, -2.0), -5.0);
+            assert_eq!(rapids(&far), rapids(&free), "{entry:?}, climb {climb}: {:?}", far.notes);
         }
     }
 }
