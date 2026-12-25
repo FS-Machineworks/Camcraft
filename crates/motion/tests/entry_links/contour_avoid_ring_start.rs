@@ -27,6 +27,8 @@ use camcraft_motion::verify::{AvoidItem, AvoidSpec, Cutter};
 
 #[path = "contour_avoid_ring_start/helix_transition.rs"]
 mod helix_transition;
+#[path = "contour_avoid_ring_start/helix_link.rs"]
+mod helix_link;
 #[path = "contour_avoid_ring_start/perpendicular_lead.rs"]
 mod perpendicular_lead;
 
@@ -117,13 +119,13 @@ struct Grid {
 }
 
 impl Grid {
-    fn new() -> Self {
+    fn new(top: f64) -> Self {
         let n = ((2.0 * HALF) / CELL) as usize;
-        Self { n, h: vec![0.0; n * n] }
+        Self { n, h: vec![top; n * n] }
     }
 
-    fn under(&self, x: f64, y: f64) -> Vec<usize> {
-        let reach = R - INSET;
+    fn under(&self, x: f64, y: f64, r: f64) -> Vec<usize> {
+        let reach = r - INSET;
         let at = |i: usize| -HALF + (i as f64 + 0.5) * CELL;
         let span = |v: f64| {
             let lo = ((v - reach + HALF) / CELL).floor().max(0.0) as usize;
@@ -157,12 +159,17 @@ fn samples(m: &Move) -> Vec<Point3> {
 /// Deepest engagement of a cutting move and of a rapid, each with its
 /// move index. The stock of a move is what the moves before it left.
 fn deepest(t: &Toolpath) -> [(f64, usize); 2] {
-    let mut grid = Grid::new();
+    deepest_in(t, 0.0, R)
+}
+
+/// [`deepest`] for stock that stands to `top` and a tool of radius `r`.
+fn deepest_in(t: &Toolpath, top: f64, r: f64) -> [(f64, usize); 2] {
+    let mut grid = Grid::new(top);
     let mut worst = [(0.0_f64, 0usize); 2];
     for (k, m) in t.moves.iter().enumerate() {
         let w = &mut worst[usize::from(m.kind == MoveKind::Rapid)];
         let cuts: Vec<(Vec<usize>, f64)> =
-            samples(m).iter().filter(|q| q.z < 0.0).map(|q| (grid.under(q.x, q.y), q.z)).collect();
+            samples(m).iter().filter(|q| q.z < top).map(|q| (grid.under(q.x, q.y, r), q.z)).collect();
         for (cells, z) in &cuts {
             for &c in cells {
                 if grid.h[c] - z > w.0 {

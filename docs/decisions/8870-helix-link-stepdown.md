@@ -8,7 +8,10 @@ down (`contour_new_column.rs`).
 
 **Why.** The rings cut only their own band. With a Perpendicular lead of 3 mm
 or more, a wide helix cannot close on the lead-in's start. The link then fed
-across the core at full depth: 8.0 mm with a 4 mm stepdown.
+across the core at full depth: 8.0 mm with a 4 mm stepdown. The fault is not
+only that lead's. In a pocket that is not a square, the link is also deep with
+a Linear, Arc or Tangential lead, or with no lead. Thus the code does not read
+the kind of the lead.
 
 **How the need is read.** The stock proof of #8397 (`stock_planes`) reads the
 path after the helix, because the helix opens the first part of the link. Read
