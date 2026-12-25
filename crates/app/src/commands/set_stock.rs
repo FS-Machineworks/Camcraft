@@ -64,7 +64,6 @@ impl SetStock {
         Self { proposed: true, ..self }
     }
 
-
     /// Validates against the world now. `location` places the stock; for
     /// `FromModel`, an identity `location` means "adopt the source's
     /// placement" so the copy sits exactly on the model it came from.

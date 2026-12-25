@@ -76,6 +76,12 @@ impl State {
             if !sides[..4].iter().all(|s| s == &sides[0]) {
                 self.stock_ui.fit_per_side = true;
             }
+        } else if !self.stock_ui.fit_per_side {
+            // This stock has no sides of its own, and the page shows one field
+            // for the four: the sides that another setup left in the draft
+            // are not used.
+            let side = self.stock_ui.fit_sides[0];
+            self.stock_ui.fit_sides[..4].fill(side);
         }
         // A lathe's bar about the parts reads its own room, so an edit of one
         // field never changes another one.

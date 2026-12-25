@@ -34,12 +34,18 @@ pub(super) fn settle(ui: &Ui, state: &mut State, page: Rect) {
     if held {
         return;
     }
+    // The commit belongs to the setup and the document that the draft was
+    // made in. What the frame queued before it (a switch of the setup or of
+    // the document) runs after it, never before.
+    let queued = state.pending.len();
     if let Some(edit) = state.stock_ui.edit.take() {
         stock(state, edit);
     }
     if std::mem::take(&mut state.wcs_ui.edited) && super::wcs_footer::pending(state) {
         super::wcs_page::apply_wcs_drafts(state);
     }
+    let mine = state.pending.len().saturating_sub(queued);
+    state.pending.rotate_right(mine);
 }
 
 fn stock(state: &mut State, edit: StockEdit) {
@@ -65,8 +71,11 @@ pub(super) fn drafted(state: &State, edit: StockEdit) -> Result<Pose, String> {
     let s = &state.stock_ui;
     let rot = s.draft_rot().ok_or("stock not set: a turn angle is not a number")?;
     let (shape, pos) = if edit == StockEdit::Fit && s.shape != 2 {
-        let kind = if s.shape == 1 { FitKind::Bar { margin: s.fit_margin, clamp: s.fit_clamp } } else { FitKind::Sides(s.fit_sides) };
         let active = setup::active(&state.world);
+        // Only a lathe's page shows the length to clamp, so only a lathe's bar has it.
+        let lathe = camcraft_app::part_in_spindle::work_kind(&state.world, active.as_deref()) == camcraft_app::machine::Kind::Lathe;
+        let clamp = if lathe { s.fit_clamp } else { 0.0 };
+        let kind = if s.shape == 1 { FitKind::Bar { margin: s.fit_margin, clamp } } else { FitKind::Sides(s.fit_sides) };
         let (shape, at) = stock_fit::fitted_turned(&state.world, active.as_deref(), kind, rot)?;
         (shape, [at.x, at.y, at.z])
     } else {
