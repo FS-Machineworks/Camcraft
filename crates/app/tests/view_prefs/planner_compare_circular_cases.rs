@@ -110,7 +110,7 @@ fn a_block_lowered_only_over_the_hole_starts_low_and_keeps_its_rib_for_the_shank
             assert_eq!(r.levels, vec![10.0, 5.0, 0.0], "the ladder starts at the lowered floor");
         } else {
             let why = refusal(planned, "18 with the short mill");
-            assert!(why.contains("the shank (Ø8.0)") && why.contains("top of the stock at Z17.000"), "{why}");
+            assert!(why.contains("the shank (Ø8.0)") && why.contains("stands up to Z17.000"), "{why}");
         }
     }
     // The whole block at 14.9: the same mill is free. At 15 its shank rests on the block, and the shared shank law says so too.

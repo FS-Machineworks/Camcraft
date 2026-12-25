@@ -173,7 +173,7 @@ fn the_seeded_hole_has_no_mark_and_no_slot_and_the_old_path_has_both() {
 /// Jobs 4, 7 and 8: the shank, the holder and the flute against the wall.
 #[test]
 fn a_deep_hole_is_refused_where_the_shank_or_the_holder_would_stand_in_the_wall() {
-    case(D6, 25.0, 22.0).refused("at Z2.000: the shank (Ø8.0) would stand 1.000 mm in the wall");
+    case(D6, 25.0, 22.0).refused("at Z7.000: the shank (Ø8.0) is 1.000 mm too wide for the hole, from Z22.000 up");
     // The measure sees the same collision: the old path of that job strikes the wall with its shank.
     let c = case(D6, 25.0, 22.0);
     let old = measure(&circular(&Region::empty(), &c.p).unwrap_or_else(|e| panic!("{e}")).moves, &c.job());
@@ -233,7 +233,7 @@ fn a_rib_beside_a_faced_hole_is_read_at_its_own_height() {
     // The shank of the 6 mm mill starts 15 mm up: with the block at 14.9 it is free, with the rib at 22 it is not.
     Case { patches: Vec::new(), ..faced(D6, 14.9) }.clean("18: the block at 14.9");
     case(D6, 25.0, 15.0).refused("the shank (Ø8.0)");
-    faced(D6, 22.0).refused("the shank (Ø8.0) would stand 1.000 mm in the wall");
+    faced(D6, 22.0).refused("the shank (Ø8.0) is 1.000 mm too wide for the hole");
     // The same path flown beside the rib is seen by the measure: the rib is at R26 and the shank reaches R26.
     let near = Case { patches: vec![Patch::Disc([12.5, -8.25, 25.5], 14.9)], ..faced(D6, 22.0) };
     let blind = Case { raw_top: 14.9, ..near.clone() };

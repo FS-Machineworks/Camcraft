@@ -157,7 +157,7 @@ fn assembly(job: &CircularV2Job<'_>, levels: &[(f64, f64)], r: f64) -> Result<()
         }
         if let Some(b) = job.bands.iter().find(|b| z + b.lo <= job.raw_top + 1e-6 && b.r > r + 1e-6) {
             return Err(refuse(&format!(
-                "cannot cut at Z{z:.3}: the {} (Ø{:.1}) would stand {:.3} mm in the wall, from Z{:.3} up to the top of the stock at Z{:.3}",
+                "cannot cut at Z{z:.3}: the {} (Ø{:.1}) is {:.3} mm too wide for the hole, from Z{:.3} up, and the stock beside the hole stands up to Z{:.3}",
                 b.name, 2.0 * b.r, b.r - r, z + b.lo, job.raw_top
             )));
         }

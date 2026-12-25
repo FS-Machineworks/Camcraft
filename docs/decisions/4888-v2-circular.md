@@ -53,7 +53,7 @@ as the source the read works.
 
 | Job (in numbers) | What must happen |
 |---|---|
-| R25, 6 mm mill (flute 15, shank 8 mm), stock 22, to Z0 | refused at Z2: the shank stands 1 mm in the wall. The old path of this job strikes the wall |
+| R25, 6 mm mill (flute 15, shank 8 mm), stock 22, to Z0 | refused at Z7, where the shank gets to the block: it is 1 mm too wide. The old path of this job strikes the wall |
 | R25, 10 mm mill, 60 deep / 64 deep (holder 44 mm wide from 62 mm up) | planned / refused: the holder |
 | Stock 17, a disc of R40 over the hole lowered to 15, 6 mm mill | refused at the top Z17; 10 mm mill: planned, first level Z10 |
 | The whole block at 14.9, 6 mm mill | planned |
@@ -73,7 +73,7 @@ the default job). The turns before it are held by their radial step.
 
 **Considered and not taken: no ring** ("B"). The spiral could end on the wall,
 with one wall circle after it. Computed: about 206 mm a level shorter, about
-203 s for 265 s on the default job. The price: the wall circle takes from 0 up
+202 s for 263 s on the default job. The price: the wall circle takes from 0 up
 to one stepover round the hole in place of an even 0.2 mm, so the tool bends
 unevenly and the hole can come out less round. A Circular is used for a hole
 with a size, so the even last cut stays. A "finish lap" field on the page could
@@ -84,9 +84,9 @@ stepover 3, stepdown 5, 20 deep, feed 800, plunge 200):
 
 | | 6 mm, old | 6 mm, V2 | 10 mm, old | 10 mm, V2 |
 |---|---|---|---|---|
-| Path at depth (mm) | 2315 | 3419 | 2768 | 3143 |
+| Path at depth (mm) | 2315 | 3401 | 2768 | 3112 |
 | Fed down (mm) | 224 | 28 | 28 | 28 |
-| Feed time (s) | 240.8 | 264.8 | 216.0 | 244.1 |
+| Feed time (s) | 240.8 | 263.4 | 216.0 | 241.8 |
 | Lifts | 32 | 4 | 4 | 4 |
 | Over 170 degrees of contact, a level (mm) | 131.2 | 1.2 | 114.0 | 0.8 |
 | Largest contact after the first turn (degrees) | 86 | 107 | 60 | 89 |

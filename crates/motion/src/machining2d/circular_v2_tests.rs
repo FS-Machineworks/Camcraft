@@ -183,14 +183,14 @@ fn each_setting_that_is_not_planned_is_refused_by_name() {
 fn the_shank_and_the_holder_are_read_against_the_raw_top() {
     let run = |p: &CircularParams, bands: &[Band], raw: f64| circular_v2(p, &CircularV2Job { raw_top: raw, ..job(bands) }).map(|_| ()).map_err(|e| e.to_string());
     let wide = [band("shank", 15.0, 60.0, 6.0)];
-    // At Z0 the shank starts at Z15: 5 mm of it stands beside the wall, 1 mm wider than the cutter.
+    // At Z5 the shank starts at Z20: it reaches the top of the block, 1 mm wider than the cutter.
     let why = run(&params(), &wide, 20.0).expect_err("the shank hits");
-    assert!(why.contains("Z0.000: the shank (Ø12.0) would stand 1.000 mm in the wall, from Z15.000"), "{why}");
+    assert!(why.contains("Z5.000: the shank (Ø12.0) is 1.000 mm too wide for the hole, from Z20.000 up"), "{why}");
     // The stock over the hole is at 14.9 and the shank starts at 15: free, but not with a rib of 15 beside the hole.
     let mut low = params();
     (low.top_z, low.links.approach.stock_top) = (14.9, Some(14.9));
     assert!(run(&low, &wide, 14.9).is_ok());
-    assert!(run(&low, &wide, 15.1).expect_err("the rib").contains("top of the stock at Z15.100"));
+    assert!(run(&low, &wide, 15.1).expect_err("the rib").contains("stands up to Z15.100"));
     assert!(run(&low, &wide, 15.0).expect_err("contact").contains("shank"), "the shank rests on the rib");
     // Each band is read, and a shank as wide as the cutter is free.
     let two = [band("shank", 15.0, 18.0, 5.0), band("holder", 18.0, 60.0, 22.0)];

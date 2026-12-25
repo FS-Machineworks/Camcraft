@@ -236,7 +236,7 @@ fn the_seeded_circular_is_planned_and_beats_the_old_path_on_the_wall() {
 fn a_seeded_circular_deeper_than_the_neck_of_its_tool_is_refused_with_the_depth_and_the_band() {
     let f = Fix::seeded(EM6, 20.0, 22.0);
     let why = refusal(under(&f, true), "job 4");
-    assert!(why.contains("at Z2.000: the shank (Ø8.0) would stand 1.000 mm in the wall"), "{why}");
+    assert!(why.contains("at Z7.000: the shank (Ø8.0) is 1.000 mm too wide for the hole, from Z22.000 up"), "{why}");
     let j = measure_job(&f);
     let old = measure::measure(&path_of(under(&f, false), "old").moves, &j);
     assert!(old.band_in_stock > 0, "the old path strikes the wall: {}", old.line());
