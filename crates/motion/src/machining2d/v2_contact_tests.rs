@@ -67,7 +67,7 @@ fn a_slot_reads_a_half_turn_and_a_lifted_return_over_it_reads_none() {
     // Only the way back is read: the slot itself is a cut of a half turn.
     let only = |path: Toolpath| {
         let before: Vec<Track> = path.moves[..path.moves.len() - 1].iter().filter(|m| m.kind == MoveKind::Feed && m.to.z <= path.moves[path.moves.len() - 1].to.z + SAME_Z).map(Track::of).collect();
-        one(&walls, &before, &Track::of(&path.moves[path.moves.len() - 1]), R).0
+        one(&walls, &before, &Track::of(&path.moves[path.moves.len() - 1]), R, 0.0).0
     };
     // The points stand 0.01 mm outside the rim: a wall that the tool only
     // rubs reads acos((r + 0.005) / (r + 0.01)), and never less than it is.
@@ -85,7 +85,7 @@ fn a_peak_just_before_the_end_of_a_straight_move_is_read() {
     let path = feeds(&[&[(20.0, -10.0), (20.0, 50.0)], &[(26.1, 50.0), (26.1, -10.0)], &[(19.8, 20.0), (20.13, 20.0)]]);
     let before: Vec<Track> = path.moves.iter().filter(|m| m.kind == MoveKind::Feed).take(2).map(Track::of).collect();
     let last = Track::of(path.moves.last().expect("the last move"));
-    let (deg, at) = one(&walls, &before, &last, R);
+    let (deg, at) = one(&walls, &before, &last, R, 0.0);
     let want = 2.0 * (1.0 - 0.1 / R).acos().to_degrees();
     assert!((deg - want).abs() < 3.0, "{deg}, expected {want}");
     // The nose is at the far side of the web at X 20.1, the points 0.01 before.
@@ -118,7 +118,7 @@ fn an_arc_reads_as_its_chords() {
         let next = b.finish();
         let cuts: Vec<Track> = next.moves.iter().filter(|m| m.kind == MoveKind::Feed).map(Track::of).collect();
         // The first quarter: the closing end of the circle is cut twice.
-        one(&walls, &before, &cuts[0], R).0
+        one(&walls, &before, &cuts[0], R, 0.0).0
     };
     // A step of 1 mm from the hole of radius 15: law of cosines.
     let want = ((15.0_f64 * 15.0 - 13.0 * 13.0 - 9.0) / (2.0 * 13.0 * 3.0)).acos().to_degrees();
@@ -148,4 +148,24 @@ fn a_helix_clears_the_floor_by_its_flat_circle_only() {
     // At its end the tool rubs the wall of the hole: 2 * 4.7 degrees, by the
     // law of cosines for circles of 2.9 + 3.005 and 3.01 mm.
     assert!(read(true) < 10.0, "{}", read(true));
+}
+
+/// The bound from the coarse points hides no arc: with it and without it the
+/// worst angle of a path is the same.
+#[test]
+fn the_coarse_bound_changes_no_reading() {
+    let walls = block(60.0, 40.0);
+    let path = feeds(&[&[(-10.0, -1.8), (70.0, -1.8)], &[(-10.0, 0.7), (40.0, 0.7), (40.0, 30.0)], &[(20.0, 45.0), (37.0, 12.0)]]);
+    let tracks: Vec<Track> = path.moves.iter().filter(|m| m.kind == MoveKind::Feed).map(Track::of).collect();
+    let alone = (0..tracks.len()).map(|i| one(&walls, &tracks[..i], &tracks[i], R, 0.0).0).fold(0.0_f64, f64::max);
+    let (deg, _) = largest(&walls, &path, R);
+    assert_eq!(deg, alone);
+    // Each run of hits is within its bound, for each length and place.
+    for n in 0..60 {
+        for at in 0..COARSE {
+            let hit = |k: usize| k >= at && k < at + n;
+            let coarse = longest((0..RIM).step_by(COARSE).map(hit));
+            assert!(longest((0..RIM).map(hit)) <= COARSE * (coarse + 1), "{n} at {at}");
+        }
+    }
 }

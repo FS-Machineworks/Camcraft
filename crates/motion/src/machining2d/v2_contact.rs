@@ -24,6 +24,8 @@ use crate::geometry::Point3;
 const OUT: f64 = 0.01;
 /// The points on the front half of the rim: half a degree each.
 const RIM: usize = 360;
+/// Each so many points are read first, for a bound.
+const COARSE: usize = 8;
 /// The distance (mm) between two readings of a move, and the places near its
 /// two ends that are read too: the contact can fall there within 0.05 mm.
 const STEP: f64 = 0.1;
@@ -120,7 +122,7 @@ pub(in crate::machining2d) fn largest(walls: &Region, path: &Toolpath, r: f64) -
             // Only a cut that comes near to some part of this move matters.
             let (mid, wide) = (track.at(0.5).0, 0.5 * track.len() + reach(r));
             let near: Vec<Track> = cleared.iter().filter(|c| c.0 <= z + SAME_Z && c.1.distance(mid) < wide).map(|c| c.1).collect();
-            let (deg, at) = one(walls, &near, &track, r);
+            let (deg, at) = one(walls, &near, &track, r, worst.0);
             if deg > worst.0 {
                 worst = (deg, at);
             }
@@ -145,10 +147,21 @@ fn reach(r: f64) -> f64 {
     2.0 * r + 2.0 * OUT
 }
 
-/// The largest contact angle of one move after the cuts `before`.
-fn one(walls: &Region, before: &[Track], track: &Track, r: f64) -> (f64, Point2) {
+/// The longest run of true.
+fn longest(hits: impl Iterator<Item = bool>) -> usize {
+    let (mut run, mut most) = (0, 0);
+    for h in hits {
+        run = if h { run + 1 } else { 0 };
+        most = most.max(run);
+    }
+    most
+}
+
+/// The largest contact angle of one move after the cuts `before`, if it is
+/// over `least` (deg); else `least`.
+fn one(walls: &Region, before: &[Track], track: &Track, r: f64, least: f64) -> (f64, Point2) {
     let len = track.len();
-    let mut worst = (0.0_f64, track.at(0.0).0);
+    let mut worst = (least, track.at(0.0).0);
     if len <= 1e-9 {
         return worst;
     }
@@ -160,15 +173,18 @@ fn one(walls: &Region, before: &[Track], track: &Track, r: f64) -> (f64, Point2)
         // The newest cut first: it clears the most points.
         let mut near = vec![track.until(t)];
         near.extend(before.iter().rev().filter(|b| b.distance(p) < reach(r)));
-        let (mut run, mut most) = (0usize, 0usize);
-        for k in 0..RIM {
+        let stands = |k: usize| {
             let a = ahead - FRAC_PI_2 + PI * (k as f64 + 0.5) / RIM as f64;
             let q = Point2::new(p.x + (r + OUT) * a.cos(), p.y + (r + OUT) * a.sin());
-            let stands = near.iter().all(|b| b.distance(q) > r + 0.5 * OUT) && walls.contains(q);
-            run = if stands { run + 1 } else { 0 };
-            most = most.max(run);
+            near.iter().all(|b| b.distance(q) > r + 0.5 * OUT) && walls.contains(q)
+        };
+        // An arc of n points holds at least n / COARSE - 1 of each COARSE-th
+        // point: where that bound is not over the worst arc, nothing is lost.
+        let bound = COARSE * (longest((0..RIM).step_by(COARSE).map(stands)) + 1);
+        if 180.0 * bound as f64 / RIM as f64 <= worst.0 {
+            continue;
         }
-        let deg = 180.0 * most as f64 / RIM as f64;
+        let deg = 180.0 * longest((0..RIM).map(stands)) as f64 / RIM as f64;
         if deg > worst.0 {
             worst = (deg, p);
         }
