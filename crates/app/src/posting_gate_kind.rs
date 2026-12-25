@@ -75,9 +75,9 @@ pub enum GateProblemKind {
     PatternCopy,
     /// #8551: the post's own plan refuses the program (a gap, a tool number, a family).
     ProgramPlan,
-    /// #1232: a post that does not serve the machine kind (added by each post).
+    /// #1232: a post that does not serve the machine kind (added by each post, and by verify: #8606).
     PostServes,
-    /// #196: one offset register for two placements (added by each post).
+    /// #196: one offset register for two placements (added by each post, and by verify: #8606).
     SharedOffsetWord,
     /// #5855: no operation in the program (the verify gate only).
     EmptyProgram,
