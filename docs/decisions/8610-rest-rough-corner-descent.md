@@ -18,3 +18,5 @@
 **Known limit:** The rough can leave a cusp of about 0.02 mm between the column centres of the stock before the operation. A plunge whose rim alone meets such a cusp can take more than one stepdown of it. The grid does not show it. `acquit_plunge_by_prior` (#7281), which the app runs after `verify`, reads the stock at the same resolution and gives no finding. The pinning test reads the plunges in that way. It reads the rapids with no such second reading.
 
 **Cost to change:** Low. The rule is in `rest_standing.rs`. A run with no known stock reads nothing and is unchanged.
+
+**Pin:** `a_rest_rough_plunge_into_stock_the_setups_rough_left_is_still_named` reads the generated rest moves. The entry through the stock the rough left is a helix. Each half-turn drops at most one stepdown, and the axial plunge that still ends at Z 13.73 takes at most one stepdown below the floor that helix left. The same test gives `verify` a hand-made plunge that still bites more than one stepdown of uncut stock, so the naming law stays tested when that generated plunge no longer does.
