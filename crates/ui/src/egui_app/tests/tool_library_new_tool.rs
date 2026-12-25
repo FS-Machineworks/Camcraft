@@ -47,7 +47,9 @@ fn a_draft_of_a_kind_that_no_machine_takes_stays_and_is_not_added() {
     h.run_steps(3);
     assert!(!crate::machine_modes::tool_kind_offered(&h.state().state.world, ToolKind::Waterjet), "no machine takes the nozzle now");
     assert!(add_is_shut(&h), "Add is shut");
-    assert!(library_window(&h).query_all_by_label_contains(UNAVAILABLE_TYPE).next().is_some(), "the page says why");
+    // The footer has room for the sentence on a wide screen only.
+    let middle = library_window(&h).rect().center().y;
+    assert!(library_window(&h).query_all_by_label_contains(UNAVAILABLE_TYPE).any(|n| n.rect().bottom() < middle), "the page says why");
     assert_eq!(*draft(&mut h), nozzle, "the draft is as it was");
     let tools = h.state().state.tool_names().len();
     click_window_button(&mut h, "Add tool");

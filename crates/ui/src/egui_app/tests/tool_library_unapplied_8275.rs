@@ -197,6 +197,20 @@ fn a_typed_length_over_the_proposed_stick_out_is_stored() {
     }
 }
 
+/// A leave whose commands changed nothing is over: the next command of the
+/// user does not close the window.
+#[test]
+fn a_leave_that_landed_nothing_does_not_close_the_window_later() {
+    let mut h = window();
+    let at = h.state().state.doc_version;
+    h.state_mut().state.tool_library.as_mut().expect("the window").leave = Some((crate::state::ToolLeave::Window, at));
+    h.run_steps(3);
+    assert_eq!(open_tool(&h).as_deref(), Some(TOOL), "nothing landed: the editor stays");
+    super::tool_library_editor::two_tools(&mut h);
+    undo(&mut h);
+    assert_eq!(open_tool(&h).as_deref(), Some(TOOL), "and it stays after the user's next step");
+}
+
 /// The same holder at another stick-out, applied and undone: the draft follows the
 /// document, so leaving writes nothing. The collision check reads that number.
 #[test]

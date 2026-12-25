@@ -59,15 +59,17 @@ pub(super) fn ask(state: &mut State, to: ToolLeave) {
 }
 
 /// The commands of an [`ask`] ran: leave when they landed, stay when one was
-/// refused. Called once a frame, before the window draws.
+/// refused or when nothing landed, so that a later command of the user never
+/// ends the window. Called once a frame, before the window draws.
 pub(super) fn settle(state: &mut State) {
     let Some(at) = state.tool_library.as_ref().and_then(|v| v.leave.as_ref()).map(|(_, at)| *at) else { return };
     let refused = state.error_for(ErrorScope::Tool).is_some();
-    if !refused && state.doc_version == at {
+    let landed = state.doc_version != at;
+    if !refused && !landed && !state.pending.is_empty() {
         return;
     }
     let to = state.tool_library.as_mut().and_then(|v| v.leave.take());
-    if refused {
+    if refused || !landed {
         // The editor stays, and with it the page that shows the reason.
         state.show_library_page(LibraryPage::Tools);
     } else if let Some((to, _)) = to {
