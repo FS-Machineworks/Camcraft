@@ -253,3 +253,6 @@ fn a_review_of_the_copies_on_the_carried_stock_ends_with_that_stock() {
         assert_eq!(notes(&world, "Cut"), [DIRECTION], "{at}: a different stock");
     }
 }
+
+#[path = "turn_two_stocks.rs"]
+mod two_stocks;
