@@ -57,10 +57,10 @@ fn the_plunge_feed_of_a_face_waits_behind_advanced() {
 fn the_retract_and_the_arc_turns_of_a_contour_wait_behind_advanced() {
     for (sec, row) in [(SEC_HEIGHTS, "Retract"), (SEC_PASSES, "Arc turns at corners")] {
         let mut h = page(OpType::Contour, sec);
-        assert!(h.query_by_label(row).is_none(), "{row} is folded");
+        assert_eq!(h.query_all_by_label(row).count(), 0, "{row} is folded");
         h.get_by_label(ADVANCED).click();
         h.run();
-        assert!(h.query_by_label(row).is_some(), "Advanced opens {row}");
+        assert!(h.query_all_by_label(row).count() > 0, "Advanced opens {row}");
     }
 }
 
