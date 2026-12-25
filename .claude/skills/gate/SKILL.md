@@ -152,6 +152,9 @@ Quick prints its selection before it runs:
   posts. They run in the one step `ui lib (named readers)`; the list is in
   `xtask/src/ui_readers.rs` (#8427). When `crates/ui/src/` changes, the step
   `ui suites: lib` runs them all.
+- A change in `crates/app/src/commands/` or of `crates/app/src/posting*` runs
+  each suite of `camcraft-app` and the whole step `ui suites: lib`, about 18
+  minutes (#8915, `xtask/src/quick_app_rules.rs`).
 - A change below `crates/app/tests/` runs the step `xtask gate map pin`: a
   suite without a `Gate map` line is red there (#8427).
 - A change in geometry, cl or a `Cargo.toml` falls back to batch.

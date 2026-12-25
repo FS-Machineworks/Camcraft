@@ -1,0 +1,88 @@
+//! #8915: a change of the commands or of the post gate runs the whole app suite and the UI lib tests.
+//! Each other app change stays with the suites that its Gate maps name.
+//! Provenance: the file list of #8726 and the red tests of #8897.
+
+use std::collections::BTreeSet;
+use std::path::{Path, PathBuf};
+
+use crate::plan::{Plan, Step};
+use crate::quick::{self, Diff, Quick};
+use crate::scan;
+
+fn root() -> PathBuf {
+    Path::new(env!("CARGO_MANIFEST_DIR")).parent().map(Path::to_path_buf).unwrap_or_default()
+}
+
+fn planned(changed: &[&str]) -> Plan {
+    let changed: Vec<String> = changed.iter().map(|f| (*f).to_string()).collect();
+    let diff = Diff { changed: &changed, untracked: &[], hunks: &|_| Vec::new(), before: &|_| None };
+    let Ok(Quick::Plan(p)) = quick::plan(&root(), &diff, false) else { panic!("{changed:?} did not plan") };
+    p
+}
+
+fn step<'a>(p: &'a Plan, name: &str) -> Option<&'a Step> {
+    p.steps.iter().find(|s| s.name == name)
+}
+
+/// A step that runs a whole target: nothing after `--` but the thread count.
+fn whole(p: &Plan, name: &str) -> bool {
+    step(p, name).is_some_and(|s| s.args.iter().skip_while(|a| *a != "--").skip(1).all(|a| a.starts_with("--test-threads")))
+}
+
+fn suites(p: &Plan) -> BTreeSet<String> {
+    p.steps.iter().filter_map(|s| s.name.strip_prefix("app suites: ")).filter(|n| *n != "lib").map(str::to_string).collect()
+}
+
+fn every_suite() -> BTreeSet<String> {
+    scan::binaries(&root(), "app").into_iter().collect()
+}
+
+/// The files of #8726. Its quick plan had 23 steps, and `main` was red after the merge (#8897).
+const DIFF_8726: [&str; 11] = [
+    "crates/app/src/commands/fixture_move.rs",
+    "crates/app/src/commands/fixture_plate.rs",
+    "crates/app/src/commands/mod_vise_edit.rs",
+    "crates/app/src/commands/move_model.rs",
+    "crates/app/src/commands/turn_places.rs",
+    "crates/app/src/commands/turn_places/bodies.rs",
+    "crates/app/src/commands/turn_places/holes.rs",
+    "crates/app/src/commands/turn_places/pattern.rs",
+    "crates/app/src/plate/mount.rs",
+    "crates/app/tests/setup_align_hole_kinds.rs",
+    "docs/decisions/8605-fixture-moves-carry-the-places.md",
+];
+
+/// The suites with a red test in #8897. The UI lib had one more.
+const RED_8897: [&str; 6] =
+    ["first_traverse", "first_traverse_table", "rotary_subplate", "rotary_subplate_standing", "fixture_turn", "fixtures"];
+
+#[test]
+fn the_diff_of_8726_runs_each_suite_that_went_red_after_its_merge() {
+    let p = planned(&DIFF_8726);
+    for s in RED_8897 {
+        assert!(whole(&p, &format!("app suites: {s}")), "{s} is not in the plan as a whole suite");
+    }
+    assert!(whole(&p, "ui suites: lib"), "the red UI test is in no named reader");
+    assert!(whole(&p, "app suites: lib"));
+    assert_eq!(suites(&p), every_suite(), "the whole app suite");
+}
+
+#[test]
+fn one_file_of_the_commands_or_of_the_post_gate_is_sufficient() {
+    // The last one is not in the tree: a deleted rule is a changed rule.
+    for f in ["crates/app/src/commands/mod.rs", "crates/app/src/posting.rs", "crates/app/src/posting_mounts.rs", "crates/app/src/commands/gone.rs"] {
+        let p = planned(&[f]);
+        assert_eq!(suites(&p), every_suite(), "{f}");
+        assert!(whole(&p, "ui suites: lib"), "{f}");
+    }
+}
+
+#[test]
+fn an_app_change_beside_them_stays_small() {
+    for f in ["crates/app/src/plate/mount.rs", "crates/app/src/operation/stamp_salts.rs", "crates/app/tests/fixtures.rs"] {
+        let p = planned(&[f]);
+        let got = suites(&p);
+        assert!(!got.is_empty() && got.len() < every_suite().len() / 2, "{f}: {} suites", got.len());
+        assert!(step(&p, "ui suites: lib").is_none(), "{f} runs the whole UI lib suite");
+    }
+}
