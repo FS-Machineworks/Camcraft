@@ -1,7 +1,8 @@
-//! #4885: the jobs of the hostile read of the page (B1 to B5), each as a job in numbers. V2 must refuse each by
-//! name, or plan it clean by the independent measure (real tool assembly, real stock, steel boxes). A job that V2
-//! plans and the measure faults is a finding of the read that is true.
-//! Provenance: our own tests, specced from the review of the page.
+//! #4885: five jobs that a first version of the V2 Face cut wrong, each as a job in numbers (a diameter edited
+//! under the swept outline, a deep bite with a short flute, steel inside the stock rectangle, a bar that shows a
+//! rectangle, a Cut Z under the stock bottom). V2 must refuse each by name, or plan it clean by the independent
+//! measure (real tool assembly, real stock, steel boxes). A job that V2 plans and the measure faults is a fault.
+//! Provenance: our own tests, specced from the failures of a first version.
 
 use super::planner_compare::Planned;
 use super::planner_compare_face::{Cutter, Fix, measure, under};
@@ -60,7 +61,7 @@ fn b5_a_cut_under_the_stock_bottom_is_refused() {
 /// The jobs of B1, B2, B4 and B5 on the OLD planner, through generation, the warnings, the gate (the collision check
 /// of the simulation) and the post. The words go to the log.
 #[test]
-fn the_old_planner_reads_the_jobs_of_the_review_through_the_whole_road() {
+fn the_old_planner_reads_the_five_jobs_through_the_whole_road() {
     use camcraft_app::commands::{GenerateOperation, ImportModel, TagFixture};
     use camcraft_app::geometry::{Point3, cube};
     use camcraft_app::operation::planner_choice::set_planner_choice;
@@ -92,7 +93,7 @@ fn the_old_planner_reads_the_jobs_of_the_review_through_the_whole_road() {
                 // B2 and B4 are stopped by the shared tail. B1 and B5 are posted in silence TODAY (#8826, #8825): this
                 // pins that reading, and goes red when the old planner is fixed (then it pins the refusal instead).
                 let silent = tp.warnings.is_empty() && gate.is_empty() && post == "POSTED";
-                assert_eq!(silent, matches!(label, "B1" | "B5"), "{label}: the old planner on the road of the read: {post}");
+                assert_eq!(silent, matches!(label, "B1" | "B5"), "{label}: the old planner on the whole road: {post}");
                 assert!(label == "B1" || label == "B5" || post.starts_with("post refused"), "{label}: {post}");
                 let _ = std::fs::remove_file(&out);
                 let line = measure::measure(&camcraft_app::model::toolpath_of(&world, &e).expect("path").path.moves, &f.measure_job());
