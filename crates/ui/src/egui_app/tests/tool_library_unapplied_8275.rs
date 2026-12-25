@@ -35,6 +35,9 @@ mod doors;
 // A text that gives the same tool.
 #[path = "tool_library_same_tool.rs"]
 mod same_tool;
+// The entries of More under an open tool.
+#[path = "tool_library_more_menu.rs"]
+mod more_menu;
 // #8935: a typed number stays with its tool, and with its holder.
 #[path = "tool_library_typed_number.rs"]
 mod typed_number;
