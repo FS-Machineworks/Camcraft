@@ -18,7 +18,7 @@
 
 **Limits:** The rings are samples. Stock that enters the disc by less than 0.05 mm between two points of the rim, or a small island between the rings, can be missed at one point of the path. The moves of a canned cycle stay with the cycle law, which reads their depth. A stock with steps, given as a model, is read at its highest point where the path did not cut; the re-read against the solids (#5695) then asks for the whole disc of the holder.
 
-**Stamp:** A saved operation reads Stale one time (`stamp_9000`) when its wide band can go under the top of its stock. An operation with no known bottom or top, and a tilted operation with a wide band, read Stale too. All others keep their stamp. The example `multiaxis/indexed` is rebuilt for its stamps; its NC file does not change.
+**Stamp:** A saved operation reads Stale one time (`stamp_9000`) when its wide band can go under the top of its stock. An operation with no known bottom or top, and a tilted operation with a wide band, read Stale too. All others keep their stamp. Five shipped examples are rebuilt for their stamps: `multiaxis/indexed`, `2d/edge-work`, `2d/hole-work`, `2d/qa-q01-plate` and `first-4axis-part`. Their NC files do not change.
 
 **Tests of other laws:** Some controls ran a wide shank or holder through the raw block and expected no finding. That is the defect of this issue. Each one now has a program ahead that cut the open ground, or a tool that fits. What the control is about still stands.
 
