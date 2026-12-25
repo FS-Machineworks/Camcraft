@@ -179,11 +179,17 @@ fn same(a: &PatternReview, b: &PatternReview) -> bool {
 }
 
 /// Whether a save must state that this folder did not turn: its setup holds
-/// the part turned. An older version drops the statement, so a folder that
-/// was turned there is found again.
+/// the part turned, or a model of the document was turned by its own
+/// transform (#8879: an older file can hold that turn and no statement, and
+/// the stock names no model). A fixture is not the part (#8605 asks a
+/// turned fixture by name). An older version drops the statement, so a
+/// folder that was turned there is found again.
 pub(crate) fn checked(world: &World, folder: &Entity) -> bool {
-    alignment(world, effective_setup(world, folder).as_deref()).is_some_and(turns)
-        && pattern_of(world, folder).is_some_and(|def| def.turn.is_none())
+    let setup_turned = alignment(world, effective_setup(world, folder).as_deref()).is_some_and(turns);
+    let part_turned = model::model_entities(world)
+        .into_iter()
+        .any(|(_, e)| !model::is_fixture(world, &e) && turns(model::transform_of(world, &e).unwrap_or_default()));
+    (setup_turned || part_turned) && pattern_of(world, folder).is_some_and(|def| def.turn.is_none())
 }
 
 /// A file of an older version cannot say if the folder or the part came
