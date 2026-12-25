@@ -37,7 +37,7 @@ use crate::links::Links;
 
 use super::arcs::Seg;
 use super::bore_core::{CORE_TOL, MAX_BORE_RINGS, bore_ring_count, max_bore_diameter};
-use super::bore_helix::{self, BoreStrategy};
+use super::bore_helix::{self, BoreStrategy, rings_mouth_top};
 use super::circular::circular_flat::CircularDisk;
 use super::circular::{ring_chords, ring_loop, ring_walk};
 use super::face::GenError;
@@ -366,9 +366,8 @@ pub fn bore_started(p: &BoreParams, pass_start: PassStart) -> Result<Toolpath, G
         if p.entry != Entry3D::Plunge {
             hole = hole.with_zig_legs(crate::links::MAX_BORE_ZIG_LEGS);
         }
-        if h.top_z.is_finite() {
-            hole.top_z = h.top_z.min(hole.clearance_z);
-        }
+        // #9019: stock over the mouth raises the first rapid only.
+        hole.top_z = rings_mouth_top(hole.top_z, h.top_z, hole.clearance_z, &p.links.approach);
         let hole = hole.with_ring_links(Some(ring_links));
 
         // The cross between holes is `run_level_walks`' own first-entry
