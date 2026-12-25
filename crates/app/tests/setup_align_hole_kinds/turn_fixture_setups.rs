@@ -17,7 +17,9 @@ fn set_cut(world: &World, op: Operation) {
 
 /// The part that the stock of a setup names: none (a box with several bodies),
 /// or the body that it is made from. `jaw` and `clamp` have a tag: unknown.
+/// `BESIDE` is a box around `other` only.
 const SEVERAL: &str = "none";
+const BESIDE: &str = "none, beside";
 const TAGGED: [&str; 2] = ["jaw", "clamp"];
 const X: f64 = 30.0;
 
@@ -46,10 +48,11 @@ fn pair(old: &str, new: &str, tilted: bool) -> (World, History) {
         if camcraft_app::setup::active(&world).as_deref() != Some(setup) {
             h.execute(&world, ActivateSetup::new(&world, Some(setup)).expect("activate"));
         }
-        let (shape, at) = if body == SEVERAL {
-            (StockShape::Box { dx: 400.0, dy: 200.0, dz: 40.0 }, Location { pos: Point3::new(0.0, 0.0, -20.0), ..Default::default() })
-        } else {
-            (StockShape::FromModel { source: body.into() }, Location::default())
+        let block = |dx, x| (StockShape::Box { dx, dy: 200.0, dz: 40.0 }, Location { pos: Point3::new(x, 0.0, -20.0), ..Default::default() });
+        let (shape, at) = match body {
+            SEVERAL => block(400.0, 0.0),
+            BESIDE => block(40.0, -30.0),
+            _ => (StockShape::FromModel { source: body.into() }, Location::default()),
         };
         h.execute(&world, SetStock::new(&world, shape, at).expect("the stock"));
     }
@@ -78,19 +81,28 @@ fn x_of(op: &Operation) -> f64 {
     a.x
 }
 
+fn known(body: &str) -> bool {
+    body == "part" || body == "other"
+}
+
+/// Whether nothing says how a place gets from the one stock to the other. A
+/// known part that is in the new box too is still the part.
+fn is_open(old: &str, new: &str) -> bool {
+    !(old == new || known(old) && (known(new) || new == SEVERAL))
+}
+
 /// Each pair of an old and a new part, each body that moves in between, each
 /// way. The place is right on the new part, or it stays and the user is asked.
 #[test]
 fn a_place_goes_from_part_to_part_or_stays_and_asks() {
     let (mut bad, mut rows) = (Vec::new(), 0);
-    for (old, new) in [SEVERAL, "part", "jaw"].into_iter().flat_map(|o| [SEVERAL, "part", "other", "jaw", "clamp"].map(|n| (o, n))) {
+    for (old, new) in [SEVERAL, "part", "jaw"].into_iter().flat_map(|o| [SEVERAL, BESIDE, "part", "other", "jaw", "clamp"].map(|n| (o, n))) {
         for (mover, tilted) in [None, Some("part"), Some("other"), Some("jaw"), Some("clamp")].into_iter().flat_map(|m| [(m, false), (m, true)]) {
             let (world, mut h) = pair(old, new, tilted);
-            let known = |body: &str| body == "part" || body == "other";
             let mut check = |way: &str, got: f64, asked: &[String], from: f64, moved: bool| {
-                let carried = known(old) && known(new);
-                let place = if carried { X + x_of_body(&world, new) - from } else { X };
-                let question = moved || (!carried && old != new);
+                let to = if known(new) { x_of_body(&world, new) } else { x_of_body(&world, "part") };
+                let place = if known(old) && !TAGGED.contains(&new) { X + to - from } else { X };
+                let question = moved || is_open(old, new);
                 rows += 1;
                 if (got - place).abs() > 1e-9 || asked != vec![LOOSE; usize::from(question)] {
                     bad.push(format!("{old} to {new}, {mover:?} moved, tilted={tilted}, {way}: X{got} for X{place}, {asked:?}, question={question}"));
@@ -121,7 +133,7 @@ fn a_place_goes_from_part_to_part_or_stays_and_asks() {
             check("paste", x_of(&pasted), &said, start, moved);
         }
     }
-    assert_eq!(rows, 15 * 2 * 6);
+    assert_eq!(rows, 18 * 2 * 6);
     assert!(bad.is_empty(), "{} of {rows} rows\n{}", bad.len(), bad.join("\n"));
 }
 
