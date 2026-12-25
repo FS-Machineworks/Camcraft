@@ -95,6 +95,10 @@ pub(crate) fn shell_layout(
     // clone and an equality test; the parse and the style swap happen
     // only on the change edge, before `current()` is read below.
     state.sync_theme(ui.ctx());
+    // #853 Part 2: put the CJK fallback back on the frame edge if a re-theme
+    // (`set_fonts`) dropped it. `add` is idempotent, so this only pays when
+    // the definitions changed.
+    super::workspace::cjk_fonts::sync(ui.ctx());
     // #5268: the kit's widget registry holds one frame (no growth).
     super::layout::kit_frame_start();
     // Ephemeral hover clears every frame before anything recomputes it (the
@@ -156,10 +160,8 @@ pub(crate) fn shell_layout(
         crate::locate_pick::disarm(state);
     }
     state.locate_form_drawn = false;
-    // #5232: the application bar is 36 points tall, the old menu bar was 24.
-    // The cards give the 12 points back at the panel's margin: none above
-    // them (the ribbon's own bottom gap stays) and 4 below, so no page loses
-    // a row. The sides keep their 8.
+    // #7030: the native application bar is 34 points tall. The cards keep no
+    // top margin; the ribbon has its own bottom gap and the sides keep 8.
     let central = egui::Frame::central_panel(ui.style()).inner_margin(egui::Margin { left: 8, right: 8, top: 0, bottom: 4 });
     // #2384: the start page stands in for the dock while it is up. The
     // kit's page is its own central panel (#5961).
@@ -971,7 +973,7 @@ fn viewport_panel(
         // and it lights the feature a click would command.
         if let Some(h) = &hud {
             let hp = if state.drag.is_none() {
-                pos.filter(|p| hot && h.contains(*p))
+                pos.filter(|p| h.contains(*p) && (hot || h.on_turn_button(*p)))
             } else {
                 None
             };
