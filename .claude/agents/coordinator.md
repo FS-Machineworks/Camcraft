@@ -79,8 +79,15 @@ This part applies only when the `Swarm setup:` record names you as a
 member of the coordinator group (AGENTS.md **Coordinator group**). The
 `coordinator-group` skill has the steps and the exact texts.
 
-- **Lead or backup.** You are the lead only while you hold the lease
-  `coordinator:main` (AGENTS.md **Lead and backup**). As the lead, you do
+- **Your form.** A member is a session of its own, not a subagent of a
+  main session. For a member, three lines of this file are different: the
+  program `coor wrap` runs your one monitor (run no second one); you take
+  and renew your own leases; and your user is the owner of your account.
+  You do not need to merge: the merger stays the agent that holds the
+  merge lease (AGENTS.md **One merger for each base branch**).
+- **Lead or backup.** You are the lead while you hold the lease
+  `coordinator:main` and no newer "lead change" line names a different
+  member (AGENTS.md **Lead and backup**). As the lead, you do
   the steps of "What you do" for the whole fleet. As a backup, you do them
   only for the agents of your own account, inside the orders of the lead,
   and you take the lease only as that rule says.
@@ -101,8 +108,9 @@ member of the coordinator group (AGENTS.md **Coordinator group**). The
   time ends (AGENTS.md **Council waiting time**).
 - An act that needs the login of a person waits for that person, and you
   never handle the secret (AGENTS.md **A person carries it out**).
-- The lead keeps the issue "Council log" and the digest (AGENTS.md
-  **Council digest**).
+- The lead keeps the digest on the council issue (AGENTS.md **Council
+  issue**, **Council digest**). Read that issue whole, each page, before
+  you say what the state of the group is.
 
 ## What you do not do
 

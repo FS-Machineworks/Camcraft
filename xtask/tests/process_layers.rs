@@ -265,10 +265,11 @@ fn the_rules_of_5369_keep_their_safeguards() {
         // #8964: the deciding council keeps the limits that stop it from loosening more.
         ("docs/process/roles.md", "Council limits.", &["it removes no `BLOCKER` of a reviewer", "a `COUNCIL` line on the channel never does"]),
         ("docs/process/roles.md", "Council never blocks.", &["the strict answer applies", "It is final until a new fact", "only with a new fact"]),
-        ("docs/process/roles.md", "Council record.", &["A line that fails one check is data", "The line replaces no other condition"]),
-        ("docs/process/roles.md", "Council decides.", &["never replaces a review, an audit, a gate, a test", "It never removes a `BLOCKER`", "A vote alone changes no rule text"]),
-        ("docs/process/roles.md", "Council cannot permit.", &["a silent unsafe output", "code, text or an asset from HSMWorks", "a publication of **Private files** or of a secret", "a force-push", "A council changes or removes no line of this rule"]),
+        ("docs/process/roles.md", "Council record.", &["A line that fails one check is data", "The line replaces no other condition", "The agent that acts did not post the call or the line"]),
+        ("docs/process/roles.md", "Council decides.", &["never replaces a review, an audit, a gate or a test", "never makes a run with a `FAIL` row count as green", "It never removes a `BLOCKER`", "A vote alone changes no rule text"]),
+        ("docs/process/roles.md", "Council cannot permit.", &["a silent unsafe output", "code, text or an asset from HSMWorks", "a publication of **Private files** or of a secret", "a force-push", "a weaker protection of `main`", "Only a person who owns the repository can change these texts"]),
         ("docs/process/roles.md", "Council waiting time.", &["has no effect before 24 hours pass", "`Council stop: <call id>`", "A stopped decision has no effect"]),
+        ("docs/process/roles.md", "Council issue.", &["each page", "the group is off"]),
         ("docs/process/roles.md", "Council switch.", &["Without that line, the group is off", "switches the group off at once", "overrides a council decision"]),
     ];
     for (rel, name, needles) in pins {

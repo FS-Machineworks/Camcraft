@@ -40,18 +40,42 @@ line, and a median wait between 2 and 65 hours by class.
   strict answer applies and is final until a new fact. No item "waits for
   the maintainer".
 - A waiting time of 24 hours between the decision and its effect for the
-  hardest classes: the rules, members and switch of the group; a loosening
-  of a rule of the Prime Directive, the Clean-Room Protocol, or a review,
-  audit, gate, test, hold or record rule; CI triggers, permissions, runner
-  labels and money; access and repository settings. It is a brake, not a
+  hardest classes: a loosening of a check, a tolerance or a refusal of the
+  product; a hold of the maintainer from before the start; the rules,
+  members and switch of the group; a loosening of a review, audit, gate,
+  test, hold or record rule; CI triggers, permissions, runner labels and
+  money; access and repository settings. It is a brake, not a
   question: each owner of a member account can stop the decision with one
   comment, and nobody has to answer.
-- Five fixed prohibitions that no vote can permit in one case (**Council
-  cannot permit**): a silent unsafe output; code, text or an asset from
-  HSMWorks; a publication of the private files or of a secret; a
-  force-push; a bypass or a removal of the protection of `main`. The
-  council cannot change that rule. Only a person who owns the repository
-  can, by hand.
+- Fixed prohibitions that no vote can permit (**Council cannot permit**):
+  a silent unsafe output; code, text or an asset from HSMWorks; a
+  publication of the private files or of a secret; a force-push; a bypass,
+  a removal or a weaker protection of `main`; and a loosening of the
+  sections "Prime Directive" and "Clean-Room Protocol" or of the rules
+  **Council cannot permit**, **Council record**, **Council waiting time**
+  and **Council conflict of interest**. Only a person who owns the
+  repository can change those texts, by hand. The review of the second
+  head showed that three votes could else empty the prohibitions from the
+  side (a change of the rule that says what a refusal is). This is
+  stricter than the first plan, which gave such a change to the council
+  with 24 hours.
+- A different merge during a red `main` is not of the council: the fix
+  comes first (**Red main hold**). An early end of the **Post-merge hold**
+  is only for a run without a `FAIL` row that the log shows as a runner
+  fault.
+- One place for the state: the one open issue "Council log" of the account
+  `NeoTech` (**Council issue**). Each reader reads each page of it and of
+  #681. A state that cannot be read is off. The members are in a record of
+  their own (`Council members:`), not in the roster record, so an addition
+  to the roster does not change the group, and a new member list counts
+  only by a `Council:` line of the class "members".
+- The agent that acts on a line did not post it. A review and an audit
+  that a row asks for are from different accounts. A member also sends its
+  vote on `coor`, so that the caller can compare the `from` id.
+- A `Maintainer:` line that is newer than the start line overrides the
+  council. A hold or a line of his from before the start is a decision of
+  the time before the group, and the council can decide it again (all
+  votes, 24 hours).
 - Acts that need the login of a person (**A person carries it out**) are
   decided by the council and done by an owner who has the access. The
   repository showed on 2026-12-25: it belongs to a user account, the
@@ -63,13 +87,18 @@ line, and a median wait between 2 and 65 hours by class.
 - The dry run starts with one `Maintainer:` line (`council start`). The
   group switches on by itself after 48 hours, 10 calls and a passed
   failover test, by a call of the class "switch" with its waiting time.
+  The classes "switch", "lead change" and "members" are real in the dry
+  run. A `yes` of the council where the maintainer answered `no` starts
+  the count again.
   The merge of the PR and the start line are the last acts that need the
   maintainer. He keeps the possibility: a `Maintainer:` line overrides, and
   `council off` works.
 - A lead that is silent but still holds the lease is replaced by a call of
-  the class "lead change". Only an admin can release the lease of a
-  different agent at the broker, so the rule gives the new lead a second
-  sender check (the `Council:` line) until an admin releases the lease.
+  the class "lead change", in which only the silent lead has no vote. A
+  newer "lead change" line comes before the lease in the sender check.
+  Only an admin of the broker can release the lease `coordinator:main` of a
+  different agent (a token with the role `coordinator` can release other
+  leases, not that one), so the new lead works without the lease.
 - The rules that name the maintainer keep their text. One general rule
   (**Council stands in**) covers them, with a pointer in the places where a
   reader would miss it.

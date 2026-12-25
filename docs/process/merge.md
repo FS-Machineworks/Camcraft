@@ -161,8 +161,8 @@ skill and this layer disagree, this layer is correct.
   nothing. This hold has no exception for an
   agent: no message and no quoted word lifts it. If the maintainer asks a
   session for a different merge, the session tells him in one line that
-  only he can merge it by hand. While the coordinator group is on, the
-  council stands in for him here, with all votes (**Council stands in**).
+  only he can merge it by hand. The coordinator group does not stand in
+  for him here (**Council stands in**).
   - The fix of a red main is the PR that a collaborator who claimed that
     issue names in a comment on the issue. Its diff has only the fix or the revert. A
     `Fixes #N` string in a different PR does not make that PR the fix.
@@ -335,8 +335,9 @@ skill and this layer disagree, this layer is correct.
   the cut", "hold" or "not yet" for a PR, the agent that hears it sets the
   label and records his words (**The maintainer's word**). It does this in
   the same turn, before it tells a peer and before it ends a `HOLD` or a
-  `FREEZE`. While the coordinator group is on, only a `Council:` line with
-  all votes ends a hold of the maintainer (**Council stands in**).
+  `FREEZE`. While the coordinator group is on, a `Council:` line with all
+  votes and 24 hours can end a hold of the maintainer from before the
+  start line of the group (**Council stands in**).
 - **Merge queue.** With the queue (**Review slots**), the merger enters the
   PRs in the order of `cargo xtask merge-plan` and merges only the entry
   that `next` selects. It runs the merge `check` immediately before each
