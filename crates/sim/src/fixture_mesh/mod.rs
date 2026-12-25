@@ -34,6 +34,7 @@ mod bvh;
 mod column;
 mod distance;
 mod gjk;
+mod overlap;
 mod prism;
 mod ray;
 

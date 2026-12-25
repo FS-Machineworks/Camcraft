@@ -1,20 +1,24 @@
 //! Part-and-stock-versus-fixture interpenetration (#561, #582): the one
-//! sampled check a locate, a Model-page `MoveModel` and a Fixtures-page
+//! check a locate, a Model-page `MoveModel` and a Fixtures-page
 //! `MoveFixture` all run before they write, and the by-name warning it
-//! gives - the body, the fixture and a point near the overlap.
+//! gives - the body, the fixture and a point near the overlap. The post
+//! gate asks the same question in `fixture_in_work` (#9034).
 //!
-//! Provenance: the inside test is the fixture mesh's own ray-crossing law
-//! (`camcraft_sim::fixture_mesh`); sampling facet centres a hair inside
-//! their own body is our own design. No vendor material.
+//! Provenance: the inside test and the crossing test are the fixture
+//! mesh's own laws (`camcraft_sim::fixture_mesh`); sampling facet centres a
+//! hair inside their own body is our own design. No vendor material.
 //!
 //! ## The laws here
 //!
-//! - **A warning, never a refusal.** A modelled vise is often drawn
-//!   closed on a nominal part; the move is the user's call and the gate
-//!   still judges every toolpath against the steel.
-//! - **Touching is not interpenetrating.** A sample counts only
-//!   [`PENETRATION_MM`] deep inside the other closed body, so mated faces
-//!   stay quiet.
+//! - **A warning, never a refusal, at the move.** The move is the user's
+//!   call, and the next move can put it right. The post is not: there the
+//!   gate judges every toolpath against steel that cannot stand where it
+//!   is drawn, so `fixture_in_work` holds it.
+//! - **Samples and crossings.** A facet sample finds a body inside the
+//!   other. Two bars that cross have no such sample, so the places where
+//!   the two surfaces cross are read too (#9034).
+//! - **Touching is not interpenetrating.** An overlap counts only from
+//!   [`PENETRATION_MM`] on, so mated faces stay quiet.
 //! - **An open mesh cannot say.** It is logged and judged clear.
 //! - **The fixture's setup is the frame.** Fixtures and stock are setup
 //!   furniture read at their own `Location`; a part reads the setup's
@@ -22,6 +26,7 @@
 //! - **No fixtures, no check.** A setup without tagged workholding costs
 //!   nothing.
 
+use camcraft_sim::fixture_mesh::FixtureMesh;
 use flecs_ecs::prelude::World;
 
 use crate::geometry::{Point3, Triangle, transform_point};
@@ -50,11 +55,64 @@ pub fn place(t: Triangle, d: Location) -> Triangle {
     )
 }
 
-/// A point where `body` and the closed `steel` interpenetrate - a sample
-/// of either sunk inside the other - if any.
+/// A point where `body` and `steel` interpenetrate deeper than
+/// [`PENETRATION_MM`], if any.
 #[must_use]
 pub fn clash(body: &[Triangle], steel: &[Triangle]) -> Option<[f64; 3]> {
-    sunk(body, steel).or_else(|| sunk(steel, body))
+    Solid::new(body).clash(&Solid::new(steel), PENETRATION_MM)
+}
+
+/// One body under judgement. Its mesh is indexed on first use, and once,
+/// however many bodies it is held against.
+pub(crate) struct Solid<'a> {
+    tris: &'a [Triangle],
+    bounds: Option<([f64; 3], [f64; 3])>,
+    mesh: std::cell::OnceCell<Option<FixtureMesh>>,
+}
+
+impl<'a> Solid<'a> {
+    pub(crate) fn new(tris: &'a [Triangle]) -> Self {
+        Self { tris, bounds: bounds(tris), mesh: std::cell::OnceCell::new() }
+    }
+
+    /// The closed solid; `None` for a mesh that cannot say, which is logged.
+    fn mesh(&self) -> Option<&FixtureMesh> {
+        let build = || {
+            FixtureMesh::build(self.tris)
+                .inspect_err(|why| tracing::info!("fixture interpenetration not judged: {why}"))
+                .ok()
+        };
+        self.mesh.get_or_init(build).as_ref()
+    }
+
+    /// Are the boxes of the two apart? Then the bodies are.
+    pub(crate) fn apart(&self, other: &Self) -> bool {
+        let (Some(a), Some(b)) = (self.bounds, other.bounds) else { return false };
+        (0..3).any(|i| a.0[i] > b.1[i] || b.0[i] > a.1[i])
+    }
+
+    /// Can nobody say whether the two overlap? Their boxes do, by more than
+    /// `depth` on each axis, and one of the two is not a closed solid.
+    pub(crate) fn unread(&self, other: &Self, depth: f64) -> bool {
+        let near = match (self.bounds, other.bounds) {
+            (Some(a), Some(b)) => (0..3).all(|i| a.0[i] + depth < b.1[i] && b.0[i] + depth < a.1[i]),
+            _ => !(self.tris.is_empty() || other.tris.is_empty()),
+        };
+        near && (self.mesh().is_none() || other.mesh().is_none())
+    }
+
+    /// A point where the two interpenetrate deeper than `depth`, if any: a
+    /// facet sample of either sunk inside the other, or a place where the
+    /// two surfaces cross (#9034: bars that cross have no such sample).
+    pub(crate) fn clash(&self, other: &Self, depth: f64) -> Option<[f64; 3]> {
+        if self.apart(other) {
+            return None;
+        }
+        let (a, b) = (self.mesh(), other.mesh());
+        b.and_then(|b| sunk(self.tris, b, depth))
+            .or_else(|| a.and_then(|a| sunk(other.tris, a, depth)))
+            .or_else(|| a.zip(b).and_then(|(a, b)| a.overlap(b, depth)).map(|p| [p.x, p.y, p.z]))
+    }
 }
 
 /// The part warning, by name, with the caller's hint.
@@ -212,15 +270,9 @@ fn bounds(tris: &[Triangle]) -> Option<([f64; 3], [f64; 3])> {
     (lo.iter().chain(hi.iter()).all(|v| v.is_finite())).then_some((lo, hi))
 }
 
-/// A sample of `body` sunk inside the closed `other`, if any.
-fn sunk(body: &[Triangle], other: &[Triangle]) -> Option<[f64; 3]> {
-    let mesh = match camcraft_sim::fixture_mesh::FixtureMesh::build(other) {
-        Ok(m) => m,
-        Err(why) => {
-            tracing::info!("fixture interpenetration not judged: {why}");
-            return None;
-        }
-    };
+/// A sample of `body`, `depth` under its surface, inside the closed
+/// `mesh`, if any.
+fn sunk(body: &[Triangle], mesh: &FixtureMesh, depth: f64) -> Option<[f64; 3]> {
     let stride = body.len().div_ceil(MAX_SAMPLES).max(1);
     body.iter().step_by(stride).find_map(|t| {
         let n = (t.b - t.a).cross(t.c - t.a);
@@ -229,7 +281,7 @@ fn sunk(body: &[Triangle], other: &[Triangle]) -> Option<[f64; 3]> {
             return None;
         }
         // Outward by winding: step against it, into the body.
-        let s = -PENETRATION_MM / l;
+        let s = -depth / l;
         let c = Point3::new(
             (t.a.x + t.b.x + t.c.x) / 3.0 + n.x * s,
             (t.a.y + t.b.y + t.c.y) / 3.0 + n.y * s,
