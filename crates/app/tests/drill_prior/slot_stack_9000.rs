@@ -12,7 +12,9 @@
 //! (generate's verify), app::posting (the gate).
 //! Lane shape: all tests here run in seconds.
 
-use camcraft_app::commands::{AddTool, CreateOperation, GenerateOperation, History, ImportModel, SetStock};
+use camcraft_app::commands::{
+    AddTool, AlignPartToSetup, CreateOperation, CreateSetup, GenerateOperation, History, ImportModel, SetStock,
+};
 use camcraft_app::geo2d::Point2;
 use camcraft_app::geometry::{Point3, cube};
 use camcraft_app::model;
@@ -161,4 +163,46 @@ fn a_slot_in_ground_that_an_earlier_operation_cleared_posts() {
         assert!(warns.iter().any(|w| matches!(w, Warning::ShankHit { .. })), "{name}: {warns:?}");
         assert!(posted.is_err(), "{name}");
     }
+}
+
+/// A second setup that holds the part turned by `turn` degrees, after the
+/// first one cut an opening of 26 mm through the block: the slot runs in the
+/// middle of the opening, its 20 mm holder 3 mm clear of the walls.
+fn in_a_carried_opening(turn: [f64; 3]) -> Vec<Warning> {
+    let world: World = camcraft_app::world::new_world();
+    let mut history = History::default();
+    let stock = StockShape::Box { dx: 100.0, dy: 40.0, dz: 30.0 };
+    history.execute(&world, SetStock::new(&world, stock, Default::default()).expect("stock"));
+    let mill: Tool = catalog().into_iter().find(|(n, _)| *n == "EM-0600-4FL").map(|(_, t)| t).expect("catalog");
+    let long = Tool { flute_len: 35.0, shank_d: 6.0, shank_len: 30.0, ..mill.clone() };
+    let shaped = Tool { flute_len: 8.0, shank_d: HOLDER.0, shank_len: HOLDER.1, holder_d: HOLDER.2, holder_len: 25.0, ..mill };
+    for (name, tool) in [("Long", long), ("Shaped", shaped)] {
+        history.execute(&world, AddTool::new(&world, name, tool).expect("tool"));
+    }
+    // The part is as high as the block, so a turn about its centre keeps the block at Z 0 to 30.
+    history.execute(&world, ImportModel::from_mesh("part", cube(Point3::new(-50.0, -20.0, 0.0), Point3::new(50.0, 20.0, 30.0))));
+    history.execute(&world, CreateSetup::new(&world, None, None).expect("Setup1"));
+    let mut add = |name: &str, tool: &str, params: OpParams| {
+        history.execute(&world, CreateOperation::new(&world, name, tool, SrcRef::Stock, params).unwrap_or_else(|e| panic!("{name}: {e:?}")));
+        history.execute(&world, GenerateOperation::new(&world, name).unwrap_or_else(|e| panic!("{name}: {e:?}")));
+    };
+    add("Opening", "Long", slot(0.0, 26.0, -1.0));
+    let mut turned = History::default();
+    turned.execute(&world, CreateSetup::new(&world, None, Some("Setup1")).expect("Setup2"));
+    turned.execute(&world, AlignPartToSetup::angles(&world, "Setup2", turn).expect("turn"));
+    add("Slot1", "Shaped", slot(0.0, 6.0, 10.0));
+    let e = model::find_by_name(&world, "Slot1").expect("op");
+    model::toolpath_of(&world, &e).expect("path").warnings.clone()
+}
+
+/// The program ahead is read as one top for each column. Turned over, a
+/// column that was cut through reads its old underside as its top, so the
+/// opening reads as stock: refused, not silent (the decision file of #9000).
+#[test]
+fn an_opening_cut_before_the_part_was_turned_over_still_reads_as_stock() {
+    let named = |warns: &[Warning]| warns.iter().any(|w| matches!(w, Warning::ShankHit { .. }));
+    let upright = in_a_carried_opening([0.0, 0.0, 180.0]);
+    assert!(!named(&upright), "turned about Z the opening is air: {upright:?}");
+    let over = in_a_carried_opening([180.0, 0.0, 0.0]);
+    assert!(named(&over), "turned over: {over:?}");
 }
