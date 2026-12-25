@@ -361,7 +361,7 @@ fn placed(e: GenError, z: f64, of: &str) -> GenError {
 
 /// A refusal of the converter. In a job of several outlines its level is
 /// counted within its outline, of `per` levels each (#8778 review).
-fn emitted<Z, S>(e: EmitRefusal, per: &[Z], of: &[S]) -> GenError {
+fn emitted<S>(e: EmitRefusal, per: &[f64], of: &[S]) -> GenError {
     match e.level() {
         Some(l) if of.len() > 1 => refuse(&format!("is refused: kernel plan to toolpath: {}{}", e.reason(), emit_place(l, e.step(), per.len(), of.len()))),
         _ => refuse(&format!("is refused: {e}")),
