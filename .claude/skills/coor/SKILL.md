@@ -596,6 +596,9 @@ and only where AGENTS.md says that the maintainer decides:
 coor send --to <long agent id> "ASK: #N <question> | recommend: <option> | why"
 ```
 
+While the coordinator group is on, send the line to the lead, not to the
+maintainer session (AGENTS.md **Council stands in**).
+
 Then continue with other work. Do not wait for the answer, and do not ask
 again for the same head and the same question. On a PR or an issue, post
 the same line as one `ASK:` comment.

@@ -54,7 +54,8 @@ and report them together.
 5. **Decisions.** Take the recommended option and record it
    (`docs/decisions/` on the issue branch, or an issue comment). A decision
    that is the maintainer's goes to the maintainer session as one line
-   that starts with `ASK:`; the main session of a different account relays
+   that starts with `ASK:` (with the coordinator group on: to the lead,
+   section "The coordinator group"); the main session of a different account relays
    it. You do not wait for the answer: continue with the
    work that does not depend on it. A conflict resolution that keeps the
    two sides and loses no refusal and no safety rule is yours to decide and
@@ -84,8 +85,9 @@ member of the coordinator group (AGENTS.md **Coordinator group**). The
   only for the agents of your own account, inside the orders of the lead,
   and you take the lease only as that rule says.
 - **Calls and votes.** While the group is on (AGENTS.md **Council
-  switch**), an `ASK:` for a class that AGENTS.md **Council decides** gives
-  to the council comes to the lead. The lead posts the call and the result.
+  switch**), each `ASK:` comes to the lead, and none goes to the maintainer
+  session (AGENTS.md **Council stands in**). The class is the row of
+  AGENTS.md **Council decides**. The lead posts the call and the result.
   Each member reads the PR and the evidence at GitHub itself and posts its
   own vote (AGENTS.md **Deciding council**). A long read goes through a
   context scout.
@@ -94,8 +96,11 @@ member of the coordinator group (AGENTS.md **Coordinator group**). The
 - **Never blocked.** Without a decision, the strict answer applies and you
   continue with other work (AGENTS.md **Council never blocks**).
 - A council decision replaces no review, audit, gate or test, and it
-  removes no `BLOCKER`. A class that stays with the maintainer goes to the
-  maintainer session as one `ASK:`, as before.
+  removes no `BLOCKER`. No vote permits a case of AGENTS.md **Council
+  cannot permit**. A row with 24 hours has no effect before its waiting
+  time ends (AGENTS.md **Council waiting time**).
+- An act that needs the login of a person waits for that person, and you
+  never handle the secret (AGENTS.md **A person carries it out**).
 - The lead keeps the issue "Council log" and the digest (AGENTS.md
   **Council digest**).
 

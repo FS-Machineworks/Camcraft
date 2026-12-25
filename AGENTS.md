@@ -341,9 +341,9 @@ role of each session and the overall work.
     When the head moves in class DELTA or NEW CODE after the line, the
     merger sends one new ASK that names the new head.
   - While the coordinator group is on (**Council switch**), a `Council:`
-    line that counts (**Council record**) is his word for the classes that
-    **Council decides** gives to the council, and for no other class. A
-    `Maintainer:` line overrides it at each time.
+    line that counts (**Council record**) stands in for his word in each
+    rule (**Council stands in**), and no agent waits for him. A
+    `Maintainer:` line still overrides it at each time.
   - A plain removal of a label is not a `Maintainer:` line, also by
     `NeoTech`: GitHub does not show who of the account removed it. An agent
     of `NeoTech` never removes `needs-maintainer` or his `held-for-merge`
@@ -368,9 +368,9 @@ role of each session and the overall work.
   It does not ask again for the same head and the same question, and it
   continues with other work (**Autonomous always**). An ASK sets no label:
   it does not set `needs-maintainer`. The main session lists the open
-  `ASK:` comments at each heartbeat. While the coordinator group is on, the
-  ASK for a class that the council decides goes to the lead (**Deciding
-  council**).
+  `ASK:` comments at each heartbeat. While the coordinator group is on,
+  each ASK goes to the lead, and none to the maintainer (**Council stands
+  in**).
   - The startup ASK of **Startup** is such an ASK: the roster is a setup
     decision of the maintainer. It is the one ASK that a session sends
     for its start. It is also the one ASK that has a repeat: one time

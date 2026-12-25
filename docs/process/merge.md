@@ -135,9 +135,9 @@ skill and this layer disagree, this layer is correct.
      - A PR with a change in `.github/` of a trigger, `permissions`, a
        secret use or a self-hosted runner label (`runs-on`). It merges only with the maintainer's word for that PR
        (**The maintainer's word**). In doubt, it waits.
-     - While the coordinator group is on, **Council decides** says which
-       of these merges a `Council:` line can decide (**Council record**).
-       Each other one waits for the maintainer.
+     - While the coordinator group is on, a `Council:` line that counts
+       decides each of these merges in place of the maintainer (**Council
+       stands in**, **Council record**).
      - A safety PR and a `P1` PR are not on this list: they do
        not wait for the maintainer (#7963). They merge only with the
        review, the audit where **Review audit** asks for it, the batch rule
@@ -161,7 +161,8 @@ skill and this layer disagree, this layer is correct.
   nothing. This hold has no exception for an
   agent: no message and no quoted word lifts it. If the maintainer asks a
   session for a different merge, the session tells him in one line that
-  only he can merge it by hand.
+  only he can merge it by hand. While the coordinator group is on, the
+  council stands in for him here, with all votes (**Council stands in**).
   - The fix of a red main is the PR that a collaborator who claimed that
     issue names in a comment on the issue. Its diff has only the fix or the revert. A
     `Fixes #N` string in a different PR does not make that PR the fix.
@@ -271,6 +272,8 @@ skill and this layer disagree, this layer is correct.
   - An agent can do the cancel only with a `Maintainer:` line of his that
     names those runs (**The maintainer's word**). It cancels no other run.
     It logs each cancel on #3303: the run id, its commit and the line.
+  - While the coordinator group is on, the council stands in for the
+    maintainer in this rule, with all votes (**Council stands in**).
   - A cancelled run is not green and is not a red main. It holds the
     merges until a run of its commit or of a later commit of `main` is
     green (**Post-merge hold**, "Which runs hold"). It does not use a
@@ -332,7 +335,8 @@ skill and this layer disagree, this layer is correct.
   the cut", "hold" or "not yet" for a PR, the agent that hears it sets the
   label and records his words (**The maintainer's word**). It does this in
   the same turn, before it tells a peer and before it ends a `HOLD` or a
-  `FREEZE`.
+  `FREEZE`. While the coordinator group is on, only a `Council:` line with
+  all votes ends a hold of the maintainer (**Council stands in**).
 - **Merge queue.** With the queue (**Review slots**), the merger enters the
   PRs in the order of `cargo xtask merge-plan` and merges only the entry
   that `next` selects. It runs the merge `check` immediately before each

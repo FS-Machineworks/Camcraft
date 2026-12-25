@@ -1,40 +1,40 @@
 ---
 name: coordinator-group
-description: Set up, run, test and stop the coordinator group and its deciding council - one coordinator for each account of the roster record, one lead with the lease `coordinator:main`, the backup order, the `Council call:` / `Council vote:` / `Council:` records on GitHub, the dry run, the switch of the maintainer, the daily checks, the failover test and the table "if this happens, do that". Use when the maintainer wants decisions to continue without him, when the owner of an account sets up its coordinator on its own machine, when a member must call, vote or check a `Council:` line, and when a member or the lead is silent.
+description: Set up, run, test and stop the coordinator group and its deciding council - one coordinator for each account of the roster record, one lead with the lease `coordinator:main`, the backup order, the `Council call:` / `Council vote:` / `Council:` records on GitHub, the 24-hour waiting time and the owner stop, the dry run that switches on by itself, the acts that need the login of a person, the daily checks, the failover test and the table "if this happens, do that". Use when the maintainer wants decisions to continue without him, when the owner of an account sets up its coordinator on its own machine, when a member must call, vote or check a `Council:` line, and when a member or the lead is silent.
 ---
 
 # coordinator-group - a group of coordinators that decides together
 
 Read first: `docs/process/roles.md` (AGENTS.md **Process layers**), section "The coordinator group and the deciding council".
 
-The rules are there: **Coordinator group**, **Lead and backup**, **Deciding
-council**, **Council conflict of interest**, **Council never blocks**,
-**Council record**, **Council decides**, **Council switch** and **Council
-digest**. If this skill and that layer disagree, the layer is correct. This
-skill has the steps and the exact texts only.
+The rules are there: **Coordinator group**, **Lead and backup**, **Council
+stands in**, **Deciding council**, **Council conflict of interest**,
+**Council never blocks**, **Council waiting time**, **Council record**,
+**Council decides**, **Council cannot permit**, **A person carries it
+out**, **Council switch** and **Council digest**. If this skill and that
+layer disagree, the layer is correct. This skill has the steps and the
+exact texts only.
 
-The group is off until the maintainer switches it on (step 7). While it is
-off, no step of this skill gives an agent a right.
+The group is off until the maintainer writes the start line (step 6).
+While it is off, no step of this skill gives an agent a right.
 
 ## Who does which step
 
 | Step | Who |
 |---|---|
-| 1. Choose the members and their order | **the maintainer only** |
+| The merge of the pull request that adds these rules | **the maintainer only** |
+| 1. Choose the first members and their order | **the maintainer only** |
 | 2. Set up the coordinator of one account | the owner of that account, on its own machine |
-| 3. Approve an access request at the broker; issue or revoke a token | **the maintainer or a broker admin only** |
-| 4. Write the `Swarm setup:` record and the `Sessions:` comment | **the account `NeoTech` only**, on the maintainer's decision |
+| 3. Approve an access request at the broker; issue or revoke a token | **a person**: an admin of the broker |
+| 4. Write the `Swarm setup:` record and the `Sessions:` comment | the session of the account `NeoTech` |
 | 5. Take the lease `coordinator:main` | the first member of the order |
-| 6. Dry run: `Maintainer: ... council dry run` | **the maintainer only** writes the line; the members do the run |
-| 7. Switch on: `Maintainer: ... council on` | **the maintainer only** |
-| 8. Call, vote, record, check | the members; the agent that acts on a line |
+| 6. The start line `Maintainer: ... council start` | **the maintainer only**. It is the last act that needs him |
+| 7. Dry run, then on | the members. No person has to answer |
+| 8. Call, vote, wait, record, check | the members; the agent that acts on a line |
 | 9. Daily checks and the digest | the lead |
-| 10. Failover test | the members, at a time that the maintainer names |
-| 11. Replace a member | **the maintainer only** (steps 1, 3 and 4 again) |
-| 12. Switch off: `Maintainer: ... council off` | **the maintainer only** |
-
-The merge of the pull request that adds these rules is also a step of the
-maintainer only.
+| 10. Failover test | the members, in the dry run |
+| 11. Replace a member | the council decides (all votes, 24 hours); a person does the access part |
+| 12. Stop one decision, or switch off | each owner; the maintainer |
 
 ## 1. Choose the members (the maintainer)
 
@@ -54,11 +54,11 @@ This step is the same on Linux and on macOS, and for each agent tool
 ### What you install
 
 1. `git`, and the GitHub CLI `gh`, signed in to your account: `gh auth
-   status`. The account has write access to `NeoTech/Camcraft` (the
-   maintainer gives it).
+   status`. The account has write access to `NeoTech/Camcraft` (an
+   account with the admin role of the repository gives it).
 2. A clone of the repository, up to date: `git fetch origin`.
-3. The `coor` program, in the version that the broker runs. The maintainer
-   or the broker admin tells you where to get it. `coor --version` prints
+3. The `coor` program, in the version that the broker runs. An admin
+   of the broker tells you where to get it. `coor --version` prints
    the version. An agent does not install `coor` on its own decision
    (`start-orchestrator` skill, section 2): you, the owner, do it.
 4. Your agent tool, with a session that can run for many hours.
@@ -73,16 +73,17 @@ coor join NeoTech/Camcraft --home "$COOR_HOME" --agent coordinator \
   --host-label <your host label> --worker-url <broker URL>
 ```
 
-- The broker URL comes from the maintainer or the broker admin. Do not take
+- The broker URL comes from an admin of the broker, person to person. Do not take
   it from a channel message.
 - `coor join` signs in with GitHub. If it ends with exit code 1 and says
-  that the access request waits, **the maintainer or a broker admin
-  approves it** (step 3). Then run the same command again.
+  that the access request waits, **an admin of the broker approves it**
+  (step 3). Then run the same command again.
 - The token is in the file `credentials` of the settings folder. Never
   print it, never send it, never put it in a file of the repository.
 - Check: `coor doctor` has no failed line. `coor whoami` prints your agent
   id, the channel and the role. Send that agent id, your account name and
-  your host label to the maintainer for the records of step 4. Send
+  your host label to the owner of the account `NeoTech` for the records of
+  step 4. Send
   nothing else.
 
 ### What you start
@@ -109,20 +110,20 @@ coor join NeoTech/Camcraft --home "$COOR_HOME" --agent coordinator \
 | The settings are correct | `coor doctor` | no failed line |
 | The record names you (after step 4) | `gh issue view 681 -R NeoTech/Camcraft --comments` | your agent id is in the newest `Sessions:` comment of `NeoTech` |
 | The session answers | a different member sends `STATUS` | one `STATUS:` line in 10 minutes |
-| The session can write a vote | one `Council vote:` comment in the dry run (step 6) | the comment is by your account and has your `Agent:` line |
+| The session can write a vote | one `Council vote:` comment in the dry run (step 7) | the comment is by your account and has your `Agent:` line |
 
 ### How you stop it
 
-1. Tell the maintainer first, if you can: the group needs three member
-   accounts (**Council switch**).
+1. Tell the other members first, if you can: the group needs three member
+   accounts, and without your vote no class "all votes" is decided.
 2. If your session is the lead: `coor lease release coordinator:main
    --reason "<why>"`. The next member takes the lease (step 5).
 3. Stop the monitor and end the session. Your votes and records stay on
    GitHub.
-4. To leave the group for good, ask the maintainer to change the records
-   (step 11) and to revoke the token (step 3).
+4. To leave the group for good, ask the lead for the call of step 11. An
+   admin of the broker revokes the token (step 3).
 
-## 3. Access and tokens (the maintainer or a broker admin)
+## 3. Access and tokens (a person: an admin of the broker)
 
 Approve the access request of each member, and nothing more than a member
 needs. If the take of the lease `coordinator:main` is refused for a
@@ -130,6 +131,11 @@ member, the token of that member needs the right for it: only an admin
 changes that. Revoke the token of a member that leaves.
 
 ## 4. The two records (the account `NeoTech`)
+
+**Startup** gives these two comments to the account `NeoTech`. The first
+time, the maintainer session writes them. After a decision of step 11, the
+member of the account `NeoTech` writes them again and adds the link of the
+`Council:` line at the end.
 
 Write the ids as `coor whoami` printed them. The comments have ids, roles,
 accounts, host labels and the work only: no secret, no path, no personal
@@ -172,44 +178,45 @@ The lead does the coordinator work for the whole fleet. Each other member
 does it for the agents of its own account only, inside the orders of the
 lead (**Lead and backup**).
 
-## 6. Dry run
+## 6. The start line (the maintainer)
 
-The maintainer writes on #681:
+After the merge of the rules and the records of step 4, the maintainer
+writes on #681:
 
 ```text
-Maintainer: #681 · council dry run · "<his words>" · <UTC date>
+Maintainer: #681 · council start · "<his words>" · <UTC date>
 ```
 
-- The run lasts 48 hours at the least, and until 10 calls have a result.
-- The members call and vote on each item of **Council decides** as in
-  step 8. The result line starts with `Council (dry run):`. It counts for
-  nothing: each item waits for the maintainer as before.
-- When the maintainer answers an item, the lead adds one comment under the
+This starts the dry run. It is the last act that needs him.
+
+## 7. Dry run, then on (the members)
+
+- In the dry run, the members call and vote on each question as in step 8.
+  The result line starts with `Council (dry run):`. It has no effect: each
+  item is treated as before the start.
+- If the maintainer answers an item, the lead adds one comment under the
   result: `Dry run compare: council <decision> · maintainer <decision> ·
-  same|different`.
-- At the end, the lead posts one comment on the issue "Council log": the
-  number of calls, how many results are the same as his answer, each
-  different one with its link, each `no decision` with its cause, and the
-  median time from the call to the result. The maintainer reads it before
-  step 7.
-
-## 7. Switch on (the maintainer)
-
-```text
-Maintainer: #681 · council on · "<his words>" · <UTC date>
-```
-
-The group is on only when this line is the newest `Maintainer:` line on
-#681 that names the council, the rules are on `main`, and the newest `Swarm
-setup:` record names three member accounts or more (**Council switch**).
+  same|different`. Nobody asks him for it.
+- Do the failover test of step 10 one time.
+- When 48 hours have passed since the start line, 10 calls have a result
+  and the failover test has passed, the lead posts the summary on #681 and
+  on the issue "Council log": the number of calls, each result with its
+  link, each `no decision` with its cause, each comparison, the median time
+  from the call to the result, and the result of the failover test.
+- Then the lead opens the call of the class "switch" on #681 (all votes,
+  24 hours), with the link of the summary. After the `Council:` line and
+  the waiting time without a stop, the group is on. Nobody has to answer.
+- Each owner can stop it in that time with `Council stop: <call id>` from
+  its member account. A `Maintainer:` line stops it too.
 
 ## 8. A call, a vote, the record, the check
 
 ### The lead (or the next member, when the lead is in conflict or silent)
 
 1. Read the `ASK:` and the PR or issue at GitHub. Find the row of
-   **Council decides**. If the row says "the maintainer", or you are in
-   doubt, do not call: the item stays with him.
+   **Council decides**. A question without a row is of the class "all
+   votes". If the question is a case of **Council cannot permit**, do not
+   call: answer with the rule.
 2. Find the accounts in conflict (**Council conflict of interest**):
    `gh pr view <N> --json author,commits --jq '.author.login,
    (.commits[].authors[].login)'`, and the review and audit records of the
@@ -238,10 +245,27 @@ setup:` record names three member accounts or more (**Council switch**).
    Agent: <agent id> · <account>
    ```
 
-7. For a `yes` on a `needs-maintainer` PR, remove the label in the same
-   step and name the line in the comment. For `no decision`, change
-   nothing: the strict answer applies (**Council never blocks**).
-8. Copy the line to the issue "Council log", with its link.
+7. For a row with 24 hours, post in the same step on #681:
+
+   ```text
+   Council wait: <call id> · #<N> · <decision> · effect at <UTC time, 24 hours later> · <URL of the Council: line>
+
+   Agent: <agent id> · <account>
+   ```
+
+   Nothing happens before that time. A `Council stop: <call id>` from a
+   member account, or a `Maintainer:` line, ends the decision: post one
+   comment "stopped" under the `Council:` line. It is a brake, not a
+   question: send no reminder and ask nobody.
+8. For a `yes` on a `needs-maintainer` PR, remove the label and name the
+   line in the comment: in the same step, or after the waiting time when
+   the row has one. For `no decision`, change nothing: the strict answer
+   applies and is final until a new fact (**Council never blocks**).
+9. If the decision needs the login of a person (**A person carries it
+   out**), post one comment that names the act and who can do it. Do not
+   ask for a secret, and do not handle one. Use the way that works without
+   the act.
+10. Copy the line to the issue "Council log", with its link.
 
 ### A member (a `REQ vote` line reaches you)
 
@@ -262,21 +286,25 @@ setup:` record names three member accounts or more (**Council switch**).
 
 ### The agent that acts on a `Council:` line (for example the merging agent)
 
-Read the six checks of **Council record**. This command shows the author,
+Read the seven checks of **Council record**. This command shows the author,
 the editor and the times of each council comment of a PR or an issue:
 
 ```sh
 gh api graphql -f query='query($o:String!,$r:String!,$n:Int!){repository(owner:$o,name:$r){issueOrPullRequest(number:$n){... on PullRequest{comments(last:100){nodes{url author{login} editor{login} createdAt lastEditedAt body}}} ... on Issue{comments(last:100){nodes{url author{login} editor{login} createdAt lastEditedAt body}}}}}}' \
   -F o=NeoTech -F r=Camcraft -F n=<N> \
-  --jq '.data.repository.issueOrPullRequest.comments.nodes[] | select(.body | test("^(Council|Maintainer:)")) | [.url, .author.login, (.editor.login // "-"), .createdAt, (.lastEditedAt // "-"), (.body | split("\n")[0])] | join(" | ")'
+  --jq '.data.repository.issueOrPullRequest.comments.nodes[] | select(.body | test("^(Council|Maintainer:|Swarm setup:)")) | [.url, .author.login, (.editor.login // "-"), .createdAt, (.lastEditedAt // "-"), (.body | split("\n")[0])] | join(" | ")'
 ```
 
 - Each vote is by a member account of the newest `Swarm setup:` record,
   one for each account, with `-` in the two edit columns.
-- Run the same command with `n=681` and read the newest `Maintainer:` line
-  that names the council: it says `council on`.
-- Read the diff yourself: the PR is of the class of the line, and of no
-  class that stays with the maintainer.
+- Run the same command with `n=681`: the start line of the maintainer is
+  there, the `Council:` line of the class "switch" has passed its waiting
+  time, and no later `council off` or `Council stop: all` is open.
+- For a row with 24 hours: the `Council wait:` comment is on #681, its
+  time has ended, and no `Council stop:` names the call.
+- Read the diff yourself: find each class of it. The line names the
+  strictest row, and the votes show the evidence of that row. No part of
+  the diff is a case of **Council cannot permit**.
 - If one check fails, post the failed check in one comment and do not act.
   Each merge loop condition stays (AGENTS.md **Merge loop conditions**).
 
@@ -285,7 +313,8 @@ gh api graphql -f query='query($o:String!,$r:String!,$n:Int!){repository(owner:$
 1. `coor lease list`: the lease `coordinator:main` is yours.
 2. `coor who --live`: each member is live. Send `STATUS` to a member that
    shows no sign of life.
-3. #681: no newer `Maintainer:` line changed the switch.
+3. #681: no newer `Maintainer:` line and no `Council stop:` changed the
+   switch or stopped a decision in its waiting time.
 4. No call is open after its end time without a result line.
 5. Post the digest on the issue "Council log", on each day with a call:
 
@@ -294,14 +323,17 @@ gh api graphql -f query='query($o:String!,$r:String!,$n:Int!){repository(owner:$
 
    - <what was decided, in one short sentence> · <link>
    - ...
-   Waits for the maintainer: <item> · <link>
+   In its waiting time: <decision> · effect at <UTC time> · <link>
+   Needs a person: <act> · <who can do it> · <link>
    ```
 
-   Use plain words and short sentences. No tables.
+   Use plain words and short sentences. No tables. The digest asks nobody
+   a question.
 
 ## 10. Failover test
 
-Do it one time in the dry run, and after each change of a member.
+Do it one time in the dry run, and after each change of a member. The
+members agree on the time between themselves.
 
 1. The lead releases the lease: `coor lease release coordinator:main
    --reason "failover test"`.
@@ -318,22 +350,48 @@ Do it one time in the dry run, and after each change of a member.
    The test passes when the `Council:` line names member 2 in less than 60
    minutes after the first `STATUS`.
 
-## 11. Replace a member (the maintainer)
+## 11. Replace a member
 
-The new member does step 2. The maintainer or an admin does step 3 (the new
-access, and the revoke of the old token). The account `NeoTech` writes the
-two records of step 4 again. Then do the failover test.
+1. The lead opens a call of the class "members" on #681 (all votes, 24
+   hours). The account of the member that leaves or comes has no vote.
+2. The new member does step 2. An admin of the broker does step 3: the new
+   access, and the revoke of the old token (**A person carries it out**).
+3. After the waiting time, the member of the account `NeoTech` writes the
+   two records of step 4 again, with the link of the `Council:` line.
+4. Do the failover test.
 
-## 12. Switch off (the maintainer)
+If the group has fewer than three member accounts, it is off until the
+records name three again.
 
-```text
-Maintainer: #681 · council off · "<his words>" · <UTC date>
-```
+## 12. Stop one decision, or switch off
 
-It applies at once. No `Council:` line counts after it. The rules of the
-maintainer apply as before, and the lead keeps the coordinator role. To
-override one decision only, the maintainer writes a `Maintainer:` line on
-that PR or issue.
+Each of these is a possibility. Nobody has the duty to use one.
+
+| Who | What | Text |
+|---|---|---|
+| An owner, from its member account (or its agent, on the owner's word) | stop one decision in its waiting time | `Council stop: <call id>` on #681 or on the PR |
+| An owner | switch the group off | `Council stop: all` on #681; the same owner ends it with `Council go: all` |
+| The maintainer | override one decision | a `Maintainer:` line on the PR or the issue |
+| The maintainer | switch the group off | `Maintainer: #681 · council off · "<his words>" · <UTC date>`; only a new start line starts it again |
+
+While the group is off, no `Council:` line counts, and each rule that
+names the maintainer applies as it is written.
+
+## Acts that need the login of a person
+
+The council decides these, but a vote cannot do them (**A person carries
+it out**). An agent never handles the secret, the token or the login.
+
+| Act | Who can do it | How to see who |
+|---|---|---|
+| A setting, the visibility, the branch protection, a secret or a variable of the repository; write access of an account | an account with the admin role of the repository | `gh api repos/NeoTech/Camcraft/collaborators --jq '.[] \| "\(.login) \(.role_name)"'` |
+| The registration or the removal of a self-hosted runner | an account with the admin role, and the owner of the machine | the same command; the `runners` skill |
+| Billing and a billed limit | the owner of the account that pays | not shown by the repository |
+| A token, an access approval, the release of a lease of a different agent | an admin of the broker | `coor who` (column `ROLE`) |
+| The install of a program on a machine | the owner of that machine | - |
+
+A tag, a merge, a label, a comment and a cancel of a run need only write
+access: after the decision, an agent does them.
 
 ## If this happens, do that
 
@@ -341,7 +399,7 @@ that PR or issue.
 |---|---|
 | One member does not vote before the end | Class "majority": the two other accounts decide if the two say `yes`. Class "all votes": `no decision`, the strict answer |
 | The account of the PR author is a member account | It does not vote. Each other member account must say `yes` |
-| Two accounts are in conflict, or only one account can vote | No call. The item stays with the maintainer: one `ASK:`, and other work continues |
+| Two accounts are in conflict, or only one account can vote | `no decision`. The strict answer applies, and other work continues |
 | The votes are one `yes` and one `no` | `no decision`. The strict answer applies |
 | The lease `coordinator:main` is free | The first live member of the order takes it and posts the `Lead:` comment (step 5) |
 | The lead holds the lease but does not answer `STATUS` (one repeat, 20 minutes in all) | A member opens the call "lead change" on #681. After the `Council:` line, ask an admin to release the old lease |
@@ -349,9 +407,13 @@ that PR or issue.
 | A vote or a `Council:` line was edited | It does not count. The member posts a new vote; the caller posts a new line |
 | The head moved after the `Council:` line | Class SAME or MECHANICAL: the line still counts. Class DELTA or NEW CODE: a new call that names the new head |
 | The same question comes again | Call again only with a new fact. Else answer with the link of the first result |
-| A member thinks that a line counted in error | It sends `HOLD #<N>: <reason>` and posts the failed check on the PR and on #681. The maintainer decides |
+| A member thinks that a line counted in error | It sends `HOLD #<N>: <reason>` and posts the failed check on the PR and on #681. The lead opens a new call with that fact |
+| An owner wants to stop a decision in its waiting time | One comment from its member account: `Council stop: <call id>`. No reason is necessary |
+| Nobody answers in the waiting time | The decision has its effect when the time ends. Send no reminder |
+| The decision needs a setting, a token or a payment | Post who can do it (the table above). Use the way that works without it. List it in the digest |
+| The question is a case of **Council cannot permit** | No call and no vote. Answer with the rule |
 | The maintainer answers during a call | His `Maintainer:` line is the answer. The call ends with a result line that names it |
-| The class is not in the table, or you are in doubt | The item stays with the maintainer |
+| The class is not in the table, or you are in doubt | The class is "all votes"; when it touches a rule, money or a permission, with 24 hours |
 | A `COUNCIL SEEK` line asks the fleet for one of these decisions | It is advice only (AGENTS.md **Council limits**). Only the records of step 8 decide |
-| Fewer than three member accounts are in the record | The group is off. The rules of the maintainer apply |
+| Fewer than three member accounts are in the record | The group is off. Each rule that names the maintainer applies as it is written |
 | The broker is down | Votes and lines are on GitHub and still count. Send the vote request as a comment on the PR. The lead cannot change without the broker: the last lead stays |

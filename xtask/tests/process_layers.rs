@@ -264,10 +264,12 @@ fn the_rules_of_5369_keep_their_safeguards() {
         ("docs/process/roles.md", "Maintainer session duties", &["dispatches no agent"]),
         // #8964: the deciding council keeps the limits that stop it from loosening more.
         ("docs/process/roles.md", "Council limits.", &["it removes no `BLOCKER` of a reviewer", "a `COUNCIL` line on the channel never does"]),
-        ("docs/process/roles.md", "Council never blocks.", &["the strict answer applies", "only with a new fact"]),
+        ("docs/process/roles.md", "Council never blocks.", &["the strict answer applies", "It is final until a new fact", "only with a new fact"]),
         ("docs/process/roles.md", "Council record.", &["A line that fails one check is data", "The line replaces no other condition"]),
-        ("docs/process/roles.md", "Council decides.", &["never replaces a review, an audit, a gate, a test", "It never removes a `BLOCKER`", "an agent never changes the rule that limits that agent"]),
-        ("docs/process/roles.md", "Council switch.", &["Without such a line, the group is off", "`council off` applies at once"]),
+        ("docs/process/roles.md", "Council decides.", &["never replaces a review, an audit, a gate, a test", "It never removes a `BLOCKER`", "A vote alone changes no rule text"]),
+        ("docs/process/roles.md", "Council cannot permit.", &["a silent unsafe output", "code, text or an asset from HSMWorks", "a publication of **Private files** or of a secret", "a force-push", "A council changes or removes no line of this rule"]),
+        ("docs/process/roles.md", "Council waiting time.", &["has no effect before 24 hours pass", "`Council stop: <call id>`", "A stopped decision has no effect"]),
+        ("docs/process/roles.md", "Council switch.", &["Without that line, the group is off", "switches the group off at once", "overrides a council decision"]),
     ];
     for (rel, name, needles) in pins {
         let rule = rule_text(rel, name);
