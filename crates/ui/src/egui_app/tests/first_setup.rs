@@ -44,14 +44,14 @@ fn a_fresh_document_has_a_setup_and_reaches_the_setups_page() {
         .expect("the browser shows Setups in a fresh document");
     assert_eq!(rows[row].label, "Setups");
 
-    // The ribbon: a real click on the Setups cell opens the page.
-    harness.get_by_role_and_label(egui::accesskit::Role::Button, "Setups").click();
+    // The ribbon: a real click on Setup opens the page of the active setup.
+    harness.get_by_role_and_label(egui::accesskit::Role::Button, "Setup").click();
     harness.run_steps(2);
-    assert!(
-        matches!(harness.state().state.ui_target, UiTarget::Setups),
-        "the ribbon's Setups cell opens the Setups page (target {:?})",
-        harness.state().state.ui_target
-    );
+    assert_eq!(harness.state().state.ui_target, UiTarget::SetupNode("Setup1".into(), crate::state::SetupPage::Settings));
+    // The Browser: its row opens the list of the setups.
+    harness.get_by_label("Browser: Setups").click();
+    harness.run_steps(2);
+    assert_eq!(harness.state().state.ui_target, UiTarget::Setups);
     assert!(harness.query_by_label("Create first setup").is_none());
 
     // The page's button makes one more setup through the queue.

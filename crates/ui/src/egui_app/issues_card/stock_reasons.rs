@@ -154,7 +154,7 @@ fn misfits(state: &State) -> Vec<IssueRow> {
         .map(|n| {
             let whose = if n.is_empty() { String::new() } else { format!("{n}: ") };
             let cause = format!("{whose}the model is not inside its stock. Fit the stock around the model, or move the model back.");
-            IssueRow { level: Level::Review, cause, fix: Fix::CheckStock(n.clone()), op: None }
+            IssueRow { level: Level::Review, cause, fix: Fix::CheckStock(n.clone()), op: None, say: Default::default() }
         })
         .collect()
 }
@@ -181,10 +181,10 @@ pub(crate) fn rows(state: &State) -> Vec<IssueRow> {
                  To go on, choose \"Its own stock\" for this setup. \
                  You can also hold the part here the way {prev} holds it. A hold flipped over X or Y, or turned about Z, also works."
             );
-            out.push(IssueRow { level: Level::Failed, cause, fix, op: None });
+            out.push(IssueRow { level: Level::Failed, cause, fix, op: None, say: Default::default() });
         } else if matches!(state.pane_target(), UiTarget::SetupNode(n, SetupPage::Settings) if n == *name) {
             let cause = format!("{name} cannot take what {prev} leaves behind. {why}.");
-            out.push(IssueRow { level: Level::Note, cause, fix, op: None });
+            out.push(IssueRow { level: Level::Note, cause, fix, op: None, say: Default::default() });
         }
     }
     out
@@ -201,7 +201,7 @@ fn proposals(state: &State) -> Vec<IssueRow> {
         .map(|n| {
             let whose = if n.is_empty() { String::new() } else { format!("{n}: ") };
             let cause = format!("{whose}the stock is proposed around the model, and not confirmed. No operation of the setup generates until you use the stock or set it.");
-            IssueRow { level: Level::Failed, cause, fix: Fix::CheckStock(n), op: None }
+            IssueRow { level: Level::Failed, cause, fix: Fix::CheckStock(n), op: None, say: super::rows::Say::waits() }
         })
         .collect()
 }

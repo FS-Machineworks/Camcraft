@@ -81,12 +81,12 @@ operations, and each operation carries its own index. See
 
 ## Model, stock and work offset
 
-1. **Import the model.** Click {{ <icon name="folder-open" /> }} **Model** and pick
+1. **Import the model.** Choose **File** > **Import model…** and pick
    `examples/models/first-4axis-part.obj`. An OBJ file has no unit and
    CamCraft reads its numbers as millimetres. The Stock page shows the model
    size: 1.5 x 0.75 x 0.75 in. The bar axis is the X axis. The free end
    is at X 0 and the axis goes through Y 0, Z 0.
-2. **Fit the stock.** Click {{ <icon name="tree-stock" /> }} **Stock** in the ribbon. Choose **Box** and **Around the model**, and
+2. **Fit the stock.** Open the menu of the **Setup** group (click its name under the buttons) and choose {{ <icon name="tree-stock" /> }} **Stock**. Choose **Box** and **Around the model**, and
    set **Add sides**, **Add top** and **Add bottom** to 0. Each value
    applies when you leave its field. The stock is now the box that the
    round bar fits in: **Length (X)** 1.5, **Width (Y)** 0.75 and
@@ -135,7 +135,7 @@ order. If your machine's tool table uses other numbers, set
 
 ## The five operations
 
-Each operation is a {{ <icon name="op-slot" /> }} **Slot** from the **2D** workflow tab: one straight
+Each operation is a {{ <icon name="op-slot" /> }} **Slot** from the **2D** group of the ribbon: one straight
 pass between two typed points. For each row of the tables below:
 
 1. Add a **Slot**. Set its **Tool**, and keep **Source** on Stock.
