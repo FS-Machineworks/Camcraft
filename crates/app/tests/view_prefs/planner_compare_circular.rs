@@ -202,7 +202,7 @@ pub(super) fn clean(label: &str, world: &World, planned: Planned, j: &measure::J
     let path = path_of(planned, label);
     assert!(path.notes.iter().any(|n| n.starts_with(V2_EXPERIMENTAL)), "{label}: marked experimental: {:?}", path.notes);
     let r = measure::measure(&path.moves, j);
-    eprintln!("V2 | {label} | {}", r.line());
+    eprintln!("V2 | {label} | {} | {:?}", r.line(), path.notes);
     assert_eq!(r.problems(j), Vec::<&str>::new(), "{label}: {}", r.line());
     let e = model::find_by_name(world, OP).expect("op");
     let warnings = model::toolpath_of(world, &e).expect("path").warnings.clone();

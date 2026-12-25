@@ -11,6 +11,7 @@ use crate::approach::DEFAULT_PLUNGE_HEIGHT;
 use crate::cl::{Move, MoveKind, Toolpath};
 use crate::geo2d::Point2;
 use crate::machining2d::Band;
+use super::path::RISE;
 
 /// The rounding (mm) that the moves may have against the exact circle.
 const EXACT: f64 = 2e-6;
@@ -121,6 +122,11 @@ fn feed_move(m: &Move, f: &Facts<'_>, (z, top): (f64, f64)) -> Result<(), String
         if m.feed != Some(f.feed) {
             return Err(format!("planned a cut at the wrong feed at {place}"));
         }
+        return Ok(());
+    }
+    if drop < 0.0 && m.arc.is_some_and(|a| a.ccw == f.climb) && (m.from.z - z).abs() < SAME_Z && -drop <= RISE + SAME_Z && m.feed == Some(f.feed) {
+        // The way off the wall: it starts at the level and rises a little. No cut can follow it: that cut would not start
+        // at the level.
         return Ok(());
     }
     if drop < 0.0 || m.feed != Some(f.plunge_feed) {

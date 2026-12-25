@@ -1,7 +1,7 @@
 //! The path of one level of the V2 Circular (#4888), about the origin and
 //! counter-clockwise: a spiral of exact half circles, each tangent to the
 //! next, a ring just inside the wall, a half circle onto the wall, one full
-//! circle on the wall and a half circle away from it. The path is a list of
+//! circle on the wall and a half circle away from it that rises. The path is a list of
 //! places on the X axis; a half circle joins each two of them. The runs are
 //! one finish step of the kernel, so that each half circle is one G2/G3.
 //! Provenance: our own design record `docs/decisions/4888-v2-circular.md`;
@@ -18,7 +18,7 @@ use crate::cl::{PathBuilder, Toolpath};
 use crate::geo2d::Point2;
 use crate::geometry::Point3;
 use crate::machining2d::GenError;
-use crate::machining2d::v2_shared::{flat, named, refused};
+use crate::machining2d::v2_shared::{named, refused};
 
 /// The stock (mm) that the ring leaves on the wall for the wall circle.
 pub(super) const WALL_ALLOWANCE: f64 = crate::machining2d::V2_FINISH_ALLOWANCE;
@@ -28,6 +28,9 @@ pub(super) const MIN_ROOM: f64 = 0.05;
 const SHORT_ROOM: f64 = 0.3;
 /// The most a sampled half circle stands off its chords (mm): under the fit tolerance of the kernel.
 const SAG: f64 = 0.001;
+/// The most that the last half circle rises off the floor (mm). It goes over the tracks of the spiral: at their depth it
+/// would cross them, which the shared crossing law of the verifier reports, and a cutter that leaves should not rub.
+pub(super) const RISE: f64 = 0.5;
 /// How far a fitted arc may be from the half circle that it was made from (mm).
 const EXACT: f64 = 1e-6;
 
@@ -50,6 +53,8 @@ pub(super) struct Track {
     pub onto: usize,
     /// The radius of the tool centre on the wall.
     pub rc: f64,
+    /// How far the last half circle rises.
+    pub rise: f64,
 }
 
 /// The numbers of a level before anything is allocated: the start radius, the ring radius and the turns.
@@ -92,9 +97,10 @@ pub(super) fn track(s: Sizes, rc: f64, r: f64) -> Track {
         xs.extend([-ring, ring]);
     }
     let onto = xs.len();
-    let away = (0.5 * rc).min(r);
+    // Away from the wall by half the tool, or by half the room where that is less.
+    let away = (0.25 * rc).min(0.5 * r);
     xs.extend([-rc, rc, -rc, 2.0 * away - rc]);
-    Track { xs, turns, pitch, onto, rc }
+    Track { xs, turns, pitch, onto, rc, rise: RISE.min(away) }
 }
 
 /// One half circle of a track: its centre and radius, and the side of the X axis that it is on.
@@ -132,7 +138,9 @@ impl Track {
         let mut arcs: Vec<FitArc> = Vec::new();
         for (k, half) in self.halves().enumerate().take(to).skip(from) {
             let one = self.points(k);
-            let run: Vec<(Point2, f64)> = one.iter().map(|q| (*q, 0.0)).collect();
+            // Only the half circle after the wall circle leaves the depth of the level.
+            let rise = if k == self.onto + 2 { self.rise / (one.len().max(2) - 1) as f64 } else { 0.0 };
+            let run: Vec<(Point2, f64)> = one.iter().enumerate().map(|(i, q)| (*q, rise * i as f64)).collect();
             let arc = match named(lead, fit_round(&run))? {
                 Verdict::Done { out, .. } if out.len() == 1 => out.first().copied(),
                 _ => None,
@@ -142,7 +150,9 @@ impl Track {
                 return Err(refused(lead, &format!("cannot write the half circle of radius {:.3} mm as one exact arc", half.rad)));
             };
             arcs.push(arc);
-            pts.extend(flat(lead, one.get(usize::from(k > from)..).unwrap_or(&[]))?);
+            for (q, z) in run.iter().skip(usize::from(k > from)) {
+                pts.push(named(lead, PlanePoint::new(*q, *z))?);
+            }
         }
         named(lead, FinishRun::new(pts, arcs))
     }

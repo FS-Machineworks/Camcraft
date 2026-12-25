@@ -1,7 +1,7 @@
 //! Circular on the path kernel (#4888): each level of a round pocket or bore
 //! is one unbroken path of G2/G3 arcs - the entry near the centre, a spiral
 //! outwards, a ring just inside the wall, a half circle onto the wall, one
-//! full circle on it, a half circle away from it and one lift. The entry
+//! full circle on it, a half circle away from it that rises, and one lift. The entry
 //! stage, the load stage and the converter of the kernel are used; no shared
 //! stage changes, and the old planner is never called. The final moves are
 //! the judge (`circular_v2_check`). A setting, a tool or a job that is not

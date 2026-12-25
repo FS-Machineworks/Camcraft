@@ -78,7 +78,7 @@ fn each_half_circle_is_tangent_to_the_next_and_the_level_ends_away_from_the_wall
         assert!(t.xs[t.onto..t.onto + 3].iter().map(|x| x.abs()).all(|x| x == rc), "the wall circle is exact: {:?}", t.xs);
         assert!(t.xs.iter().all(|x| x.abs() <= rc));
         let end = t.xs.last().expect("an end").abs();
-        assert!(rc - end >= 0.5 * rc.min(2.0 * r) - 1e-12, "the lift is away from the wall: {end} of {rc}");
+        assert!(rc - end >= (0.5 * rc).min(r) - 1e-12 && t.rise > 0.0, "the lift is away from the wall: {end} of {rc}");
         assert!(t.step("test").is_ok(), "{rc}: one arc for each half circle");
     }
 }
@@ -108,7 +108,7 @@ fn no_turn_takes_more_than_the_stepover_and_the_wall_circle_takes_its_allowance(
 #[test]
 fn the_short_form_and_a_helix_on_the_ring_have_no_spiral() {
     let (_, t) = made(0.05, 3.0, 3.0, Start::Plunge);
-    assert_eq!(t.xs, vec![0.025, -0.05, 0.05, -0.05, 0.0]);
+    assert_eq!((t.xs, t.rise), (vec![0.025, -0.05, 0.05, -0.05, -0.025], 0.0125));
     let (_, t) = made(1.2, 3.0, 3.0, Start::Helix(1.0));
     assert_eq!((t.turns, t.xs[0]), (0, 1.0));
     let why = sizes("test", 1.19, 3.0, 3.0, Start::Helix(1.0)).expect_err("no room").to_string();
@@ -270,6 +270,13 @@ fn the_proofs_read_the_moves_and_name_what_is_wrong() {
     red("a rapid down to the floor", "too near", &|m| m.iter_mut().filter(|m| m.kind == MoveKind::Plunge).for_each(|m| (m.kind, m.feed) = (MoveKind::Rapid, None)));
     red("the wrong hand", "", &|m| m.iter_mut().for_each(|m| m.arc = m.arc.map(|a| crate::cl::ArcMove { ccw: false, ..a })));
     let half = good.len() / 2;
+    red("a cut after the way off the wall", "no arc", &|m| {
+        let k = m.iter().position(|m| m.to.z > 15.0 && m.from.z == 15.0 && m.arc.is_some()).expect("the way off");
+        let back = Move { from: m[k].to, to: m[k].from, ..m[k].clone() };
+        let flat = Move { from: m[k].to, to: crate::geometry::Point3::new(m[k].from.x, m[k].from.y, m[k].to.z), ..back };
+        let up = Move::new(MoveKind::Rapid, flat.to, crate::geometry::Point3::new(flat.to.x, flat.to.y, 30.0), None);
+        m.splice(k + 1.., [flat, up]);
+    });
     red("only two levels", "each level", &|m| m.truncate(half));
     let e = judged(good.clone(), |f| f.rc = 19.99).expect_err("over the wall");
     assert!(e.contains("over the wall"), "{e}");
@@ -309,4 +316,38 @@ fn the_load_stage_refuses_a_turn_that_takes_more_than_the_stepover() {
     assert!(run(&wide).expect_err("turns of 4.7 mm").to_string().contains("above the step"));
     let thick = track(Sizes { ring: Some(16.0), turns: 5.0, ..s }, 20.0, 5.0);
     assert!(run(&thick).expect_err("4 mm on the wall").to_string().contains("above the step"));
+}
+
+/// The class of fault that the review of #8900 found in Face (a proof with a tolerance under the lattice of the kernel):
+/// each inch hole from 3/8 to 4 in, in steps of 1/64 in, at an inch place, is planned and proved: the odd ones by a
+/// plunge, the even ones by a helix, and both hands.
+#[test]
+fn every_inch_hole_is_planned() {
+    let bands = [band("shank", 22.0, 62.0, 3.175)];
+    let job = CircularV2Job { flute: Some(band("flute", 0.0, 22.0, 3.175)), ..job(&bands) };
+    let mut refused = Vec::new();
+    for k in 24..=256 {
+        let inch = |n: i32| f64::from(n) * 25.4 / 64.0;
+        let one = CircularParams { center: Point2::new(inch(k + 7), -inch(3 * k + 1)), radius: 0.5 * inch(k), tool_diameter: 6.35, stepover: 3.0, bottom_z: 20.0 - 0.1875 * 25.4, ..params() };
+        let entry = if k % 2 == 1 { Entry3D::Plunge } else { Entry3D::Helix };
+        let p = CircularParams { entry, helix_radius: 1.27, climb: k % 4 < 2, ..one };
+        if let Err(e) = circular_v2(&p, &job) {
+            refused.push(format!("{} mm by {entry:?}: {e}", 2.0 * p.radius));
+        }
+    }
+    assert!(refused.is_empty(), "{} of 233 are refused: {:?}", refused.len(), refused.first());
+}
+
+/// The verifier reports each feed that crosses an earlier one at its depth. No path of the recipe has one.
+#[test]
+fn no_feed_crosses_an_earlier_one_at_its_depth() {
+    use crate::verify::{crossed_pairs, verify_crossed_pairs};
+    for (radius, step, entry, helix) in [(25.0, 3.0, Entry3D::Plunge, 0.0), (25.0, 3.0, Entry3D::Helix, 4.0), (8.0, 2.0, Entry3D::Helix, 2.5), (6.2, 3.0, Entry3D::Helix, 1.0), (5.1, 3.0, Entry3D::Plunge, 0.0), (60.0, 5.0, Entry3D::Plunge, 0.0)] {
+        for climb in [true, false] {
+            let path = plan(&CircularParams { radius, stepover: step, entry, helix_radius: f64::max(helix, 1.0), climb, ..params() }).unwrap_or_else(|e| panic!("{radius}: {e}"));
+            for tol in [0.01, 0.001] {
+                assert_eq!((verify_crossed_pairs(&path, tol), crossed_pairs(&path, tol)), (vec![], vec![]), "R{radius} by {entry:?}");
+            }
+        }
+    }
 }

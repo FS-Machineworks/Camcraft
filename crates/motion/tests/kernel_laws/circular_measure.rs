@@ -305,7 +305,7 @@ pub fn measure(moves: &[Move], j: &Job) -> Report {
             r.gouge = r.gouge.max(far + j.r - j.wall());
         }
         r.wall_verticals += usize::from(xy < 1e-9 && dz.abs() > 1e-9 && below && near_wall(p.a));
-        if let Some(n) = all.get(i + 1).filter(|n| !p.rapid && !n.rapid && p.flat() && n.flat() && near_wall(p.b)) {
+        if let Some(n) = all.get(i + 1).filter(|n| !p.rapid && !n.rapid && p.flat() && n.xy_len() > 1e-9 && near_wall(p.b)) {
             let turn = (n.heading(0.0) - p.heading(1.0) + PI).rem_euclid(TAU) - PI;
             r.wall_breaks += usize::from(turn.abs().to_degrees() > 0.5);
         }
@@ -322,6 +322,9 @@ pub fn measure(moves: &[Move], j: &Job) -> Report {
             r.lines += usize::from(p.arc.is_none());
             let on_wall = p.arc.is_some_and(|(c, rad, _)| c[0].hypot(c[1]) < 1e-3 && (rad - j.rc()).abs() < 0.01);
             r.hand_bad += usize::from(on_wall && p.arc.is_some_and(|(_, _, s)| (s > 0.0) != j.climb));
+        } else if dz > 0.0 {
+            // The way off a level: it cuts nothing new.
+            r.depth_mm += xy.hypot(dz);
         } else {
             r.down_mm += xy.hypot(dz);
             if xy > 1e-9 {

@@ -28,7 +28,11 @@ fn with_clamp(f: &Fix, bx: [f64; 6]) -> (World, Planned) {
 /// Jobs 15 and 16: the circle runs past the edge of a block of 40 x 40, and steel in the reach of the tool.
 #[test]
 fn a_circle_past_the_stock_edge_is_planned_and_steel_in_reach_is_refused_by_its_name() {
-    let f = Fix { stock: [40.0, 40.0, 12.0], part: None, tool: EM10, edit: |_| {} };
+    let edit = |p: &mut OpParams| {
+        let OpParams::Circular { top_z, bottom_z, .. } = p else { return };
+        (*top_z, *bottom_z) = (Height::fixed(12.0), Height::fixed(0.0)); // there is no model to read them from
+    };
+    let f = Fix { stock: [40.0, 40.0, 12.0], part: None, tool: EM10, edit };
     let (world, mut h) = world_of(&f, SrcRef::Stock);
     let planned = generated(&world, &mut h, true);
     clean("15: R25 on 40 x 40", &world, planned, &measure_job(&f));
@@ -60,18 +64,24 @@ fn face(world: &World, z: f64) -> OpParams {
     p
 }
 
-/// Job 17: the block of 22 was faced to 20: the ladder starts there and no level is cut in the air.
+/// Job 17: the block of 22 was faced to 20. With the model as the source the ladder starts there and no level is cut in
+/// the air. With the Stock as the source the shared read of the stock at the start gives no answer on either planner: the
+/// ladder starts at the raw top, and the path says so.
 #[test]
 fn a_faced_block_starts_the_ladder_at_the_face() {
     let f = Fix::seeded(EM10, 20.0, 22.0);
-    let (world, mut h) = base(&f);
-    set_planner_choice(&world, true);
-    let first = face(&world, 20.0);
-    add(&world, &mut h, "Face", EM10, first);
-    h.execute(&world, CreateOperation::new(&world, OP, EM10, SrcRef::Stock, params(&world, &f)).expect("create"));
-    let planned = generated(&world, &mut h, true);
-    let r = clean("17: faced 22 to 20", &world, planned, &super::measure::Job { top: 20.0, ..measure_job(&f) });
-    assert_eq!(r.levels, vec![15.0, 10.0, 5.0, 0.0]);
+    for (src, levels) in [(SrcRef::Entity("part".into()), vec![15.0, 10.0, 5.0, 0.0]), (SrcRef::Stock, vec![17.0, 12.0, 7.0, 2.0, 0.0])] {
+        let (world, mut h) = base(&f);
+        set_planner_choice(&world, true);
+        let first = face(&world, 20.0);
+        add(&world, &mut h, "Face", EM10, first);
+        h.execute(&world, CreateOperation::new(&world, OP, EM10, src.clone(), params(&world, &f)).expect("create"));
+        let planned = generated(&world, &mut h, true);
+        let said = matches!(&planned, Planned::Path(p) if p.notes.iter().any(|n| n.contains("raw stock top Z22.000")));
+        assert_eq!(said, src == SrcRef::Stock, "the raw top is named");
+        let r = clean("17: faced 22 to 20", &world, planned, &super::measure::Job { top: 20.0, ..measure_job(&f) });
+        assert_eq!(r.levels, levels, "{src:?}");
+    }
 }
 
 /// Job 18: only a disc of R40 over the hole was lowered from 17 to 15; the block beside it stands at 17. The ladder
@@ -92,7 +102,7 @@ fn a_block_lowered_only_over_the_hole_starts_low_and_keeps_its_rib_for_the_shank
             (*radius, *bottom_z, *top_z) = (40.0, Height::fixed(15.0), Height::fixed(17.0));
         }
         add(&world, &mut h, "Low", EM10, low);
-        h.execute(&world, CreateOperation::new(&world, OP, tool, SrcRef::Stock, params(&world, &f)).expect("create"));
+        h.execute(&world, CreateOperation::new(&world, OP, tool, SrcRef::Entity("part".into()), params(&world, &f)).expect("create"));
         let planned = generated(&world, &mut h, true);
         if tool == EM10 {
             let j = super::measure::Job { patches: vec![Patch::Disc([0.0, 0.0, 40.0], 15.0)], ..measure_job(&f) };
@@ -120,7 +130,7 @@ fn a_block_carried_from_a_first_setup_starts_at_its_true_top() {
     let at = camcraft_app::schema::Location { pos: Point3::new(0.0, 0.0, -2.0), ..Default::default() };
     h.execute(&world, camcraft_app::commands::SetStock::new(&world, camcraft_app::stock::StockShape::Box { dx: 100.0, dy: 100.0, dz: 22.0 }, at).expect("stock"));
     h.execute(&world, CreateSetup::new(&world, None, None).expect("Setup1"));
-    let first = face(&world, 20.0 - 0.0);
+    let first = face(&world, 20.0);
     h.execute(&world, CreateOperation::new(&world, "Face", EM10, SrcRef::Stock, first).expect("create"));
     h.execute(&world, GenerateOperation::new(&world, "Face").expect("face"));
     h.execute(&world, CreateSetup::new(&world, None, Some("Setup1")).expect("Setup2"));
@@ -131,7 +141,7 @@ fn a_block_carried_from_a_first_setup_starts_at_its_true_top() {
     assert_eq!(r.levels, vec![17.0, 12.0, 7.0, 2.0, 0.0]);
 }
 
-/// The planar face of the part "part" that looks up at `z`, nearest the middle (`small`) or the largest one.
+/// The planar face of the part that looks up at `z`.
 fn pick(world: &World, z: f64) -> SrcRef {
     let e = model::find_by_name(world, "part").expect("part");
     let faces = model::features_of(world, &e).expect("features").faces.clone();
