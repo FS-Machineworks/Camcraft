@@ -64,7 +64,7 @@ adds one control and one call of `Hold::ask`.
   `hold.forget()`, as a dialog that opens does): the post file can have changed on the disk, and
   no key sees it.
 - **A reading counts only while its key and its stamp are the document's.** A pin changes each
-  alone (the planner choice moves only the stamp; the document machine, written past the history,
+  alone (a tool added through the history moves only the stamp; the document machine, written past the history,
   moves only the key).
 
 **Cost to change later:** one function (`header_note`) and one call.

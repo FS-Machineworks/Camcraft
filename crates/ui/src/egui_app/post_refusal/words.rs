@@ -92,15 +92,33 @@ fn script_reason(why: &str) -> std::borrow::Cow<'_, str> {
         let tail = &open[close + 1..];
         (is_place(&open[..close]) && ends_in_stack(tail)).then_some(i)
     });
+    let place = place.or_else(|| cut_place(said));
     format!("{SCRIPT_MESSAGE_PREFIX}{}", said[..place.unwrap_or(said.len())].trim_end()).into()
 }
 
+/// The end of a text that `sanitize_script_text` cut at its limit.
+const CUT: &str = "...";
+
 /// What stands behind the engine's place: nothing, or the call stack. The engine's text
 /// has no new line (`sanitize_script_text`), so a stack line is four or more spaces
-/// (the line break and its indent), then `at <name> (<place>)`.
+/// (the line break and its indent), then `at <name> (<place>)`. A long text is cut anywhere:
+/// then the stack ends with [`CUT`], also inside the word "at" or inside the spaces.
 fn ends_in_stack(tail: &str) -> bool {
     let rest = tail.trim_start();
-    rest.is_empty() || (tail.len() - rest.len() >= 4 && rest.starts_with("at ") && rest.ends_with(')'))
+    let line = tail.len() - rest.len() >= 4;
+    match rest.strip_suffix(CUT) {
+        Some(left) => left.is_empty() || (line && (left.starts_with("at ") || "at".starts_with(left))),
+        None => rest.is_empty() || (line && rest.starts_with("at ") && rest.ends_with(')')),
+    }
+}
+
+/// Where the engine's place starts, when the text was cut inside it behind the file name:
+/// ` (<file>.cps`, then a part of `:<line>:<column>`, then [`CUT`].
+fn cut_place(said: &str) -> Option<usize> {
+    let i = said.rfind(" (")?;
+    let (file, numbers) = said[i + 2..].strip_suffix(CUT)?.split_once(".cps")?;
+    let digits = |c: char| c.is_ascii_digit() || c == ':';
+    (!file.is_empty() && !file.contains(')') && numbers.chars().all(digits)).then_some(i)
 }
 
 /// `<file>.cps:<line>:<column>`, as the engine writes a place.
