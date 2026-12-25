@@ -1014,7 +1014,6 @@ pub fn verification_report_by(world: &World, voice: &dyn Fn(Option<&str>) -> pos
     // with - workholding modelled into material the program carries in.
     crate::posting_mesh_judged::carried_clause(world, &mut gate); // #8467: one scan gives the refusals and the mesh-judged warnings.
     gate.add(K::FixtureStack, crate::fixture_stack::stack_problems(world)); // #8329: a fixture modelled over a gap
-
     // The in-process measurement ask (M5.3 D): a Part op's probe
     // budget is a claim about the FINISHED part, and the finished
     // part is the program's blades composed - so it is judged here,
