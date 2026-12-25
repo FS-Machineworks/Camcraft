@@ -11,7 +11,8 @@ use flecs_ecs::prelude::World;
 use super::bodies::{self, Part, can_cut, naming_sources, part_in, source_of, stock_at, tagged_now};
 use super::{Changes, CommandError, Folders, Frame, pattern};
 use crate::schema::{Location, Operation};
-use crate::setup_align::{alignment, inverse};
+use crate::setup_align::{alignment, compose, inverse};
+use crate::stock::StockShape;
 use crate::{model, setup};
 
 impl Changes {
@@ -24,7 +25,7 @@ impl Changes {
         // The blocks that name no part, and that the body can be the part of
         // while it has no tag (#8906). A body that loses its tag was cut there
         // or not, and nothing says it: so each block that it has a share of.
-        let loose = if tags { bodies::unnamed_stocks(world, name) } else { bodies::blocks_with(world, name) };
+        let loose = if tags { bodies::unnamed_stocks(world, name) } else { blocks_with(world, name) };
         // How the body moves in the setup of the operation. A tilted plane is a
         // place of the document, where the body stands still.
         let step = |op: &Operation| -> Option<Location> {
@@ -80,6 +81,32 @@ pub(super) fn turn_with_setup(world: &World, op: &Operation) -> (bool, bool) {
     let names = can_cut(world, op);
     let fixtures = names.iter().filter(|n| tagged_now(world, n)).count();
     (fixtures == 0 || fixtures < names.len(), fixtures > 0)
+}
+
+/// The blocks that the fixture `body` has a share of. A block that is made from
+/// a model names its part, so it is not one here.
+fn blocks_with(world: &World, body: &str) -> Vec<String> {
+    model::named_entities(world).into_iter().map(|(name, _)| name).filter(|name| has_share(world, body, name)).collect()
+}
+
+/// Whether the fixture `body` has a share of the block, in the setup of the
+/// block or in one that takes it from there.
+pub(super) fn has_share(world: &World, body: &str, block: &str) -> bool {
+    let (Some(e), Some(stock)) = (model::find_by_name(world, body), model::find_by_name(world, block)) else { return false };
+    let is_block = model::stock_def_of(world, &stock).is_some_and(|s| !matches!(s, StockShape::FromModel { .. }));
+    is_block && (bodies::is_at(world, &e, block, &stock, bodies::meets) || bodies::is_at_one_of(world, &e, carried_turns(world, block), &stock, bodies::meets))
+}
+
+/// How a body that stands still in a setup with the carried block lies to that
+/// block as its own setup holds it. The block turns from the one setup to the
+/// other (`setup_relative::transform_between`), and a fixture does not.
+fn carried_turns(world: &World, block: &str) -> Vec<Location> {
+    let turn = |setup: &str| alignment(world, Some(setup)).unwrap_or_default();
+    let carried = setup::names(world).into_iter().filter_map(|s| {
+        let (origin, _) = crate::setup_stock::walk_carried_origin(world, Some(&s), false)?;
+        (setup::stock_entity_name(world, Some(&origin)) == block).then(|| compose(turn(&origin), inverse(turn(&s))))
+    });
+    carried.collect()
 }
 
 /// Whether the operation can cut `body`, for a tag or an untag of it. A clamp

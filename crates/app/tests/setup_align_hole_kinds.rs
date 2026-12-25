@@ -308,3 +308,5 @@ mod turn_fixture;
 mod turn_fixture_aligned;
 #[path = "setup_align_hole_kinds/turn_fixture_tag.rs"]
 mod turn_fixture_tag;
+#[path = "setup_align_hole_kinds/turn_fixture_untag.rs"]
+mod turn_fixture_untag;

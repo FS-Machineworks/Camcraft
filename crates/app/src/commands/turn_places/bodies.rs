@@ -250,7 +250,7 @@ impl Lay {
         let tagged = names.iter().filter(|n| tagged_now(world, n)).cloned().collect();
         let turned = alignment(world, op.setup.as_deref()).is_some();
         let fixtures = model::model_entities(world).into_iter().filter(|(_, e)| model::is_fixture(world, e)).map(|(n, _)| n);
-        let beside = fixtures.filter(|n| stocks.iter().any(|(s, ..)| has_share(world, n, s))).collect();
+        let beside = fixtures.filter(|n| stocks.iter().any(|(s, ..)| super::tag::has_share(world, n, s))).collect();
         Self { bodies: names.into_iter().map(|n| { let at = lies(world, &n); (n, at) }).collect(), stocks, held, tagged, turned, beside }
     }
 
@@ -366,18 +366,6 @@ pub(super) fn unnamed_stocks(world: &World, body: &str) -> Vec<String> {
     stocks.filter(|(name, e)| can_be(name, e)).map(|(name, _)| name).collect()
 }
 
-/// The blocks that `body` has a share of. A block that is made from a model
-/// names its part, so it is not one here.
-pub(super) fn blocks_with(world: &World, body: &str) -> Vec<String> {
-    model::named_entities(world).into_iter().map(|(name, _)| name).filter(|name| has_share(world, body, name)).collect()
-}
-
-fn has_share(world: &World, body: &str, block: &str) -> bool {
-    let (Some(e), Some(stock)) = (model::find_by_name(world, body), model::find_by_name(world, block)) else { return false };
-    let is_block = model::stock_def_of(world, &stock).is_some_and(|s| !matches!(s, StockShape::FromModel { .. }));
-    is_block && is_at(world, &e, block, &stock, meets)
-}
-
 pub(super) fn tagged_now(world: &World, body: &str) -> bool {
     model::find_by_name(world, body).is_some_and(|e| model::is_fixture(world, &e))
 }
@@ -394,11 +382,16 @@ fn lies_in(world: &World, body: &Entity, name: &str, stock: &Entity) -> bool {
     is_at(world, body, name, stock, within)
 }
 
-fn is_at(world: &World, body: &Entity, name: &str, stock: &Entity, test: fn(&[Triangle], &[Triangle]) -> bool) -> bool {
+pub(super) fn is_at(world: &World, body: &Entity, name: &str, stock: &Entity, test: fn(&[Triangle], &[Triangle]) -> bool) -> bool {
+    let turns = std::iter::once(Location::default()).chain(aligned_owner(world, name));
+    is_at_one_of(world, body, turns, stock, test)
+}
+
+/// Whether the body passes the test against the block after one of `turns`.
+pub(super) fn is_at_one_of(world: &World, body: &Entity, turns: impl IntoIterator<Item = Location>, stock: &Entity, test: fn(&[Triangle], &[Triangle]) -> bool) -> bool {
     let (Some(raw), Some(block)) = (model::facets_of(world, body), model::world_facets(world, stock)) else { return false };
     let at = model::transform_of(world, body).unwrap_or_default();
-    let poses = [Some(at), aligned_owner(world, name).map(|a| compose(a, at))];
-    poses.into_iter().flatten().any(|pose| test(&raw.iter().map(|t| place(*t, pose)).collect::<Vec<_>>(), &block))
+    turns.into_iter().any(|turn| test(&raw.iter().map(|t| place(*t, compose(turn, at))).collect::<Vec<_>>(), &block))
 }
 
 /// The range of the facets along each axis.
@@ -417,6 +410,6 @@ fn within(inner: &[Triangle], outer: &[Triangle]) -> bool {
 
 /// Whether the body has a share of the block: it lies in it, or it stands out of
 /// it. A body that only touches the block has none.
-fn meets(body: &[Triangle], block: &[Triangle]) -> bool {
+pub(super) fn meets(body: &[Triangle], block: &[Triangle]) -> bool {
     within(body, block) || spans(body).into_iter().zip(spans(block)).all(|(a, b)| a.0 < b.1 - PENETRATION_MM && a.1 > b.0 + PENETRATION_MM)
 }

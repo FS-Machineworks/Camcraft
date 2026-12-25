@@ -29,6 +29,13 @@ before it had the tag, and the user can have confirmed the tag. A paste asks
 after such an untag too. A block made from a model names its part, so it asks
 nothing.
 
+**The carried block is read as each setup holds it.** A setup can take the block
+of the setup before it and hold it turned. The block turns with the part, and a
+fixture does not. So a jaw can be in the block in the second setup only. The
+untag and the paste read the block in its own setup and in each setup that takes
+it. An operation in a different turned setup on that block can ask too: it is on
+the safe side.
+
 **A clamp asks nothing.** The user gives a tag to a clamp in most documents. So
 the tag of a body that no operation names, and that has no share of a stock with
 a part in it, asks nothing. A body that stands out of the stock has a share: the

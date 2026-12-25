@@ -10,20 +10,20 @@ use camcraft_app::schema::Operation;
 const TOOL: &str = "EM-0400-2FL";
 const ENDS: [f64; 4] = [35.0, 0.0, 55.0, 0.0];
 
-fn entity(world: &World, name: &str) -> flecs_ecs::prelude::Entity {
+pub(super) fn entity(world: &World, name: &str) -> flecs_ecs::prelude::Entity {
     model::find_by_name(world, name).expect("the entity")
 }
 
-fn op_of(world: &World, name: &str) -> Operation {
+pub(super) fn op_of(world: &World, name: &str) -> Operation {
     model::operation_of(world, &entity(world, name)).expect("an operation")
 }
 
-fn ends(op: &Operation) -> [f64; 4] {
+pub(super) fn ends(op: &Operation) -> [f64; 4] {
     let OpParams::Slot { a, b, .. } = &op.params else { panic!("expected Slot") };
     [a.x, a.y, b.x, b.y]
 }
 
-fn notes(world: &World, name: &str) -> Vec<String> {
+pub(super) fn notes(world: &World, name: &str) -> Vec<String> {
     camcraft_app::commands::turn_places::review_notes(world, &entity(world, name))
 }
 
@@ -43,7 +43,7 @@ fn turn(world: &World, h: &mut History, deg: [f64; 3]) {
     h.execute(world, AlignPartToSetup::angles(world, "Setup1", deg).expect("turn the part"));
 }
 
-fn toggle(world: &World, h: &mut History) {
+pub(super) fn toggle(world: &World, h: &mut History) {
     if model::is_fixture(world, &entity(world, "jaw")) {
         h.execute(world, UntagFixture::new(world, "jaw").expect("untag"));
     } else {
@@ -53,7 +53,7 @@ fn toggle(world: &World, h: &mut History) {
 
 /// A part, a jaw, and a Slot on the jaw in Setup1, which holds the part turned
 /// by `deg`. Setup2 holds it as modelled. The part stands `away` from the jaw.
-fn slot_on_a_jaw(tagged: bool, deg: [f64; 3], away: f64) -> (World, History) {
+pub(super) fn slot_on_a_jaw(tagged: bool, deg: [f64; 3], away: f64) -> (World, History) {
     let (world, mut h) = document(Case::Baked, TOOL);
     let jaw = camcraft_app::geometry::cube(Point3::new(30.0, -10.0, -5.0), Point3::new(60.0, 10.0, 5.0));
     h.execute(&world, ImportModel::from_mesh("jaw", jaw));
@@ -83,12 +83,12 @@ fn slot_on_a_jaw(tagged: bool, deg: [f64; 3], away: f64) -> (World, History) {
     (world, h)
 }
 
-fn posts(world: &World, h: &mut History) -> Result<String, String> {
+pub(super) fn posts(world: &World, h: &mut History) -> Result<String, String> {
     h.execute(world, GenerateOperation::new(world, "Cut").map_err(|e| e.to_string())?);
     posting::post_setup_unwritten(world).map(|p| p.program).map_err(|e| e.to_string())
 }
 
-const TURNS: [[f64; 3]; 4] = [[0.0, 0.0, 90.0], [0.0, 0.0, 180.0], [180.0, 0.0, 0.0], [0.0, 0.0, 30.0]];
+pub(super) const TURNS: [[f64; 3]; 4] = [[0.0, 0.0, 90.0], [0.0, 0.0, 180.0], [180.0, 0.0, 0.0], [0.0, 0.0, 30.0]];
 
 /// A tag and an untag move the jaw in a turned setup. The Slot goes along and
 /// asks for a check, and the post waits. The undo and the redo are exact.
@@ -291,77 +291,6 @@ fn a_new_setup_with_a_second_body_asks() {
         let row = format!("turned: Setup1={first} Setup2={second}, {way}: {before:?} to {got:?}, {said:?}");
         assert_eq!(said, if second { vec![LOOSE] } else { vec![] }, "{row}");
         assert_eq!(near(got, before), !second, "{row}");
-    }
-}
-
-/// The jaw has a tag and lies in the block beside one part or two, so the block
-/// names the one part or none. The untag turns the jaw away from the Slot. It
-/// asks, also after the user confirmed the tag, and in a setup that takes the
-/// block of the setup before it. A clamp beside the block, and a block made from
-/// the part, ask nothing.
-#[test]
-fn an_untag_asks_where_the_body_has_a_share_of_the_block() {
-    for case in ["one part", "two parts", "confirmed", "carried", "made from the part"] {
-        let deg = if case == "carried" { [0.0; 3] } else { TURNS[0] };
-        let (world, mut h) = slot_on_a_jaw(case != "confirmed", deg, 0.0);
-        let mut setup = "Setup1";
-        match case {
-            "two parts" => {
-                let small = camcraft_app::geometry::cube(Point3::new(-2.0, -2.0, -2.0), Point3::new(2.0, 2.0, 2.0));
-                h.execute(&world, ImportModel::from_mesh("small", small));
-            }
-            "carried" => {
-                setup = "Setup2";
-                h.execute(&world, AlignPartToSetup::angles(&world, setup, TURNS[0]).expect("turn Setup2"));
-                assert!(camcraft_app::setup_stock::uses_carried_stock(&world, Some(setup)), "{case}");
-                h.execute(&world, ActivateSetup::new(&world, Some(setup)).expect("activate"));
-            }
-            "made from the part" => {
-                let shape = StockShape::FromModel { source: "part".into() };
-                h.execute(&world, SetStock::new(&world, shape, Location::default()).expect("stock"));
-            }
-            _ => {}
-        }
-        let op = Operation { src: SrcRef::Stock, setup: Some(setup.into()), ..op_of(&world, "Cut") };
-        entity(&world, "Cut").entity_view(&world).set(op);
-        entity(&world, "Cut").entity_view(&world).set(camcraft_app::schema::OperationMeta::default());
-        if case == "confirmed" {
-            toggle(&world, &mut h);
-            assert_eq!(notes(&world, "Cut"), [LOOSE], "{case}: the tag");
-            h.execute(&world, MarkOperationReviewed::new(&world, "Cut").expect("checked"));
-        }
-        let clamp = camcraft_app::geometry::cube(Point3::new(300.0, 0.0, 0.0), Point3::new(310.0, 10.0, 10.0));
-        h.execute(&world, ImportModel::from_mesh("clamp", clamp));
-        h.execute(&world, TagFixture::new(&world, "clamp", Some("Setup1")).expect("tag the clamp"));
-        h.execute(&world, UntagFixture::new(&world, "clamp").expect("untag the clamp"));
-        h.execute(&world, TagFixture::new(&world, "clamp", Some("Setup1")).expect("tag it again"));
-        assert!(notes(&world, "Cut").is_empty(), "{case}: the clamp, {:?}", notes(&world, "Cut"));
-        let before = ends(&op_of(&world, "Cut"));
-        toggle(&world, &mut h);
-        let want: &[&str] = if case == "made from the part" { &[] } else { &[LOOSE] };
-        assert_eq!(notes(&world, "Cut"), want, "{case}");
-        assert_eq!(ends(&op_of(&world, "Cut")), before, "{case}: no one move");
-        assert!(h.undo(&world) && notes(&world, "Cut").is_empty(), "{case}: undo");
-        assert!(h.redo(&world) && notes(&world, "Cut") == want, "{case}: redo");
-        assert!(want.is_empty() || posts(&world, &mut h).is_err(), "{case}: held");
-    }
-}
-
-/// The copy was made while the jaw in the block had a tag. The untag turns the
-/// jaw in the turned setup, so the paste asks. With no untag it asks nothing.
-#[test]
-fn a_paste_asks_after_an_untag_of_a_body_in_the_block() {
-    for (untag, deg, to) in [(true, TURNS[0], "Setup1"), (true, TURNS[0], "Setup2"), (false, TURNS[0], "Setup1"), (true, [0.0; 3], "Setup1")] {
-        let (world, mut h) = slot_on_a_jaw(true, deg, 0.0);
-        let mut op = Operation { src: SrcRef::Stock, ..op_of(&world, "Cut") };
-        let places = Places::copy(&world, &op);
-        if untag {
-            toggle(&world, &mut h);
-        }
-        op.setup = Some(to.into());
-        let mut said = Vec::new();
-        places.place(&world, "Cut2", &mut op, &mut said).expect("place");
-        assert_eq!(said.contains(&LOOSE.to_owned()), untag && deg != [0.0; 3], "untag={untag} {deg:?} to {to}: {said:?}");
     }
 }
 
