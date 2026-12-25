@@ -269,3 +269,21 @@ fn every_command_that_reads_the_page_waits_for_the_typed_number() {
         }
     }
 }
+
+/// Simulate pressed by a screen reader while a number is typed plays the path of
+/// that number, not the old one.
+#[test]
+fn simulate_by_a_screen_reader_plays_the_typed_number() {
+    let mut h = pair_page(&CONTOURS);
+    type_in(&mut h, "Stock to leave", "0.7");
+    panes::select_tab(&mut h.state_mut().state, crate::ribbon_tabs::WorkTab::Simulate);
+    h.run_steps(2);
+    h.get_by_role_and_label(Role::Button, "Simulate").click_accesskit();
+    h.run_steps(12);
+    assert_eq!(stored(&h, &CONTOURS, "Contour1"), 0.7, "{}", *h.state().state.status);
+    let state = &h.state().state;
+    assert!(state.sim.is_some(), "the transport plays: {}", *state.status);
+    let name = "Contour1";
+    let e = model::find_by_name(&state.world, name).expect("Contour1");
+    assert_eq!(camcraft_app::operation::status_of(&state.world, &e), camcraft_app::operation::OpStatus::Ok, "its path is of the new number");
+}
