@@ -176,6 +176,8 @@ pub(super) fn lead_top(p: &ContourParams, lead: &[Seg], z: f64, below: Option<&f
 #[derive(Default)]
 pub(super) struct Said {
     pub ridges: super::contour_ridge::Ridges,
+    /// The last wall arc of each ring of the bands above (#9037).
+    pub arcs: Vec<OpenedArc>,
     refused: bool,
     /// The helix stood down to the wall-side ramp (said once, apart from
     /// the graze refusal: a later tabbed level can still graze).

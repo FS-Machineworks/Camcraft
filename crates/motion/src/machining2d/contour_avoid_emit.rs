@@ -408,5 +408,6 @@ pub(super) fn emit_band_avoid(
             prior_at_z.1.push(flatten(end, &lead_off));
         }
     }
+    sink.said.arcs.extend(last_arc.into_iter().flatten());
     Ok(())
 }

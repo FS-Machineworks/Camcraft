@@ -310,6 +310,7 @@ pub(super) fn emit_band(
             }
         }
     }
+    said.arcs.extend(last_arc.into_iter().flatten());
     lifted.say(b, "ring-to-ring");
     let cur = b.at();
     b.push(MoveKind::Rapid, Point3::new(cur.x, cur.y, p.clearance_z), None);

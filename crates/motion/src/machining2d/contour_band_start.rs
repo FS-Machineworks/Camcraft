@@ -11,7 +11,6 @@
 
 use crate::cl::{MoveKind, PathBuilder};
 use crate::entry::Entry3D;
-use crate::entry_arc::seg_dir;
 use crate::geo2d::Point2;
 use crate::links::Link;
 
@@ -20,6 +19,7 @@ use super::contour_avoid_start::{RingCut, Stepped};
 use super::contour_avoid_stock::{Opened, stock_planes};
 use super::contour_comp;
 use super::contour_entry::{Engage, OpenedArc, flatten, say, wall_arc_to, wall_arc_top};
+use super::contour_entry_arc::wall_arc_fit;
 use super::contour_params::ContourParams;
 use super::contour_step::{Said, Step, engage_level};
 use super::face::GenError;
@@ -50,7 +50,7 @@ pub(super) fn open_band_start(
         return Ok(None);
     }
     opened.read(b.moves());
-    let paths = [flatten(c.e2, c.lead), flatten(end, c.out), arc_lane(eng, c)];
+    let paths = [flatten(c.e2, c.lead), flatten(end, c.out), arc_lane(eng, c, hop_z, &said.arcs)];
     let paths: Vec<&[Point2]> = paths.iter().filter(|l| !l.is_empty()).map(Vec::as_slice).collect();
     let mut planes = stock_planes(opened, p.entry_top(), p.stepdown, p.tool_diameter * 0.5, &paths, c.z);
     planes.pop();
@@ -117,15 +117,19 @@ pub(super) fn band_arm(p: &ContourParams, first: bool, after_ring: bool) -> Entr
     if first || after_ring && arm != Entry3D::Arc { p.entry } else { arm }
 }
 
-/// The line that a wall arc of the nominal radius comes down over: from
-/// `e2` back along the lead-in. Empty where no wall arc is asked.
-fn arc_lane(eng: &Engage, c: &RingCut) -> Vec<Point2> {
-    let r = eng.p.links.approach.arc_nominal(eng.p.tool_diameter);
-    match c.lead.first().and_then(|s| seg_dir(c.e2, s)) {
-        Some(d) if c.arm == Entry3D::Arc && r.is_finite() => {
-            let u = super::contour::unit(d.x, d.y);
-            vec![c.e2, Point2::new(c.e2.x - u.x * r, c.e2.y - u.y * r)]
-        }
+/// The line that the wall arc onto `c` comes down over: from `e2` back to the
+/// start of the arc that `wall_arc_to` posts there. Empty where none is
+/// asked or none fits, and where an arc of a band above opened the lane one
+/// stepdown higher: this one then takes one stepdown off all along, though
+/// the stock at its high end stands more than a stepdown over the level.
+fn arc_lane(eng: &Engage, c: &RingCut, hop_z: f64, arcs: &[OpenedArc]) -> Vec<Point2> {
+    if c.arm != Entry3D::Arc {
+        return Vec::new();
+    }
+    let step = eng.p.stepdown;
+    let first = c.lead.first().or(c.walk.first());
+    match wall_arc_fit(eng, c.e2, c.z, wall_arc_top(eng.p, &[c.z], 0, hop_z), first) {
+        Ok(arc) if !arcs.iter().any(|o| o.z - c.z <= step + 1e-6 && o.covers_wall(c.e2, &arc, c.z, step)) => vec![c.e2, arc.start],
         _ => Vec::new(),
     }
 }

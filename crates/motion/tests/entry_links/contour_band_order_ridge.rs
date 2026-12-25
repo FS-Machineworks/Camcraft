@@ -9,7 +9,7 @@
 
 use std::ops::Range;
 
-use camcraft_motion::approach::Approach;
+use camcraft_motion::approach::{Approach, Compensation};
 use camcraft_motion::cl::{MoveKind, Toolpath};
 use camcraft_motion::entry::Entry3D;
 use camcraft_motion::geometry::{Point3, Triangle, slice};
@@ -303,6 +303,25 @@ fn the_lane_of_a_wall_arc_is_cut_before_the_arc() {
                 assert_safe(&format!("{word} tower at {tower_x} {lead:?}"), &t);
             }
         }
+    }
+}
+
+/// An arc starts nearer than its nominal radius. A ring that comes down over
+/// its own cuts has an open lane there: nothing is stepped, and a job with
+/// compensation in the control is cut, not refused.
+#[test]
+fn an_arc_over_its_own_cuts_is_not_stepped_and_not_refused() {
+    let (f, b) = bodies(-60.0, 30.0);
+    let top = slice::slice(&f, TOP - 1e-3).unwrap();
+    for compensation in [Compensation::Computer, Compensation::Control, Compensation::Wear] {
+        let mut p = params(0.0, Link::Retract, None);
+        p.links.level = Link::Retract;
+        p.entry = Entry3D::Arc;
+        p.lead = Lead::Perpendicular { length: 8.0 };
+        p.links.approach.compensation = compensation;
+        let t = contour_whole_bodies(&top, &f, &b, &p).unwrap_or_else(|e| panic!("{compensation:?}: {e:?}"));
+        assert_safe(&format!("{compensation:?}"), &t);
+        assert!(!t.notes.iter().any(|n| n.contains("the depth bands above left stock")), "{compensation:?}: {:?}", t.notes);
     }
 }
 

@@ -69,7 +69,7 @@ impl OpenedArc {
         Self { e2, start: arc.start, radius: arc.radius, top: arc.top, z }
     }
 
-    fn covers_wall(self, e2: Point2, arc: &ArcLead, z: f64, stepdown: f64) -> bool {
+    pub(super) fn covers_wall(self, e2: Point2, arc: &ArcLead, z: f64, stepdown: f64) -> bool {
         if dist(self.e2, e2) > 1e-6 || seg_dist(self.start, self.e2, arc.start) > 1e-4 {
             return false;
         }
@@ -108,7 +108,7 @@ pub(super) fn seg_dist(a: Point2, b: Point2, q: Point2) -> f64 {
 }
 
 /// Fit one wall-side arc entry without mutating the path.
-fn wall_arc_fit(eng: &Engage, e2: Point2, z: f64, z_top: f64, first: Option<&Seg>) -> Result<ArcLead, &'static str> {
+pub(super) fn wall_arc_fit(eng: &Engage, e2: Point2, z: f64, z_top: f64, first: Option<&Seg>) -> Result<ArcLead, &'static str> {
     let p = eng.p;
     let tol = slack(p);
     let holds = |a: Point2, q: Point2| segs_hold(eng.legal, a, &[Seg::Line(vec![q])], tol);
