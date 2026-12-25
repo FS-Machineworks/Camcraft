@@ -60,6 +60,9 @@ mod contour_whole_stock_start;
 #[path = "operations/waterline_stepover.rs"] mod waterline_stepover;
 #[path = "operations/vcarve_stepover.rs"] mod vcarve_stepover;
 #[path = "operations/undercut_stepover.rs"] mod undercut_stepover; // #8136, #8134, #8135
+// #8540: the 2D Pocket's stepover reads the flat at the tip.
+#[path = "operations/pocket_stepover.rs"]
+mod pocket_stepover;
 #[path = "operations/trochoid_stepover.rs"]
 mod trochoid_stepover;
 #[path = "operations/slot_round_floor.rs"]
