@@ -17,6 +17,9 @@ mod bodies;
 mod in_block;
 mod joint;
 pub(super) use joint::join;
+mod ride;
+pub(super) use ride::{Ride, ride};
+use ride::{NO_FACE, ridden};
 pub use bodies::LOOSE;
 pub(crate) use bodies::BodyMoves;
 use bodies::Part;
@@ -139,25 +142,6 @@ fn carry(name: &str, op: &mut Operation, notes: &mut Vec<String>, delta: Locatio
         notes.insert(0, REPICK.to_owned());
     }
     Ok(())
-}
-
-/// How the top face of a stock moves with a change: what a DXF profile on it
-/// does. An error when the stock has no such face before or after.
-pub(super) type Ride = Result<Location, &'static str>;
-
-/// The [`Ride`] from the face before to the face after.
-pub(super) fn ride(before: Result<Location, &'static str>, after: Result<Location, &'static str>) -> Ride {
-    Ok(compose(after?, inverse(before?)))
-}
-
-const NO_FACE: &str = "clear its places before this move: the stock has no flat top face for its DXF profile";
-
-fn ridden(op: &Operation, ride: Option<Ride>) -> Result<Option<Location>, &'static str> {
-    match ride {
-        Some(Err(_)) if stores_places(&op.params) => Err(NO_FACE),
-        Some(Err(_)) | None => Ok(None),
-        Some(Ok(delta)) => Ok(Some(delta)),
-    }
 }
 
 /// Only operations whose values change occupy space in undo history, with

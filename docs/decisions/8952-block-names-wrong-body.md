@@ -46,6 +46,14 @@ the block or against it.
 into the block moves, or one of several bodies in the carried box. The user confirms
 also when the block names the correct one.
 
+**A vise that an import puts into the block.** The import puts it at the zero of its
+file, so it can stand in the block, and its first move asks for each operation on
+that stock. Nothing in the document tells such a vise from a part that got a tag, as
+in the second case of the issue. So the hold stays. Until the user confirms, the
+fixture findings give no verdict (`judged: false` with the reason), as for each
+operation that waits for a review, and never "clear". A vise that clamps the block
+asks nothing.
+
 **A turned setup.** The setup turns the part and no fixture. A tagged body can be
 the part, so it is read at its own place and as the setup turns the part. So a
 riser that stands clear of the block can ask too. This is the safe side: to read
