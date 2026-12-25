@@ -187,7 +187,7 @@ impl Changes {
         }
         let delta = compose(new, inverse(old));
         let fixture = model::find_by_name(world, name).is_some_and(|e| model::is_fixture(world, &e));
-        let loose = if fixture { bodies::stocks_of(world, name) } else { Vec::new() };
+        let loose = if fixture { bodies::stocks_of(world, name) } else { bodies::unnamed_stocks(world, name) };
         let stock_moves = |n: &str| ride(n).is_some();
         let follows = |op: &Operation| match &op.src {
             SrcRef::Entity(n) => n == name || stock_moves(n),
@@ -214,7 +214,7 @@ impl Changes {
             // alignment turns no fixture (`setup_align::pose_in`).
             let a = if fixture || frame == Frame::Document { None } else { alignment(world, op.setup.as_deref()) }.unwrap_or_default();
             Ok(follows(op).then(|| compose(a, compose(delta, inverse(a)))))
-        }, |op| if fixture { bodies::cuts(world, op, name, &loose) } else { disputed(op) }, true)
+        }, |op| if fixture { bodies::cuts(world, op, name, &loose) } else { disputed(op) || bodies::cuts_unnamed(world, op, &loose) }, true)
     }
 
     fn collect(world: &World, folders: Folders, change: impl Fn(&Operation) -> Result<Option<Location>, &'static str>, asks: impl Fn(&Operation) -> bool, single_move: bool) -> Result<Self, CommandError> {
