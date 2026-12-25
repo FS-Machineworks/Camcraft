@@ -92,7 +92,11 @@ fn blend_turns_tabs_and_an_item_together_cut_no_deeper_than_the_stepdown() {
                 if d > STEPDOWN + 1e-6 {
                     bad.push(format!("{what}: move {k} cuts {d:.3} mm: {:?}", t.moves[k]));
                 }
-                assert!(!flat(&t, BOTTOM).is_empty(), "{what}: the last level is cut");
+                // The inside corner leaves no room for the tabs beside this lead:
+                // the tabbed levels are refused by name there, and only there.
+                let refused = t.notes.iter().any(|n| n.contains("the tabbed levels cut nothing on this loop"));
+                assert_eq!(refused, side == Side::Inside && matches!(lead, Lead::Tangential { .. }), "{what}: {:?}", t.notes);
+                assert_eq!(flat(&t, BOTTOM).is_empty(), refused, "{what}: the last level is cut, or refused by name");
             }
         }
     }
