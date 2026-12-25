@@ -161,9 +161,10 @@ fn wall_arc_push(b: &mut PathBuilder, eng: &Engage, z_top: f64, hop_z: f64, arc:
 /// before descending from `z_top` to `z`. Nothing is pushed on `Err`:
 /// the caller substitutes and says why.
 ///
-/// #9038: a ring's first level (`rzi == 0`) under Top Z is the start of a
-/// later depth band. It has no record of an arc in the bands above, so the
-/// posted cuts say if the lane is open (`contour_arc_lane`).
+/// #9038: a ring's first level (`rzi == 0`) under the first level of the job
+/// is the start of a later depth band. It has no record of an arc in the
+/// bands above, so the posted cuts say if the lane is open
+/// (`contour_arc_lane`).
 #[allow(clippy::too_many_arguments)]
 pub(super) fn wall_arc_to(
     b: &mut PathBuilder,
@@ -180,7 +181,7 @@ pub(super) fn wall_arc_to(
     let p = eng.p;
     let lane_top = if rzi == 0 {
         let top = p.entry_top();
-        let later_band = z_top < p.top_z - 1e-6;
+        let later_band = z < p.first_cut_z() - 1e-6;
         if later_band && !super::contour_arc_lane::lane_open(b.moves(), &target, e2, z, top, p.stepdown) { top } else { z_top }
     } else {
         opened.filter(|o| o.covers_wall(e2, &target, z, p.stepdown)).map_or_else(|| p.entry_top(), |o| o.z)

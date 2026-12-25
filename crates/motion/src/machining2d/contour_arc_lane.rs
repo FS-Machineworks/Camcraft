@@ -23,8 +23,8 @@ const CHORD: f64 = 5e-4;
 /// tolerance (0.01 by default), and a rest thinner than this is no cut. A
 /// coarser tolerance finds fewer lanes open: extra passes.
 const NEAR: f64 = 0.012;
-/// Distance between two places of the arc that are read (mm).
-const GAP: f64 = 0.25;
+/// Distance along the arc between two places that are read (mm).
+const GAP: f64 = 0.1;
 
 /// Whether the cuts in `moves` let the tool run down `arc`, from `z_top`
 /// over its start to `(e2, z)`, with at most one `stepdown` of stock under
@@ -32,16 +32,18 @@ const GAP: f64 = 0.25;
 pub(super) fn lane_open(moves: &[Move], arc: &ArcLead, e2: Point2, z: f64, stock_top: f64, stepdown: f64) -> bool {
     let (dx, dy) = (e2.x - arc.start.x, e2.y - arc.start.y);
     let len = dx.hypot(dy);
-    if ![len, z, arc.top, arc.radius, stock_top, stepdown].iter().all(|v| v.is_finite()) || len <= 0.0 {
+    if ![len, z, arc.top, arc.radius, stock_top, stepdown].iter().all(|v| v.is_finite()) || len <= 0.0 || arc.radius <= 0.0 {
         return false;
     }
     let cuts = near(moves, arc.start, e2);
-    let n = (len / GAP).ceil().clamp(1.0, 1e5) as usize;
+    // The arc is tangent to the cut plane at `e2`. The places are equal steps
+    // along it: equal steps in XY pass over the steep part at its start.
+    let sweep = (len / arc.radius).clamp(0.0, 1.0).asin();
+    let n = (arc.radius * sweep / GAP).ceil().clamp(1.0, 1e5) as usize;
     (0..=n).all(|k| {
-        let t = k as f64 / n as f64;
-        let back = len * (1.0 - t);
-        // The arc is tangent to the cut plane at `e2`.
-        let on_arc = z + arc.radius - (arc.radius * arc.radius - back * back).max(0.0).sqrt();
+        let a = sweep * (1.0 - k as f64 / n as f64);
+        let t = 1.0 - (arc.radius * a.sin() / len).clamp(0.0, 1.0);
+        let on_arc = z + arc.radius * (1.0 - a.cos());
         let lim = on_arc.min(arc.top) + stepdown;
         let q = Point3::new(arc.start.x + dx * t, arc.start.y + dy * t, lim);
         stock_top <= lim + 1e-6 || cuts.iter().any(|&(a, b)| stood(a, b, q))
@@ -122,6 +124,18 @@ mod tests {
         assert!(!open(&b, x, 10.0), "one disc at the end of the arc");
         assert!(!open(&cut(x, 5.0, &[(25.0, 20.0)]), x, 10.0), "a shorter lane");
         assert!(!open(&cut(Point2::new(0.0, 1.0), 10.0, &[(25.0, 20.0)]), x, 10.0), "another side");
+    }
+
+    /// The arc is steep at its start: a flat cut that begins a little after
+    /// it leaves a rim that the arc would cut more than one stepdown deep.
+    #[test]
+    fn an_uncut_rim_at_the_steep_start_leaves_the_lane_shut() {
+        let x = Point2::new(1.0, 0.0);
+        for (from, is_open) in [(-4.75, false), (-4.9, false), (-5.0, true)] {
+            let mut b = PathBuilder::new(Point3::new(from, 0.0, 20.0));
+            b.push(MoveKind::Feed, Point3::new(0.0, 0.0, 20.0), Some(500.0));
+            assert_eq!(open(&b, x, 5.0), is_open, "a cut from {from}");
+        }
     }
 
     #[test]

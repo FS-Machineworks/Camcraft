@@ -89,8 +89,13 @@ fn paths(tower: f64, step_z: f64, p: &ContourParams) -> [(&'static str, Toolpath
     let mut f = stepped(TOWER_X, &[(tower, TOP)]);
     let n = f.len();
     f.extend(stepped(30.0, &[(20.0, step_z), (10.0, TOP)]));
+    paths_of(&f, n, p)
+}
+
+/// The two emitters on two bodies: the first `n` triangles and the rest.
+fn paths_of(f: &[Triangle], n: usize, p: &ContourParams) -> [(&'static str, Toolpath); 2] {
     let bodies = [0..n, n..f.len()];
-    let top = slice::slice(&f, TOP - 1e-3).unwrap();
+    let top = slice::slice(f, TOP - 1e-3).unwrap();
     let far = AvoidSpec {
         items: vec![AvoidItem { label: "clamp".into(), tris: stepped(200.0, &[(5.0, TOP)]), edges: vec![] }],
         cutter: Cutter::flat(&ToolGeom {
@@ -104,27 +109,30 @@ fn paths(tower: f64, step_z: f64, p: &ContourParams) -> [(&'static str, Toolpath
         }),
         clearance: 1.0,
     };
-    let plain = contour_whole_bodies(&top, &f, &bodies, p).unwrap();
-    let (avoid, _) = contour_whole_bodies_with_avoid(&top, &f, &bodies, p, &far, &mut Ok).unwrap();
+    let plain = contour_whole_bodies(&top, f, &bodies, p).unwrap();
+    let (avoid, _) = contour_whole_bodies_with_avoid(&top, f, &bodies, p, &far, &mut Ok).unwrap();
     [("plain", plain), ("avoid", avoid)]
 }
 
 /// The deepest bite of the feeds and of the rapids, 0.05 mm inside the tool
-/// radius on a 0.4 mm grid, with its place.
-fn bites(t: &Toolpath) -> [(f64, String); 2] {
+/// radius on a 0.4 mm grid, with its place. The stock stands to `stock`. Over
+/// Top Z, a feed counts when it goes under Top Z: the level at Top Z takes the
+/// carried stock in one cut, with each transition.
+fn bites(t: &Toolpath, stock: f64) -> [(f64, String); 2] {
     let (cell, r) = (0.4, R - 0.05);
     let (x0, y0, nx, ny) = (-100.0, -45.0, 420_usize, 225_usize);
-    let mut top = vec![TOP; nx * ny];
+    let mut top = vec![stock; nx * ny];
     let mut worst = [(0.0_f64, String::new()), (0.0_f64, String::new())];
     for m in &t.moves {
         let slot = usize::from(m.kind == MoveKind::Rapid);
+        let counts = slot == 1 || stock <= TOP || m.from.z.min(m.to.z) < TOP - 1e-6;
         for (a, b) in m.segments3(0.0002) {
             let len = (b.x - a.x).hypot(b.y - a.y).hypot(b.z - a.z);
             let steps = (len / (cell * 0.5)).ceil().max(1.0) as usize;
             for s in 0..=steps {
                 let u = s as f64 / steps as f64;
                 let (px, py, pz) = (a.x + u * (b.x - a.x), a.y + u * (b.y - a.y), a.z + u * (b.z - a.z));
-                if pz >= TOP {
+                if pz >= stock {
                     continue;
                 }
                 let span = |c: f64, o: f64, n: usize| (((c - r - o) / cell).floor().max(0.0) as usize)..((((c + r - o) / cell).ceil() as usize).min(n));
@@ -133,7 +141,7 @@ fn bites(t: &Toolpath) -> [(f64, String); 2] {
                         let (cx, cy) = (x0 + (i as f64 + 0.5) * cell, y0 + (j as f64 + 0.5) * cell);
                         let h = &mut top[j * nx + i];
                         if (cx - px).powi(2) + (cy - py).powi(2) <= r * r && pz < *h {
-                            if *h - pz > worst[slot].0 {
+                            if counts && *h - pz > worst[slot].0 {
                                 worst[slot] = (*h - pz, format!("{:?} at ({px:.2}, {py:.2}, {pz:.2})", m.kind));
                             }
                             *h = pz;
@@ -147,7 +155,11 @@ fn bites(t: &Toolpath) -> [(f64, String); 2] {
 }
 
 fn assert_safe(label: &str, t: &Toolpath) {
-    let [feed, rapid] = bites(t);
+    assert_safe_under(label, t, TOP);
+}
+
+fn assert_safe_under(label: &str, t: &Toolpath, stock: f64) {
+    let [feed, rapid] = bites(t, stock);
     assert!(feed.0 <= STEP + 1e-3, "{label}: {:.3} mm deep, {}; notes {:?}", feed.0, feed.1, t.notes);
     assert!(rapid.0 <= 1e-3, "{label}: rapid {:.3} mm into stock, {}; notes {:?}", rapid.0, rapid.1, t.notes);
 }
@@ -173,6 +185,24 @@ fn an_arc_of_a_later_band_steps_down_where_no_arc_opened_its_lane() {
     }
 }
 
+/// With stock carried over Top Z the first level is Top Z itself, so a second
+/// band can start one stepdown under it (7.848 mm deep before at Z28, 14.848
+/// mm at Z35).
+#[test]
+fn under_carried_stock_the_arc_of_the_second_band_steps_down_too() {
+    for (stock, planes) in [(28.0, &[25.0, 20.0, 15.0, 10.0, 5.0, 0.0][..]), (30.0, &[25.0, 20.0, 15.0, 10.0, 5.0, 0.0]), (35.0, &[30.0, 25.0, 20.0, 15.0, 10.0, 5.0, 0.0])] {
+        let mut p = params(Entry3D::Plunge, Some(Entry3D::Arc));
+        (p.clearance_z, p.retract_z) = (stock + 10.0, stock + 5.0);
+        p.links.approach.stock_top = Some(stock);
+        p.links.approach.material_top = Some(stock);
+        for (word, t) in paths(10.0, 22.0, &p) {
+            let label = format!("{word} carried Z{stock}");
+            assert_safe_under(&label, &t, stock);
+            assert_eq!(tower_arcs(&t), planes, "{label}: {:?}", t.notes);
+        }
+    }
+}
+
 /// A lane that an arc of the first band opened gets no extra arc.
 #[test]
 fn an_open_lane_gets_one_arc_for_each_level() {
@@ -191,6 +221,24 @@ fn an_open_lane_gets_one_arc_for_each_level() {
 fn the_other_transitions_keep_one_stepdown() {
     for transition in [None, Some(Entry3D::Plunge), Some(Entry3D::Ramp), Some(Entry3D::Helix)] {
         for (word, t) in paths(10.0, 18.0, &params(Entry3D::Plunge, transition)) {
+            assert_safe(&format!("{word} {transition:?}"), &t);
+        }
+    }
+}
+
+/// The entry Arc has the lane too, with another transition: under the level
+/// link Keep down the tower opens the second band, and the base's step moves
+/// the start of its ring to a place where no arc ran (9.675 mm deep before).
+#[test]
+fn the_entry_arc_of_a_later_band_steps_down_with_another_transition() {
+    let shift = |q: Point3| Point3::new(q.x, q.y - 7.0, q.z);
+    let mut f = stepped(TOWER_X, &[(20.0, TOP)]);
+    let n = f.len();
+    f.extend(stepped(-17.0, &[(12.0, 18.0), (8.0, TOP)]).iter().map(|t| Triangle::new(shift(t.a), shift(t.b), shift(t.c))));
+    for transition in [Entry3D::Plunge, Entry3D::Ramp, Entry3D::Helix] {
+        let mut p = params(Entry3D::Arc, Some(transition));
+        p.links.level = Link::KeepDown;
+        for (word, t) in paths_of(&f, n, &p) {
             assert_safe(&format!("{word} {transition:?}"), &t);
         }
     }

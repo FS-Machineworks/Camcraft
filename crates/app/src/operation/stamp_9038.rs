@@ -13,14 +13,15 @@ use super::{ChainSide, OpParams};
 use crate::machining2d::Side;
 use crate::machining3d::Entry3D;
 
-/// Whether an older build could post the deep arc: the transition Arc, and a
-/// ring that can be cut on the wall side.
+/// Whether an older build could post the deep arc: the transition Arc, or the
+/// entry Arc (the first ring of each depth band enters by it), and a ring that
+/// can be cut on the wall side.
 fn applies(params: &OpParams) -> bool {
     let OpParams::Contour { entry, links, side, chain_overrides, .. } = params else {
         return false;
     };
     let wall = *side != Side::Inside || chain_overrides.iter().any(|o| o.side == Some(ChainSide::Outside));
-    wall && links.arm(*entry) == Entry3D::Arc
+    wall && (*entry == Entry3D::Arc || links.arm(*entry) == Entry3D::Arc)
 }
 
 /// Write the #9038 salt into `h` where [`applies`] holds.
@@ -62,6 +63,13 @@ mod tests {
             (links.transition, *entry) = (None, Entry3D::Arc);
         }
         assert!(salted(&follows), "the transition follows the entry");
+        for arm in [Entry3D::Plunge, Entry3D::Ramp, Entry3D::Helix] {
+            let mut enters = contour(arm, Side::Outside);
+            if let OpParams::Contour { entry, .. } = &mut enters {
+                *entry = Entry3D::Arc;
+            }
+            assert!(salted(&enters), "entry Arc, transition {arm:?}: the first ring of each band enters by the arc");
+        }
         assert!(!salted(&seed_params(OpType::Pocket.ordinal())), "another kind keeps its stamp");
     }
 
