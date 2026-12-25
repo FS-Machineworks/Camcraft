@@ -240,3 +240,28 @@ fn a_waiting_mode_does_not_ask_again_for_an_operation_that_failed() {
     assert!(!state.pending.iter().any(|c| matches!(c, CommandKind::GenerateOperation(n) if n == "Finish")), "asked again");
     assert!(state.sim.is_some() && state.status.contains("Finish is left out"), "{}", *state.status);
 }
+
+/// A mode waits while the path of its operation is being made, also when no
+/// command of it is queued any more.
+#[test]
+fn a_mode_waits_while_a_path_is_made() {
+    let mut state = typed();
+    state.discard_page_edits();
+    let (tx, rx) = std::sync::mpsc::channel();
+    state.gen_jobs.run_with("Rough", rx);
+    state.op_page.then = Some((vec!["Rough".to_owned()], Mode::Simulate));
+    state.start_waiting_mode();
+    assert!(state.sim.is_none() && state.op_page.then.is_some(), "it waits: {}", *state.status);
+    drop(tx);
+}
+
+/// A kept draft whose history step is gone is dropped.
+#[test]
+fn a_kept_draft_of_a_step_that_is_gone_is_dropped() {
+    let mut state = two_pockets();
+    open(&mut state, "Rough");
+    state.op_page.deleted.insert(9_999, state.op_ui.clone());
+    state.keep_deleted_draft(None);
+    assert!(state.op_page.deleted.is_empty(), "{:?}", state.op_page.deleted.keys().collect::<Vec<_>>());
+}
+

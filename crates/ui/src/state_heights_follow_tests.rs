@@ -15,6 +15,12 @@ const TOOL: &str = "EM-0600-4FL";
 /// A pocket with `fixed` of its heights typed as values.
 fn pocketed(fixed: bool) -> State {
     let mut state = State::new();
+    fill(&mut state, fixed);
+    state
+}
+
+/// The tool, the stock, the pocket and the zero 60, in the open document.
+fn fill(state: &mut State, fixed: bool) {
     let world = &state.world;
     let tool = catalog().into_iter().find(|(n, _)| *n == TOOL).map(|(_, t)| t).expect("catalog tool");
     state.history.execute(world, AddTool::new(world, TOOL, tool).expect("tool"));
@@ -27,8 +33,7 @@ fn pocketed(fixed: bool) -> State {
     }
     state.history.execute(world, CreateOperation::new(world, "Pocket1", TOOL, SrcRef::Stock, params).expect("pocket"));
     state.doc_version += 1;
-    zero(&mut state, 60.0);
-    state
+    zero(state, 60.0);
 }
 
 fn run(state: &mut State, command: CommandKind) {
@@ -82,4 +87,18 @@ fn the_radii_of_a_rotary_operation_are_no_planes() {
         zero(&mut state, 80.0);
         assert!(!state.status.contains("in the part"), "{kind:?}: {}", *state.status);
     }
+}
+
+/// Another document has its own zeros: switching to it says nothing of a move.
+#[test]
+fn another_document_with_another_zero_says_nothing() {
+    let mut state = pocketed(true);
+    let first = state.document_id();
+    run(&mut state, CommandKind::NewDocument);
+    fill(&mut state, true);
+    zero(&mut state, 80.0);
+    assert!(!state.status.contains("in the part"), "{}", *state.status);
+    assert!(state.activate_document(first));
+    run(&mut state, CommandKind::Select(None));
+    assert!(!state.status.contains("in the part"), "{}", *state.status);
 }
