@@ -88,6 +88,7 @@ mod contour_dive_open;
 mod contour_entry;
 mod contour_entry_arc;
 mod contour_link;
+mod contour_new_column;
 mod contour_limit;
 mod contour_tab_hop;
 mod contour_tab_ride;
