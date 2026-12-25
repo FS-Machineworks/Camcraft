@@ -261,11 +261,13 @@ pub enum PostWarningKind {
     FixtureClearance,
     /// A keyless drill chuck holds a tool that cuts sideways.
     DrillChuck,
+    /// #8830: a work-offset probe expects a stated stock above the stock that its setup was made from.
+    StatedStock,
 }
 
 impl PostWarningKind {
     /// Every kind, in the order a post reports them.
-    pub const ALL: [Self; 7] = [Self::PostMismatch, Self::ExampleCondition, Self::YawBake, Self::ChipLoad, Self::FixtureSeat, Self::FixtureClearance, Self::DrillChuck];
+    pub const ALL: [Self; 8] = [Self::PostMismatch, Self::ExampleCondition, Self::YawBake, Self::ChipLoad, Self::FixtureSeat, Self::FixtureClearance, Self::DrillChuck, Self::StatedStock];
 
     /// The stable name that a client reads (`kind`).
     #[must_use]
@@ -278,6 +280,7 @@ impl PostWarningKind {
             Self::FixtureSeat => "fixture_seat_not_checked",
             Self::FixtureClearance => "fixture_clearance",
             Self::DrillChuck => "drill_chuck",
+            Self::StatedStock => crate::setup_stock_copy::STATED_STOCK,
         }
     }
 }
@@ -285,8 +288,9 @@ impl PostWarningKind {
 /// The non-blocking warnings of one written file and the kind of each, in
 /// the order that every post reports them: the post that differs from the
 /// machine's, the EXAMPLE condition rows, the baked yaw of each setup, the
-/// chip load pairs (#8143), the seats that were not checked (#8305), and any
-/// fixture clearance below threshold (#7223).
+/// chip load pairs (#8143), the seats that were not checked (#8305), any
+/// fixture clearance below threshold (#7223), the drill chucks, and the probes
+/// on a stated stock (#8830).
 pub(super) fn posted_warnings(
     mismatch: Option<String>,
     notices: Vec<String>,
@@ -295,6 +299,7 @@ pub(super) fn posted_warnings(
     seat: Vec<String>,
     clearance: Vec<String>,
     chucks: Vec<String>,
+    stated: Vec<String>,
 ) -> (Vec<String>, Vec<PostWarningKind>) {
     let mut out = (Vec::new(), Vec::new());
     let parts = [
@@ -305,6 +310,7 @@ pub(super) fn posted_warnings(
         (PostWarningKind::FixtureSeat, seat),
         (PostWarningKind::FixtureClearance, clearance),
         (PostWarningKind::DrillChuck, chucks),
+        (PostWarningKind::StatedStock, stated),
     ];
     for (kind, texts) in parts {
         for text in texts {

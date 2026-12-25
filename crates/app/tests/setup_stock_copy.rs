@@ -28,6 +28,9 @@ use camcraft_app::stock::StockShape;
 use camcraft_app::tools::catalog;
 use camcraft_app::world::new_world;
 
+#[path = "setup_stock_copy/chain.rs"]
+mod chain;
+
 const TOOL: &str = "EM-0400-2FL";
 
 fn face(cut_z: f64) -> OpParams {
@@ -304,12 +307,16 @@ fn an_old_copy_in_a_setup_without_an_operation_holds_the_setup_that_stands_on_it
 }
 
 #[test]
-fn an_old_copy_stays_held_with_an_operation_in_a_setup_before() {
+fn a_cut_in_a_setup_before_brings_the_real_block_past_the_old_copy() {
     for clearance in [30.0, 65.0] {
-        let (world, mut h) = standing(Some(19.5), clearance);
-        first_stock(&world, &mut h, 40.0);
-        assert!(posting::post_setup_unwritten(&world).is_err(), "a Face in Setup1");
-        assert_eq!(held(&world).len(), 1, "{:?}", held(&world));
+        // Face1 is right for the block of 40. Face3 goes to Z19 in one step.
+        let (world, mut h) = standing(None, clearance);
+        set_stock(&world, &mut h, "Setup1", square(40.0), 0.0);
+        face_from(&world, &mut h, "Setup1", "Face1", 39.5, 80.0);
+        h.execute(&world, RegenerateProgram::new(&world));
+        assert!(held(&world).is_empty(), "the copy is not in the way of the real block: {:?}", held(&world));
+        let why = posting::post_setup_unwritten(&world).expect_err("Face3 is in the block of 40");
+        assert!(why.contains("Face3") && !why.contains("Face1"), "the checks judge Face3 on the real block: {why}");
 
         let (world, mut h) = standing(None, clearance);
         face_from(&world, &mut h, "Setup2", "Face2", 19.5, clearance);

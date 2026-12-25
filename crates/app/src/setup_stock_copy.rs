@@ -17,10 +17,14 @@
 //! - **The copy that a setup stands on is judged** (#8830), not only its own
 //!   one: a setup that takes what the one before it leaves is planned on the
 //!   block of the setup where that carry starts, with or without an operation.
+//!   A cut in an earlier setup of the same hold brings the real block instead:
+//!   the simulation reads that one, so the copy between holds nothing.
 //! - **Only missing material holds the post.** A copy that is larger than
 //!   the source stock is the safe side for a path. It is not for the touch of
 //!   "Probe work offset" (#8830): a touch that expects the stock above the
-//!   source stock sets the offset wrong, so it holds the post too.
+//!   source stock sets the offset wrong, so it holds the post too. Above a
+//!   stock that the user stated, that touch gets a note with both heights: the
+//!   stated stock can be a different piece.
 //! - **The blocks are compared, not what the cuts leave.** Material that
 //!   the source setup removes does not reduce its block here. The way out is
 //!   to state the stock of the setup, or to take what the earlier one leaves.
@@ -33,15 +37,20 @@ use flecs_ecs::prelude::World;
 use crate::commands::setup_probe::find_setup_probe;
 use crate::geometry::{Point3, Triangle, quat_rotate_point, transform_point};
 use crate::model;
+use crate::posting::GateWarning;
 use crate::schema::Location;
 use crate::setup;
 use crate::setup_align;
 use crate::setup_stock::{self, StockSource};
 use crate::stock::StockShape;
+use crate::tools::ToolKind;
 
 /// The least missing length that holds the post, mm: under the output
 /// resolution of a post, over the snap of a turned block (1e-6 mm).
 const TOL: f64 = 1e-3;
+
+/// The kind of the note of [`warnings`].
+pub(crate) const STATED_STOCK: &str = "probe_on_stated_stock";
 
 /// The problem of each setup of the program that stands on an unedited copy
 /// of a stock that is larger now, or whose work-offset probe expects such a
@@ -49,25 +58,18 @@ const TOL: f64 = 1e-3;
 /// one for each such probe.
 #[must_use]
 pub fn program_problems(world: &World) -> Vec<String> {
-    let mut seen: Vec<String> = Vec::new();
     // Each stock setup judged, and whether its copy holds the post.
     let mut judged: Vec<(String, bool)> = Vec::new();
     let mut out = Vec::new();
-    for (_, e) in setup::operation_order(world) {
-        let Some(op) = model::operation_of(world, &e).filter(|op| !op.suppressed) else {
-            continue;
-        };
-        let Some(name) = setup::effective(world, op.setup.as_deref()) else {
-            continue;
-        };
-        if seen.contains(&name) {
-            continue;
-        }
+    for (name, cut) in program_setups(world) {
         let stands = stands_on(world, &name);
         let held = if let Some((_, held)) = judged.iter().find(|(s, _)| *s == stands) {
             *held
         } else {
-            let why = problem(world, &stands, &name);
+            // The simulation carries the real block on from a cut before the
+            // copy. A setup that cuts on its own copy is judged always (#8078).
+            let carried = stands != name && same_block_before(world, &stands).iter().any(|s| cut.contains(s));
+            let why = if carried { None } else { problem(world, &stands, &name) };
             judged.push((stands.clone(), why.is_some()));
             let held = why.is_some();
             out.extend(why);
@@ -76,7 +78,45 @@ pub fn program_problems(world: &World) -> Vec<String> {
         if !held {
             out.extend(probe_problem(world, &stands, &name));
         }
-        seen.push(name);
+    }
+    out
+}
+
+/// Each setup of the program in its order, with the setups that cut before it.
+fn program_setups(world: &World) -> Vec<(String, Vec<String>)> {
+    let mut out: Vec<(String, Vec<String>)> = Vec::new();
+    let mut cut: Vec<String> = Vec::new();
+    for (_, e) in setup::operation_order(world) {
+        let Some(op) = model::operation_of(world, &e).filter(|op| !op.suppressed) else {
+            continue;
+        };
+        let Some(name) = setup::effective(world, op.setup.as_deref()) else {
+            continue;
+        };
+        if out.iter().all(|(seen, _)| *seen != name) {
+            out.push((name.clone(), cut.clone()));
+        }
+        // The simulation starts at the first cut: a probe removes no stock.
+        let tool = model::find_by_name(world, &op.tool).and_then(|t| model::tool_of(world, &t));
+        if tool.is_some_and(|t| !matches!(t.kind, ToolKind::Probe | ToolKind::Torch | ToolKind::Wire)) && !cut.contains(&name) {
+            cut.push(name);
+        }
+    }
+    out
+}
+
+/// The setups before `name` that hold the same block, the nearest one first. A
+/// setup with its own stock in a different hold takes a new block (#320), so
+/// what stands before it is a different piece.
+fn same_block_before(world: &World, name: &str) -> Vec<String> {
+    let mut out = Vec::new();
+    let mut at = name.to_owned();
+    while let Some(before) = setup_stock::previous(world, &at) {
+        if setup_stock::effective(world, &at) == Some(StockSource::Own) && !setup_stock::same_hold(world, &before, &at) {
+            break;
+        }
+        out.push(before.clone());
+        at = before;
     }
     out
 }
@@ -104,21 +144,14 @@ fn is_copy(world: &World, name: &str) -> bool {
 
 /// Why the touch of the work-offset probe of `user` expects the copy in
 /// `name` where the source stock has no material, if it does. The generated
-/// path is read, so a probe that aims at what the earlier cuts leave passes.
+/// path is read, so a probe that aims at what the earlier cuts leave passes. A
+/// new block in a different hold is not the piece of the source stock.
 fn probe_problem(world: &World, name: &str, user: &str) -> Option<String> {
     if !is_copy(world, name) {
         return None;
     }
-    let from = source_setup(world, name)?;
-    let probe = find_setup_probe(world, user)?;
-    let e = model::find_by_name(world, &probe)?;
-    if model::operation_of(world, &e)?.suppressed {
-        return None;
-    }
-    // Without a path the program does not post: the freshness law holds it.
-    let touch = model::with_toolpath(world, &e, |t| {
-        t.path.probes.first().and_then(|p| t.path.moves.get(p.index)).map(|m| m.to)
-    })??;
+    let from = source_setup(world, name).filter(|from| same_block_before(world, name).contains(from))?;
+    let (probe, touch) = touch_of(world, user)?;
     let what = match (top_at(world, name, user, touch), top_at(world, &from, user, touch)) {
         (Err(why), _) | (_, Err(why)) => format!("the two stocks cannot be compared ({why})"),
         // The copy is no higher there, so it does not move the touch.
@@ -131,6 +164,54 @@ fn probe_problem(world: &World, name: &str, user: &str) -> Option<String> {
          stock of setup '{from}', but {what} - the probe sets a wrong work offset or finds nothing: set the stock of \
          '{name}' again, or let it take what the setup before it leaves behind"
     ))
+}
+
+/// The work-offset probe of `user` and the point where its path expects the
+/// stock. `None` for a suppressed probe, and without a path: such a program
+/// does not post, the freshness law holds it.
+fn touch_of(world: &World, user: &str) -> Option<(String, Point3)> {
+    let probe = find_setup_probe(world, user)?;
+    let e = model::find_by_name(world, &probe)?;
+    if model::operation_of(world, &e)?.suppressed {
+        return None;
+    }
+    let touch = model::with_toolpath(world, &e, |t| {
+        t.path.probes.first().and_then(|p| t.path.moves.get(p.index)).map(|m| m.to)
+    })??;
+    Some((probe, touch))
+}
+
+/// The work-offset probes that expect a stock that the user stated, where the
+/// stock that its setup was made from is lower in the same hold (#8830). The
+/// two can be different pieces, so this is a note and holds nothing.
+pub(crate) fn warnings(world: &World) -> Vec<GateWarning> {
+    program_setups(world).into_iter().filter_map(|(user, _)| stated_note(world, &user)).collect()
+}
+
+/// [`warnings`] as lines, of the operations `ops` or of all.
+#[must_use]
+pub fn texts(world: &World, ops: Option<&[String]>) -> Vec<String> {
+    let of = |w: &GateWarning| ops.is_none_or(|o| o.contains(&w.op));
+    warnings(world).into_iter().filter(of).map(|w| format!("{}: {}", w.op, w.message)).collect()
+}
+
+fn stated_note(world: &World, user: &str) -> Option<GateWarning> {
+    let (probe, touch) = touch_of(world, user)?;
+    let stands = stands_on(world, user);
+    let stated = if is_copy(world, &stands) { source_setup(world, &stands)? } else { stands };
+    let from = source_setup(world, &stated).filter(|from| same_block_before(world, &stated).contains(from))?;
+    let top = top_at(world, &from, user, touch).ok()?;
+    if top.is_some_and(|top| touch.z <= top + TOL) {
+        return None;
+    }
+    let there = top.map_or_else(|| "has no material there".to_owned(), |top| format!("ends at Z {} there", length(top)));
+    let message = format!(
+        "'Probe work offset' of setup '{user}' expects the stock that you set in setup '{stated}' at Z {}, but the \
+         stock of setup '{from}' {there} - if the two are the same piece, the probe sets a wrong work offset: set the \
+         stock of '{stated}' again",
+        length(touch.z)
+    );
+    Some(GateWarning { op: probe, kind: STATED_STOCK, message })
 }
 
 /// The highest Z of the block of setup `of` over the X and Y of `p`, in the
