@@ -27,8 +27,9 @@ The columns:
   value of it changes the path) or `not wired` (no V2 planner of the kind
   is on `main`).
 - **What V2 does**: the values that V2 plans and the values that it refuses.
-- **Law, test or code**: the code of the refusal (file and line) or a test
-  that reads the parameter on V2, or `-` for a row that is `not wired`.
+- **Law, test or code**: the code of the refusal (file and line, or its
+  function, as `v2::face::check`) or a test that reads the parameter on V2,
+  or `-` for a row that is `not wired`.
 - **Issue**: the open issue that plans the rest. A row that V2 does not
   plan always names one.
 
@@ -44,8 +45,8 @@ The test `crates/app/tests/view_prefs/v2_parity.rs` (binary
 - a row of the 2D Contour job inputs is missing or new: the test keeps
   the list of the inputs;
 - a row has no state, or a record that is not a file and line range that
-  exists, or a test that exists (`module::name`, a `fn name(` in that
-  module's file);
+  exists, or a test or function that exists (`module::name`, a `fn name(`
+  in that module's file);
 - a row that V2 does not plan names no issue;
 - the `picks` cell of the old planner does not match `KindInfo::pick()`,
   or a `stepover` or `optimal_load` cell does not match
@@ -243,13 +244,13 @@ V2 plans a Face of a box stock (the Stock as the source, zigzag rows, flat end m
 | `feed` | yes | planned | rows and stay-down connectors | `planner_compare_face_cases::the_matrix_of_valid_jobs_is_clean_by_the_measure` | #4885 |
 | `plunge_feed` | yes | planned | each descent (the converter feeds it from the clearance plane, #8782) | `planner_compare_face_cases::the_matrix_of_valid_jobs_is_clean_by_the_measure` | #4885 |
 | `climb` | yes | planned | both first directions | `planner_compare_face_cases::the_matrix_of_valid_jobs_is_clean_by_the_measure` | #4885 |
-| `blend_turns` | yes | refused by name | sharp turns only | motion face_v2.rs:82-84 | #4885 |
-| `blend_radius` | yes | ignored | read only with blends, which V2 refuses | motion face_v2.rs:82-84 | #4885 |
-| `holes` | yes | partly planned | Lift over on a box with no hole; the other two are refused | motion face_v2.rs:85-87 | #4885 |
-| `tilt` | yes | refused by name | upright only | app v2/face.rs:69 | #4885 |
-| `picks` | yes | partly planned | equal steps are planned; a start or exit pick is refused | app v2/face.rs:75 | #4885 |
+| `blend_turns` | yes | refused by name | sharp turns only | `face_v2::supported` | #4885 |
+| `blend_radius` | yes | ignored | read only with blends, which V2 refuses | `face_v2::supported` | #4885 |
+| `holes` | yes | partly planned | Lift over on a box with no hole; the other two are refused | `face_v2::supported` | #4885 |
+| `tilt` | yes | refused by name | upright only | `v2::face::check` | #4885 |
+| `picks` | yes | partly planned | equal steps are planned; a start or exit pick is refused | `v2::face::check` | #4885 |
 
-Inputs of the job that are not fields: a model outline, a picked face or chain, a DXF source, round bar stock, stock made from a model, stock carried from an earlier setup, Boundary settings, 'Do not touch' items, a rotated WCS, an earlier operation that cuts the stock and steel in the reach of the rows are refused by name (app v2/face.rs:64-86; the unit test `each_job_value_that_v2_does_not_plan_is_refused_by_name` of that file).
+Inputs of the job that are not fields: a model outline, a picked face or chain, a DXF source, round bar stock, stock made from a model, stock carried from an earlier setup, Boundary settings, 'Do not touch' items, a rotated WCS, an earlier operation that cuts the stock and steel in the reach of the rows are refused by name (`v2::face::check`; the unit test `each_job_value_that_v2_does_not_plan_is_refused_by_name` of that file).
 
 ## Circular
 
