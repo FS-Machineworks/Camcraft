@@ -122,7 +122,9 @@ pub(crate) fn largest(walls: &Region, path: &Toolpath, r: f64) -> (f64, Point2) 
                 worst = (deg, at);
             }
         }
-        cleared.push((z, track));
+        // A move that goes down or up is on the floor at its lower end only.
+        let low = if m.from.z < m.to.z { track.at(0.0).0 } else { track.at(1.0).0 };
+        cleared.push(if planar { (z, track) } else { (z.min(m.from.z), Track::Line(low, low)) });
     }
     worst
 }

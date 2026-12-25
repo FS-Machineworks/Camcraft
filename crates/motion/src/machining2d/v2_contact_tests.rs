@@ -125,3 +125,25 @@ fn an_arc_reads_as_its_chords() {
     let (arc, chords) = (read(true), read(false));
     assert!((arc - want).abs() < 1.5 && (chords - want).abs() < 2.0, "{arc}, {chords}, expected {want}");
 }
+
+/// A helix is on the floor at its end only: a cut across it before its flat
+/// circle takes the ramp that still stands, and after the circle nothing.
+#[test]
+fn a_helix_clears_the_floor_by_its_flat_circle_only() {
+    let walls = block(60.0, 40.0);
+    let c = Point2::new(30.0, 20.0);
+    let at = |x: f64, z: f64| Point3::new(c.x + x, c.y, z);
+    let read = |flat: bool| {
+        let mut b = PathBuilder::new(at(2.9, 0.0));
+        b.push_arc(MoveKind::Feed, at(-2.9, -1.0), Some(200.0), c, true);
+        b.push_arc(MoveKind::Feed, at(2.9, -2.0), Some(200.0), c, true);
+        if flat {
+            b.push_arc(MoveKind::Feed, at(-2.9, -2.0), Some(600.0), c, true);
+            b.push_arc(MoveKind::Feed, at(2.9, -2.0), Some(600.0), c, true);
+        }
+        b.push(MoveKind::Feed, at(-2.9, -2.0), Some(600.0));
+        largest(&walls, &b.finish(), R).0
+    };
+    assert!(read(false) > 170.0, "{}", read(false));
+    assert_eq!(read(true), 0.0);
+}
