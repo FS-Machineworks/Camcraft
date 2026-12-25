@@ -17,7 +17,7 @@ pub(super) const READS_THE_PAGE: [&str; 17] = [
 /// returns the document as it stands; the page's edits are not in it until
 /// they are applied.
 #[cfg(test)]
-const LEAVES_THE_PAGE: [&str; 195] = [
+const LEAVES_THE_PAGE: [&str; 197] = [
     "import_model", "get_job", "get_selection", "list_operation_types", "list_tool_catalog", "list_holder_library",
     "set_tool_holder", "add_tool", "edit_tool", "delete_tool", "export_tool_library", "import_tool_library",
     "set_stock", "add_operation", "edit_operation", "detect_holes", "detect_pockets", "delete_operation", "set_tool",
@@ -31,7 +31,7 @@ const LEAVES_THE_PAGE: [&str; 195] = [
     "place_setup_origin", "set_part_axes", "lay_part_on_points", "lay_part_on_face", "set_wcs_circle_centre",
     "set_operation_coolant", "set_wcs_from_features", "set_wcs_flip", "list_threads", "detect_threads",
     "replace_threads", "restore_threads", "duplicate_model", "delete_model", "move_model", "repair_model",
-    "create_model_group", "rename_model_group", "set_model_group_members", "delete_model_group", "move_model_to_group",
+    "create_model_group", "rename_model_group", "set_model_group_members", "delete_model_group", "move_model_to_group", "move_model_group", "rotate_model_group",
     "remove_model_from_group", "create_shared_geometry", "rename_shared_geometry", "delete_shared_geometry",
     "list_shared_geometries", "align_model_to_z_plane", "set_tilt_from_face", "set_model_link", "model_brep",
     "vouch_model_fidelity", "add_builtin_vise", "seat_fixture", "set_vise", "add_accessory", "set_accessory",
