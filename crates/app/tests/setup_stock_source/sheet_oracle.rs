@@ -26,7 +26,7 @@ enum Ops {
 }
 
 /// A coarse tool: the simulation takes its cell from it.
-const WIDE: &str = "EM-1000-4FL";
+pub(super) const WIDE: &str = "EM-1000-4FL";
 
 /// A cut: all over `z` in the frame of a setup is air.
 type Cut = (Location, f64);
@@ -96,7 +96,7 @@ fn extent(b: Block, cuts: &[Cut], to: Location) -> ([f64; 3], [f64; 3]) {
     (lo, hi)
 }
 
-fn probe() -> OpParams {
+pub(super) fn probe() -> OpParams {
     OpParams::Probe {
         clearance_z: Height::fixed(60.0),
         mode: ProbeMode::Face,
@@ -242,6 +242,9 @@ fn a_plate_is_right_or_not_known() {
 #[test]
 fn a_bar_is_right_or_not_known() {
     table(Block::Bar, &[[[0.0, 0.0, 30.0], [0.0; 3]]], &EACH);
+    // Turned over, each uncut bar has its number: Setup2 and Setup3, about X and about Y.
+    let over = [[[30.0, 0.0, 0.0]; 2], [[0.0, 45.0, 0.0]; 2]];
+    assert_eq!(table(Block::Bar, &over, &[Ops::None]), (4, 0));
 }
 
 #[test]
