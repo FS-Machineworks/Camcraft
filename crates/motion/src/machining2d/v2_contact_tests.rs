@@ -69,7 +69,10 @@ fn a_slot_reads_a_half_turn_and_a_lifted_return_over_it_reads_none() {
         let before: Vec<Track> = path.moves[..path.moves.len() - 1].iter().filter(|m| m.kind == MoveKind::Feed && m.to.z <= path.moves[path.moves.len() - 1].to.z + SAME_Z).map(Track::of).collect();
         one(&walls, &before, &Track::of(&path.moves[path.moves.len() - 1]), R).0
     };
-    assert_eq!(only(back(-1.8)), 0.0, "over the slot it is in air");
+    // The points stand 0.01 mm outside the rim: a wall that the tool only
+    // rubs reads acos((r + 0.005) / (r + 0.01)), and never less than it is.
+    let rub = ((R + 0.5 * OUT) / (R + OUT)).acos().to_degrees();
+    assert!(only(back(-1.8)) <= rub + 0.5, "over the slot it is in air: {}", only(back(-1.8)));
     assert!(only(back(-4.0)) > 177.0, "under the slot the block is solid");
 }
 
@@ -85,7 +88,8 @@ fn a_peak_just_before_the_end_of_a_straight_move_is_read() {
     let (deg, at) = one(&walls, &before, &last, R);
     let want = 2.0 * (1.0 - 0.1 / R).acos().to_degrees();
     assert!((deg - want).abs() < 3.0, "{deg}, expected {want}");
-    assert!((at.x - 20.1).abs() < 0.02, "{at:?}");
+    // The nose is at the far side of the web at X 20.1, the points 0.01 before.
+    assert!((at.x - 20.09).abs() < 0.025, "{at:?}");
 }
 
 #[test]

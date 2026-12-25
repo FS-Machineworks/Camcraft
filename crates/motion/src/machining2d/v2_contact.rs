@@ -18,7 +18,8 @@ use crate::geo2d::{Point2, Region, point_segment_distance};
 use crate::geometry::Point3;
 
 /// How far (mm) outside the rim the points stand: thinner material than this
-/// is rounding and no cut.
+/// is rounding and no cut. A wall that the tool only rubs reads a few degrees
+/// (3.3 for a radius of 3 mm), so the reading errs to the high side.
 const OUT: f64 = 0.01;
 /// The points on the front half of the rim: half a degree each.
 const RIM: usize = 360;
