@@ -39,7 +39,10 @@ pub(crate) const STATE: usize = 8;
 pub(crate) const STAR: usize = 9;
 
 /// The source segments of the Library page, in the order of `Browse::source`.
-pub(crate) const SOURCES: [&str; 5] = ["All", "Shipped", "My tools", "In project", "Favourites"];
+pub(crate) const SOURCES: [&str; 5] = ["All", "Shipped", MINE, "In project", "Favourites"];
+/// The name of the user's own library, and the mark of its tools in a list.
+/// The State column has words of its own, and they go by the name of a tool.
+pub(crate) const MINE: &str = "My tools";
 pub(crate) const ALL: usize = 0;
 pub(crate) const SHIPPED: usize = 1;
 pub(crate) const MY_TOOLS: usize = 2;
@@ -61,6 +64,8 @@ pub struct Row {
     /// Its id in the favourites; empty on the document's page.
     id: String,
     favorite: bool,
+    /// [`MINE`] for a tool of the user: a shipped tool can have its name.
+    note: &'static str,
     icon: Icon,
     pub cells: [String; 10],
 }
@@ -86,6 +91,9 @@ impl ListRow for Row {
     }
     fn hover(&self) -> &str {
         self.cells.get(KIND).map_or("", String::as_str)
+    }
+    fn note(&self) -> &str {
+        self.note
     }
     fn glyph(&self, ui: &mut egui::Ui) {
         tool_icons::glyph(ui, self.icon);
@@ -227,6 +235,7 @@ fn row(index: usize, r: &ToolRow, used: &[(String, usize)], u: Unit) -> Row {
         name: r.name.clone(),
         id: String::new(),
         favorite: false,
+        note: if r.mine { MINE } else { "" },
         icon: tool_icons::catalog_row_icon(t),
         cells: [
             number,

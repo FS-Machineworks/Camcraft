@@ -9,7 +9,7 @@
 //! Provenance: our own glue over the SolidCraft kit's `Table` and icon
 //! painter (flow v2 design 2.1 and 6.1); no HSMWorks material involved.
 
-use egui::{Align, Rect, Sense, Ui, Vec2};
+use egui::{Align, Layout, Rect, Sense, Ui, Vec2};
 use solidcraft_ui_kit::icons::paint_ink;
 use solidcraft_ui_kit::{Table, Text, text};
 
@@ -21,6 +21,8 @@ const SIDE: f32 = 16.0;
 const OFF_OPACITY: f32 = 0.45;
 /// A refused row stands back.
 const REFUSED_OPACITY: f32 = 0.55;
+/// The note stands behind the name.
+const NOTE_OPACITY: f32 = 0.8;
 /// The words of a star (the cell's hover and the detail card's button).
 pub(crate) const ADD: &str = "Add to favourites";
 pub(crate) const REMOVE: &str = "Remove from favourites";
@@ -41,6 +43,11 @@ pub(crate) trait ListRow {
     fn refused(&self) -> bool;
     /// The hover words of the name cell (where the entry comes from).
     fn hover(&self) -> &str;
+    /// A word at the right end of the name cell that tells the entry from
+    /// another one of the same name; empty: none.
+    fn note(&self) -> &str {
+        ""
+    }
     /// The entry's glyph, drawn before its name (a tool's kind).
     fn glyph(&self, _ui: &mut Ui) {}
 }
@@ -125,11 +132,9 @@ fn row<R: ListRow>(ui: &mut Ui, table: &mut Table<'_>, r: &R, (shown, marks): (&
                     ui.multiply_opacity(REFUSED_OPACITY);
                 }
                 if column == marks.name {
-                    r.glyph(ui);
-                }
-                let cell = text(ui, r.cell(column), Text::Inline);
-                if column == marks.name {
-                    cell.on_hover_text(r.hover());
+                    name_cell(ui, r, column);
+                } else {
+                    text(ui, r.cell(column), Text::Inline);
                 }
             });
         }
@@ -144,6 +149,28 @@ fn row<R: ListRow>(ui: &mut Ui, table: &mut Table<'_>, r: &R, (shown, marks): (&
         hit.assign = Some(r.index());
     }
     response
+}
+
+/// The name cell: the glyph and the name, and the entry's note at the right
+/// end. The note takes its room first, so a long name is cut, never the note.
+fn name_cell<R: ListRow>(ui: &mut Ui, r: &R, column: usize) {
+    let name = |ui: &mut Ui| {
+        r.glyph(ui);
+        text(ui, r.cell(column), Text::Inline).on_hover_text(r.hover());
+    };
+    if r.note().is_empty() {
+        return name(ui);
+    }
+    ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+        ui.scope(|ui| {
+            ui.multiply_opacity(NOTE_OPACITY);
+            text(ui, r.note(), Text::Inline);
+        });
+        ui.with_layout(Layout::left_to_right(Align::Center), |ui| {
+            ui.set_clip_rect(ui.clip_rect().intersect(ui.max_rect()));
+            name(ui);
+        });
+    });
 }
 
 /// The star cell of row `index`. Returns whether it was clicked. The cell
