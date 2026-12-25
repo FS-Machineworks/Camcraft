@@ -1,5 +1,5 @@
-//! The Tool library's Remove menu and keys share a question for an unused
-//! tool. A tool still in use must remain present, with the operations named.
+//! The Tool library's Remove asks by name before it deletes a tool of the
+//! document, in one undo step; an operation that used the tool is blocked.
 //! Gate map: covers ui::egui_app::tool_library_dialog, ui::egui_app::kit_prompt,
 //! ui::egui_app::tool_settings, ui::state.
 //! Provenance: our own structural tests over the AccessKit tree and the
