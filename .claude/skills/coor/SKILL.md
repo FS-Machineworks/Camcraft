@@ -541,7 +541,9 @@ coor digest --riders --author <login>                              # PRs that pa
 - If you do not do the job (you are not independent, it is above your
   capacity, a hold, or the PR needs no review now): release the lease
   (`coor lease release file:pr/<N> --reason "refused: <reason>"`) and send
-  `coor send "STATUS: refused #<N> <reason>"`. `--take` gives the same PR
+  the refusal to the coordinator: `coor send --to <coordinator> "STATUS:
+  refused #<N> <reason>"` (`agent-startup`, step 10: who `<coordinator>`
+  is). `--take` gives the same PR
   again (agent-swarm#590). So read the list without `--take` and take the
   next PR: `coor lease take file:pr/<M> --pr <M>`.
 - `--riders` lists the PRs of one author that it reads as ready for the
