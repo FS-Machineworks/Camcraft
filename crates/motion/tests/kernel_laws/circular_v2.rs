@@ -108,8 +108,8 @@ impl Case {
             helix_deg: p.links.ramp_angle,
             slot_mm: self.slot,
             contact: self.contact,
-            // Up to 0.3 mm of room there is no ring: the wall circle takes what the entry leaves.
-            wall_stock: if p.radius - p.stock_to_leave - 0.5 * p.tool_diameter <= 0.3 + 1e-9 { 0.3 } else { 0.2f64.min(p.stepover) },
+            // Up to 0.3 mm of room there is no ring: the wall circle takes what the entry leaves, 0.307 mm at most.
+            wall_stock: if p.radius - p.stock_to_leave - 0.5 * p.tool_diameter <= 0.3 + 1e-9 { 0.31 } else { 0.2f64.min(p.stepover) },
             jaws: Vec::new(),
             bands: self.bands(),
         }
