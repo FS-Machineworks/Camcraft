@@ -119,7 +119,7 @@ pub(crate) fn header(ui: &mut Ui, face: &Face) -> Option<Ask> {
     let _s = crate::frame_cost::span(HEADER_SPAN);
     let mut ask = None;
     ui.horizontal(|ui| {
-        if face.has_back() && button(ui, BACK).on_hover_text("back to the list; an unapplied draft is dropped").clicked() {
+        if face.has_back() && button(ui, BACK).on_hover_text("back to the list; it asks first while a change is not applied").clicked() {
             ask = Some(Ask::Back);
         }
         match face {

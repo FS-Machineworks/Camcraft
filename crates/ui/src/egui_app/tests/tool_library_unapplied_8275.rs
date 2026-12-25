@@ -23,6 +23,9 @@ mod more;
 // Round 2: the holder re-read after a body or stack lands, the doors.
 #[path = "tool_library_unapplied_8275_sfa.rs"]
 mod sfa;
+// Review of #8822: each way out, from each page, with each kind of edit.
+#[path = "tool_library_ways_out.rs"]
+mod ways_out;
 
 const TOOL: &str = "EM-0600-4FL";
 fn open_tool(h: &H) -> Option<String> {

@@ -33,6 +33,7 @@ pub(super) fn ask(state: &mut State, to: ToolLeave) {
         if *start == format!("{:?}", e.draft) {
             go(state, to);
         } else {
+            state.show_library_page(LibraryPage::Tools);
             state.refuse(ErrorScope::Tool, "the new tool is not in the document yet: Add tool or Cancel first".to_owned());
         }
         return;
@@ -45,6 +46,7 @@ pub(super) fn ask(state: &mut State, to: ToolLeave) {
         return;
     }
     if let Some(why) = tool_refusal(state) {
+        state.show_library_page(LibraryPage::Tools);
         state.refuse(ErrorScope::Tool, why);
         return;
     }
@@ -65,7 +67,10 @@ pub(super) fn settle(state: &mut State) {
         return;
     }
     let to = state.tool_library.as_mut().and_then(|v| v.leave.take());
-    if !refused && let Some((to, _)) = to {
+    if refused {
+        // The editor stays, and with it the page that shows the reason.
+        state.show_library_page(LibraryPage::Tools);
+    } else if let Some((to, _)) = to {
         go(state, to);
     }
 }

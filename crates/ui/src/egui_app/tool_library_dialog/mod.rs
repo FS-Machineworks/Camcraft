@@ -124,21 +124,28 @@ fn page(ui: &mut Ui, state: &mut State) {
     }
 }
 
-/// Do what the frame was asked. Back and Cancel drop an unapplied draft,
-/// as the old way back did; Apply queues the same commands as before.
+/// Do what the frame was asked. No way out drops an edit without a word
+/// (#8275, review of #8822): leaving the tool editor applies its draft or
+/// stays (`leave`), from each page that stands over it too; the form of a
+/// holder or a component stays until Apply, Revert or Cancel.
 fn act(state: &mut State, face: &frame::Face, ask: frame::Ask) {
     use frame::{Ask, Face};
     match (ask, face) {
-        // The Holders page was opened from the tool editor: its draft stands.
-        (Ask::Source(ToolSource::Document), Face::List(LibraryPage::Holders, _)) if open_tool(state) => state.show_library_page(LibraryPage::Tools),
-        (Ask::Source(source), Face::List(LibraryPage::Holders, _)) if open_tool(state) => leave::ask(state, ToolLeave::Source(source)),
+        // A draft of a holder is neither lost nor written on the way out.
+        (Ask::Back | Ask::Close | Ask::Page(_) | Ask::Source(_), Face::UserHolder | Face::Component(_)) if component_edit::changed(state) => {
+            let (what, how) = if *face == Face::UserHolder { ("holder", "Revert") } else { ("component", "Cancel") };
+            state.refuse(crate::state::ErrorScope::Tool, format!("the {what} has changes that are not applied: Apply or {how} first"));
+        }
+        // The page was opened from the tool editor: its draft stands.
+        (Ask::Source(source), Face::List(LibraryPage::Holders, _) | Face::Whole(_) | Face::UserHolder | Face::Component(_)) if open_tool(state) => {
+            component_edit::close(state);
+            if source == ToolSource::Document { state.show_library_page(LibraryPage::Tools) } else { leave::ask(state, ToolLeave::Source(source)) }
+        }
         (Ask::Page(p), Face::Tool { .. }) => leave::ask(state, ToolLeave::Page(p)),
         (Ask::Source(source), Face::Tool { .. }) => leave::ask(state, ToolLeave::Source(source)),
         (Ask::Page(p), _) => {
             state.show_library_page(p);
-            if let Some(v) = state.tool_library.as_mut() {
-                v.component_edit = None;
-            }
+            component_edit::close(state);
         }
         (Ask::Source(source), _) => {
             state.show_library_page(LibraryPage::Tools);
@@ -148,10 +155,6 @@ fn act(state: &mut State, face: &frame::Face, ask: frame::Ask) {
                 v.convert = None;
                 v.source = source;
             }
-        }
-        // A draft of a holder is neither lost nor written on the way out.
-        (Ask::Back | Ask::Close, Face::UserHolder) if component_edit::changed(state) => {
-            state.refuse(crate::state::ErrorScope::Tool, "the holder has changes that are not applied: Apply or Revert first".to_owned());
         }
         (Ask::Revert, Face::UserHolder) => holder_form::revert(state),
         (Ask::Close, _) => leave::ask(state, ToolLeave::Window),

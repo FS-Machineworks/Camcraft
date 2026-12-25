@@ -82,6 +82,7 @@ pub struct ToolEditorView {
     pub(super) synced: (String, u64),
     /// The form as first read, including the numbers on individual machines.
     applied: Option<String>,
+    pub(super) stored: Option<super::tool_drafts::StoredTool>,
     pub face: EditorFace,
     /// #3895: the window's holder draft (pick, gauge length, projection).
     pub holder: ToolProfileUi,
@@ -217,6 +218,7 @@ impl State {
             // An empty name never matches, so the first draw reads the tool.
             synced: (String::new(), self.doc_version),
             applied: None,
+            stored: None,
             face,
             holder: ToolProfileUi::default(),
             body: ToolBodyUi::default(),
@@ -329,6 +331,7 @@ impl State {
         f: impl FnOnce(&mut State, &mut EditorFace) -> R,
     ) -> Option<R> {
         let mut editor = self.tool_library.as_mut().and_then(|v| v.editor.take())?;
+        self.follow_document(&mut editor);
         std::mem::swap(&mut self.tool_ui, &mut editor.draft);
         std::mem::swap(&mut self.tool_synced, &mut editor.synced);
         std::mem::swap(&mut self.tool_profile_ui, &mut editor.holder);
@@ -338,14 +341,8 @@ impl State {
         if editor.fresh.is_none()
             && (self.tool_synced.0 != self.tool_ui.name || self.tool_synced.1 != self.doc_version)
         {
-            if self.tool_synced.0 == self.tool_ui.name && editor.applied.is_some()
-                && self.stored_form(&self.tool_ui.name) == editor.applied
-            {
-                self.tool_synced.1 = self.doc_version;
-            } else {
-                self.sync_tool_ui();
-                editor.applied = self.tool_ui.exists.then(|| format!("{:?}", self.tool_ui));
-            }
+            self.sync_tool_ui();
+            editor.applied = self.tool_ui.exists.then(|| format!("{:?}", self.tool_ui));
         }
         let out = f(self, &mut editor.face);
         std::mem::swap(&mut self.tool_ui, &mut editor.draft);
