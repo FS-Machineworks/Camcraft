@@ -16,6 +16,8 @@ use crate::entry_arc::ArcLead;
 use crate::geo2d::Point2;
 use crate::geometry::Point3;
 
+use super::contour::ContourParams;
+
 /// Chord error at which a posted arc is read back (mm).
 const CHORD: f64 = 5e-4;
 /// How near an earlier tool center passed to count as the same place (mm).
@@ -25,6 +27,30 @@ const CHORD: f64 = 5e-4;
 const NEAR: f64 = 0.012;
 /// Distance along the arc between two places that are read (mm).
 const GAP: f64 = 0.1;
+
+/// The top of the stock that can stand in the lane of a wall-side arc: the
+/// material's top at the entry, or the stock's own top where it is higher.
+/// The application leaves `material_top` empty with stock over Top Z in two
+/// states: the stock is not higher than the plunge height, or the frame is
+/// tilted. No rapid runs over the clearance plane, so a higher top reads as it.
+pub(super) fn stock_ceiling(p: &ContourParams) -> f64 {
+    let top = p.entry_top();
+    p.links.approach.stock_top.filter(|s| s.is_finite()).map_or(top, |s| top.max(s.min(p.clearance_z)))
+}
+
+/// The top that the rapid down to the arc stops over. Only a tilted frame
+/// reads the stock's own top (#4131). An upright one keeps the entry's top:
+/// the application finds the carried stock by the dive of that rapid (#1559),
+/// so a higher stop would hide the stock from it.
+pub(super) fn rapid_top(p: &ContourParams) -> f64 {
+    if p.links.approach.rapid_at_stock_cap { stock_ceiling(p) } else { p.entry_top() }
+}
+
+/// The plane of the rapid across to the arc's start: `hop_z`, or over the
+/// stock where that stands higher (#8810).
+pub(super) fn lift_plane(p: &ContourParams, hop_z: f64) -> f64 {
+    super::start_plane::carried_hop(stock_ceiling(p), p.links.approach.plunge_height, p.clearance_z, hop_z)
+}
 
 /// Whether the cuts in `moves` let the tool run down `arc`, from `z_top`
 /// over its start to `(e2, z)`, with at most one `stepdown` of stock under

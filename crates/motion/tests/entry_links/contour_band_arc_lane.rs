@@ -203,6 +203,58 @@ fn under_carried_stock_the_arc_of_the_second_band_steps_down_too() {
     }
 }
 
+/// The application leaves `material_top` empty where the carried stock is not
+/// higher than the plunge height: the rapid down does not dive into it. The
+/// lane has that stock all the same, in one band and in two.
+#[test]
+fn thin_carried_stock_that_no_entry_dives_into_is_in_the_lane() {
+    for (stock, plunge) in [(26.0, 2.0), (27.0, 2.0), (30.0, 5.0)] {
+        for step_z in [22.0, TOP - 1e-3] {
+            let mut p = params(Entry3D::Plunge, Some(Entry3D::Arc));
+            (p.clearance_z, p.retract_z) = (stock + 10.0, stock + 5.0);
+            p.links.approach.stock_top = Some(stock);
+            p.links.approach.plunge_height = plunge;
+            for (word, t) in paths(10.0, step_z, &p) {
+                assert_safe_under(&format!("{word} thin Z{stock} step Z{step_z}"), &t, stock);
+            }
+        }
+    }
+}
+
+/// A tilted frame has no `material_top` at any height of the stock (#4131).
+#[test]
+fn in_a_tilted_frame_the_arc_steps_down_from_the_top_of_the_stock() {
+    for stock in [27.0, 30.0, 35.0] {
+        let mut p = params(Entry3D::Arc, Some(Entry3D::Arc));
+        (p.clearance_z, p.retract_z) = (stock + 10.0, stock + 5.0);
+        p.links.approach.stock_top = Some(stock);
+        p.links.approach.rapid_at_stock_cap = true;
+        for (word, t) in paths(10.0, 22.0, &p) {
+            assert_safe_under(&format!("{word} tilted Z{stock}"), &t, stock);
+        }
+        p.entry = Entry3D::Plunge;
+        for (word, t) in paths(10.0, 22.0, &p) {
+            let [feed, _] = bites(&t, stock);
+            assert!(feed.0 <= STEP + 1e-3, "{word} tilted Z{stock}, entry Plunge: {:.3} mm deep, {}", feed.0, feed.1);
+        }
+    }
+}
+
+/// A retract plane under the carried stock: the rapid across to the next arc
+/// of the lane runs over the stock.
+#[test]
+fn the_rapid_between_two_arcs_runs_over_the_carried_stock() {
+    for retract in [27.0, 30.0] {
+        let mut p = params(Entry3D::Plunge, Some(Entry3D::Arc));
+        (p.clearance_z, p.retract_z) = (45.0, retract);
+        p.links.approach.stock_top = Some(35.0);
+        p.links.approach.material_top = Some(35.0);
+        for (word, t) in paths(10.0, 22.0, &p) {
+            assert_safe_under(&format!("{word} retract Z{retract}"), &t, 35.0);
+        }
+    }
+}
+
 /// A lane that an arc of the first band opened gets no extra arc.
 #[test]
 fn an_open_lane_gets_one_arc_for_each_level() {
