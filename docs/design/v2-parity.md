@@ -174,8 +174,8 @@ plans.
 | `top_z` | yes | planned | the first level | `planner_compare_adaptive::v2_adaptive_of_a_round_pocket_neither_gouges_nor_leaves_stock_nor_overloads` | #7798, #7801 |
 | `bottom_z` | yes | planned | the last level | `planner_compare_adaptive::v2_adaptive_of_a_round_pocket_neither_gouges_nor_leaves_stock_nor_overloads` | #7798 |
 | `stepdown` | yes | planned | the level ladder | motion adaptive_v2.rs:244 | #7798 |
-| `feed` | yes | planned | the feed of the spiral and the lap | motion adaptive_v2.rs:314 | #7798 |
-| `plunge_feed` | yes | planned | the feed of the helix | motion adaptive_v2.rs:314 | #7798 |
+| `feed` | yes | planned | the feed of the spiral and the lap | motion adaptive_v2.rs:309 | #7798 |
+| `plunge_feed` | yes | planned | the feed of the helix | motion adaptive_v2.rs:309 | #7798 |
 | `climb` | yes | partly planned | climb; conventional is refused | motion adaptive_v2.rs:83-85 | #7801 |
 | `entry` | yes | partly planned | Helix; the other entries are refused | motion adaptive_v2.rs:89-91 | #7801 |
 | `helix_radius` | yes | planned | the radius of the helix entry | motion adaptive_v2.rs:249 | #7801 |
