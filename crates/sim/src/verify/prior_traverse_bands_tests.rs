@@ -132,3 +132,22 @@ fn the_wide_bands_are_those_past_the_cutter() {
     assert!(wide_bands(&tool(6.0, 20.0, 0.0), None, 0.0).is_empty(), "a band with no length");
     assert_eq!(wide_bands(&tool(6.0, f64::NAN, 25.0), None, 0.0).len(), 1, "an unreadable radius stays");
 }
+
+/// A drawn holder is read at its own flange, not as the cylinder around it:
+/// a foot as wide as the cutter from 12 over the tip, and a 20 mm flange.
+#[test]
+fn a_drawn_holder_is_read_at_its_own_flange() {
+    use camcraft_tools::holder_profile::{HolderBand, HolderStack};
+    let g = ToolGeom { radius: 3.0, nose_radius: 0.0, flute_len: 8.0, shank_radius: 3.0, shank_len: 4.0, holder_radius: 10.0, holder_len: 25.0 };
+    let drawn = |flange: f64| {
+        let foot = HolderBand { above: 12.0, len: flange - 12.0, r: 3.0 };
+        let rim = HolderBand { above: flange, len: 37.0 - flange, r: 10.0 };
+        let stack = HolderStack { bands: vec![foot, rim], top: 37.0, neck: Vec::new() };
+        wide_bands(&g, Some(Cutter::flat(&g).with_body(&g, &stack)), 0.0)
+    };
+    assert_eq!((drawn(15.0), drawn(19.0)), (vec![(15.0, 10.0)], vec![(19.0, 10.0)]));
+    let dex = trench(4.0);
+    assert_eq!(judged(&dex, &[], &drawn(15.0)), hit(false), "the flange at Z 27 is under the walls' top");
+    assert!(judged(&dex, &[], &drawn(19.0)).is_empty(), "the flange at Z 31 is over it");
+    assert_eq!(judged(&dex, &[], &wide_bands(&g, None, 0.0)), hit(false), "the cylinder around it is not");
+}

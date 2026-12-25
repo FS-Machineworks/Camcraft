@@ -17,6 +17,6 @@
 
 **Not covered:** A rapid that stays in the cut of its own operation. The column law does not name it, so no re-read runs. This PR does not change that case and has no test for it.
 
-**Stamp:** Three saved upright operations read Stale one time (`stamp_8959`): each 3D Finish, a Drill with Retract or Clearance under the judged top, and each other kind with Clearance under the judged top. The judged top is the highest of the part of the operation, the stock that the setup starts from, and a block that the setup declares beside a carried stock. The rapid law reads up to that height. An operation with no known top reads Stale too. All others keep their stamp: their rapids ride at or over that top.
+**Stamp:** Three saved upright operations read Stale one time (`stamp_8959`): each 3D Finish, a Drill with Retract or Clearance under the judged top, and each other kind with Clearance under the judged top. The judged top is the highest of the part of the operation, the stock that the setup starts from, and a block that the setup declares beside a carried stock. The rapid law reads up to that height. Where the setup has no stock and takes none, the law reads up to the top of the part only, and so does the stamp. An operation with no known top (for example a refused carry) reads Stale too. All others keep their stamp: their rapids ride at or over that top.
 
 **Cost to change later:** One list of bands in `Traverse`, one function and one scoped salt. No stored field, no project format and no parameter changes.
