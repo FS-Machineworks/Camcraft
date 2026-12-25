@@ -3917,6 +3917,17 @@ fn run_job_arms(job: GenJob) -> Result<(Toolpath, Vec<Warning>), GenError> {
             // #3328: the picked first and last hole.
             let holes = params.holes_in_pick_order(holes).map_err(GenError::Invalid)?;
             // #3360: the shared ring order; Auto is the old ladder.
+            // #9019: the first rapid reads the stock over the hole, the
+            // disc the tool sweeps, not the top of the whole box. A boss
+            // beside the hole and a face ahead keep the short feed. An
+            // unreadable disc keeps the box top.
+            let reach: Vec<(f64, f64, f64)> = holes
+                .iter()
+                .map(|h| (h.xy.x, h.xy.y, (h.radius - *stock_to_leave).max(d * 0.5)))
+                .collect();
+            if let Some(z) = ls.over_holes(&reach, &mut verify_prior) {
+                lk.approach.stock_top = Some(z);
+            }
             let path = machining2d::bore_started(&machining2d::BoreParams {
                 links: lk,
                 holes: holes

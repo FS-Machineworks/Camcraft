@@ -11,7 +11,17 @@ Date: 2026-12-25
 - Changing `descent_from` for every operation. Dropped. The same #4131 rule: only the rings bore was rapiding through stock that stands over its mouth.
 - Cutting a first level at the stock top. Dropped. The levels stay the mouth, then the step-down. The first feed reaches the mouth. The stock only raises the rapid.
 
-**Cost to change later:** `crates/motion/src/machining2d/bore_helix.rs` (`rings_mouth_top`) and the pin `crates/motion/tests/holes/bore_rings_stock.rs`.
+**Cost to change later:** `crates/motion/src/machining2d/bore_helix.rs` (`rings_mouth_top`) and the pin `crates/motion/tests/holes/bore_rings_stock.rs`. The height the application stores in `stock_top` is `LevelStock::over_holes` in `crates/app/src/operation/top_stock/level_stock.rs`.
+
+## Correction 2026-12-25
+
+**Decided:** The application sets that `stock_top` from the stock over the hole, the disc the tool sweeps, not from the top of the whole stock box. A program ahead can lower a disc whose stock is analytic. A disc with no readable surface leaves the box top in place.
+
+**Why:** A boss beside the hole, and a face that has already cut the mouth, were feeding from the plunge height above the box. The hole's own stock is what the rapid must clear. The stepped-stock tests still name a rapid that enters a boss this read does not clear.
+
+**Considered and dropped:**
+- One bounding box of the whole tool path. Dropped. A boss in a corner of that box, outside every hole, would raise the feed.
+- Treating an unreadable disc as air. Dropped. The box top stands at least as high, so the rapid does not enter stock the read missed.
 
 ## Reference
 

@@ -155,6 +155,32 @@ impl LevelStock<'_> {
         }
     }
 
+    /// #9019: the highest stock over a bore's tool-path footprint.
+    /// Each triple is the hole centre and the radius the tool sweeps
+    /// (the hole, not the stock box). A program ahead can lower a disc
+    /// whose stock is analytic. `None` when a disc cannot be read: the
+    /// caller keeps the box top, which only stands higher.
+    pub fn over_holes(&self, holes: &[(f64, f64, f64)], prior: &mut PriorCell) -> Option<f64> {
+        if !(self.upright && self.boxed) || holes.is_empty() {
+            return None;
+        }
+        let mut top = None;
+        for &(x, y, r) in holes {
+            let region = super::disc(Point2::new(x, y), r)?;
+            let raw = super::raw_top(&region, self.stock()).ok().flatten()?;
+            // A stock-sourced bore has no declared facets beside the
+            // stock itself (`declared` is None). An analytic stock still
+            // lowers: a face ahead keeps the short feed.
+            let z = if self.analytic {
+                prior.lowered_top(raw, &region).unwrap_or(raw)
+            } else {
+                raw
+            };
+            top = Some(top.map_or(z, |a: f64| a.max(z)));
+        }
+        top
+    }
+
     fn keep_raw_note(&self, raw: Option<f64>, why: Unproven, notes: &mut Vec<String>) {
         if let (Some(top), Some(z)) = (self.top, raw)
             && z > top + super::Z_TOL

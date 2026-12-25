@@ -139,9 +139,9 @@ pub struct Approach {
     /// application knows it (#2004): the input of the level law. Above
     /// Top Z, the law keeps a level at Top Z (`machining2d::cut_levels_under`).
     /// `None` - the default - reads Top Z as the stock top. Set for every
-    /// operation; the entry never reads it (that is
-    /// [`Approach::material_top`], #1559, set only where the entry carries
-    /// stock).
+    /// operation. A rings or helical bore's first rapid reads it too
+    /// (#9019): the stock over the hole. An upright contour entry does
+    /// not. That plane is [`Approach::material_top`] (#1559).
     pub stock_top: Option<f64>,
     /// #4131: a clipped contour whose lead was refused may rapid down only
     /// as far as [`Self::stock_top`], and only when this is set. Generation
