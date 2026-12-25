@@ -37,6 +37,9 @@ impl Field<'_> {
 /// No range: the model and its commands own the domain (decision 4603).
 pub(in crate::egui_app) const UNBOUNDED: RangeInclusive<f64> = f64::NEG_INFINITY..=f64::INFINITY;
 
+/// A field that is not drawn keeps its typed number for this many passes.
+pub(super) const KEPT_PASSES: u64 = 2;
+
 /// The text a focused field holds that is not in the draft yet: the kit
 /// field's value since focus, and the draft value that it started from.
 #[derive(Clone, Copy)]
@@ -87,11 +90,6 @@ pub(in crate::egui_app) fn refused_label(ctx: &egui::Context) -> Option<String> 
     ctx.data(|d| d.get_temp::<(Id, String)>(refused_slot())).map(|(_, label)| label)
 }
 
-/// The page changed: no refusal of the old one is said any more.
-pub(in crate::egui_app) fn forget_refused(ctx: &egui::Context) {
-    ctx.data_mut(|d| d.remove::<(Id, String)>(refused_slot()));
-}
-
 fn note_refused(ui: &Ui, id: Id, refused: bool) {
     let label = ui.ctx().data(|d| d.get_temp::<String>(Id::unique("row_label"))).unwrap_or_else(|| "A number field".to_owned());
     ui.ctx().data_mut(|d| {
@@ -117,6 +115,16 @@ pub(super) fn refused(ui: &Ui, id: Id) -> bool {
 /// edits it, and the edit is clamped to `range`. The response is
 /// `changed()` only when `value` was written.
 pub(in crate::egui_app) fn add<T: Numeric>(ui: &mut Ui, value: &mut T, range: RangeInclusive<T>, field: Field<'_>) -> Response {
+    // The field's id takes the thing that the number belongs to (#8935):
+    // the field of the next thing in this place is another field.
+    let shift = super::owner::shift(ui);
+    ui.skip_ahead_auto_ids(shift);
+    let response = add_owned(ui, value, range, field);
+    ui.skip_ahead_auto_ids(shift.wrapping_neg());
+    response
+}
+
+fn add_owned<T: Numeric>(ui: &mut Ui, value: &mut T, range: RangeInclusive<T>, field: Field<'_>) -> Response {
     // Commit on the outside press before later controls read the draft.
     // Earlier toolbar actions defer their draft read until action dispatch.
     let edit_key = ui.next_auto_id().with("numeric_edit");
@@ -138,7 +146,7 @@ pub(in crate::egui_app) fn add<T: Numeric>(ui: &mut Ui, value: &mut T, range: Ra
     // The unit is in the suffix or in the digits, the zero is the caller's.
     let zero = ui.data(|d| d.get_temp::<u64>(frame_key())).unwrap_or(0);
     let frame = Id::unique((field.suffix, field.decimals, zero)).value();
-    let held = ui.data(|d| d.get_temp::<Pending>(pending_key)).filter(|p| pass <= p.pass + 2);
+    let held = ui.data(|d| d.get_temp::<Pending>(pending_key)).filter(|p| pass <= p.pass + KEPT_PASSES);
     // A number typed in another unit or from another zero would mean another
     // place: it is dropped, and the field says so.
     let ended = typing && held.is_some_and(|p| p.frame != frame);
@@ -200,6 +208,8 @@ pub(in crate::egui_app) fn add<T: Numeric>(ui: &mut Ui, value: &mut T, range: Ra
             note_refused(ui, id, false);
         }
     }
+    let typed = focus && !commit && (moved || ui.data(|d| d.get_temp::<String>(typed_key)).is_some());
+    super::owner::drew(ui, id, typed);
     response.flags.remove(egui::response::Flags::CHANGED);
     if commit {
         *value = draft;

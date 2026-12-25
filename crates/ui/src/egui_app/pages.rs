@@ -83,19 +83,9 @@ pub(crate) use super::fields::{captioned, field, num, num_plain};
 /// The Setups page's pick rows mark themselves drawn; the shell's
 /// per-frame sweep (#664, #667) disarms the rest after the dock.
 pub fn properties(ui: &mut Ui, state: &mut State, pal: &Tokens) {
-    // The page draws inside an id of the thing it edits.
-    let page = page_id::of(state);
-    if state.op_page.typing_in.as_ref().is_some_and(|(old, _)| *old != page) {
-        // A door that was not held (a document switch by an agent, an undo):
-        // the number typed on the other page is not in any draft. Say so.
-        if let Some((_, was)) = state.op_page.typing_in.take() {
-            *state.status = format!("{was}: the number that was typed there was not applied");
-        }
-        super::fields::numeric::forget_refused(ui.ctx());
-    }
-    let here = page_id::label(state);
-    ui.push_id(&page, |ui| properties_inner(ui, state, pal));
-    state.op_page.typing_in = super::fields::numeric::editing(ui).then_some((page, here));
+    // The number fields of the page belong to the thing it edits (#8935).
+    let (page, label) = (page_id::of(state), page_id::label(state));
+    super::fields::owner::owned(ui, &page, &label, |ui| properties_inner(ui, state, pal));
 }
 
 fn properties_inner(ui: &mut Ui, state: &mut State, pal: &Tokens) {
@@ -287,7 +277,8 @@ pub(crate) fn tool_shape_editor_window(ctx: &egui::Context, state: &mut State, c
             if err.is_some() {
                 super::issues_card::tool_library_reasons::refusal_word(ui, state);
             }
-            super::tool_profile_page::editor(ui, state, exists, unit);
+            let (id, name) = (page_id::named(state, &state.tool_ui.name), state.tool_ui.name.clone());
+            super::fields::owner::owned(ui, &id, &name, |ui| super::tool_profile_page::editor(ui, state, exists, unit));
         },
     );
     if closed {

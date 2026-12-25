@@ -15,6 +15,9 @@ struct First {
     written: f64,
     /// What the shown number was measured from.
     frame: u64,
+    /// The thing that the field belongs to (`fields_owner`): a value, as the
+    /// zero is, so that one entry serves every operation that is opened.
+    owner: u64,
 }
 
 /// Which number of a field it is.
@@ -39,11 +42,12 @@ pub(in crate::egui_app) fn kept<R>(
     shown: impl Fn(f64) -> String,
     draw: impl FnOnce(&mut Ui, &mut f64) -> R,
 ) -> R {
+    let owner = super::owner::shift(ui) as u64;
     let key = ui.next_auto_id().with(("first_number", slot));
     let was = ui.data(|d| d.get_temp::<First>(key));
     let mut first = was
-        .filter(|f| f.frame == frame && (*v == f.stored || *v == f.written))
-        .unwrap_or(First { stored: *v, written: *v, frame });
+        .filter(|f| f.frame == frame && f.owner == owner && (*v == f.stored || *v == f.written))
+        .unwrap_or(First { stored: *v, written: *v, frame, owner });
     let before = *v;
     let out = draw(ui, v);
     if *v != before && *v != first.stored && shown(*v) == shown(first.stored) {
@@ -69,7 +73,7 @@ mod tests {
         out.textures_delta.clear();
     }
 
-    /// Review of #8857: each work zero left an entry behind.
+    /// Each work zero left an entry behind.
     #[test]
     fn a_field_keeps_one_first_number_however_often_the_zero_moves() {
         let (ctx, mut v) = (egui::Context::default(), 1.0);
@@ -92,5 +96,30 @@ mod tests {
         draw(&ctx, &mut v, 2, None);
         draw(&ctx, &mut v, 2, Some(1.0));
         assert_eq!(v, 1.0, "typed under another zero");
+    }
+
+    /// One entry for the field, however many operations are opened one after
+    /// the other; the number of one is not the first number of the next.
+    #[test]
+    fn a_field_keeps_one_first_number_however_many_operations_are_opened() {
+        let (ctx, mut v) = (egui::Context::default(), 12.7001);
+        for n in 0..50 {
+            let mut out = ctx.run_ui(egui::RawInput::default(), |ui| {
+                super::super::owner::owned(ui, &format!("operation {n}"), "operation", |ui| {
+                    kept(ui, &mut v, Slot::Height, 1, |v| format!("{v:.1}"), |_, v| *v = if n == 0 { 25.4 } else { *v });
+                });
+            });
+            out.textures_delta.clear();
+        }
+        assert_eq!(ctx.data(|d| d.count::<First>()), 1);
+        // The first number of the first operation is not given to the second.
+        let mut w = 12.7;
+        let mut out = ctx.run_ui(egui::RawInput::default(), |ui| {
+            super::super::owner::owned(ui, "operation 99", "operation", |ui| {
+                kept(ui, &mut w, Slot::Height, 1, |v| format!("{v:.1}"), |_, v| *v = 12.7001);
+            });
+        });
+        out.textures_delta.clear();
+        assert_eq!(w, 12.7001, "typed in another operation: the number that was typed");
     }
 }

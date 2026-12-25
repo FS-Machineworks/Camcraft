@@ -122,8 +122,6 @@ pub(crate) struct PageState {
     /// page) that were pressed while a number was typed: they run in the frame
     /// after the field gave its number to the draft.
     pub held: Vec<HeldDoor>,
-    /// The field with the keys was on this page, as the last frame drew it.
-    pub typing_in: Option<(String, String)>,
     /// The row whose text is no number, while its refusal line stands.
     pub refused_text: Option<String>,
     /// Calls of an agent that wait for that number too.

@@ -15,6 +15,8 @@ pub(super) use flecs_ecs::prelude::World;
 pub(super) mod numeric;
 #[path = "fields_origin.rs"]
 pub(super) mod origin;
+#[path = "fields_owner.rs"]
+pub(super) mod owner;
 #[path = "fields_chain_overrides.rs"]
 mod chain_overrides;
 pub(super) use chain_overrides::{sketch_chain_overrides_closed_ui, sketch_chain_overrides_ui};
