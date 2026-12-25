@@ -88,6 +88,8 @@ fn the_old_planner_reads_the_jobs_of_the_review_through_the_whole_road() {
                 let out = std::env::temp_dir().join(format!("camcraft-4885-inh-{label}-{}.nc", std::process::id()));
                 let post = posting::post_setup(&world, &out).map(|_| "POSTED".to_string()).unwrap_or_else(|e| format!("post refused: {e}"));
                 let _ = std::fs::remove_file(&out);
+                let line = measure::measure(&camcraft_app::model::toolpath_of(&world, &e).expect("path").path.moves, &f.measure_job());
+                eprintln!("INHERITED-MEASURE {label} | {}", line.line(&f.measure_job()));
                 format!("generated; {} warnings (first {:?}); gate {} lines (first {:?}); {}", tp.warnings.len(), tp.warnings.first(), gate.len(), gate.first(), &post[..post.len().min(200)])
             }
         };

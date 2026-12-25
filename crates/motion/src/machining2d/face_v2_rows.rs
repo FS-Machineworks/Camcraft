@@ -150,7 +150,7 @@ fn check_rows(lead: &str, l: &Layout, guide: &GuideSet, curves: &[Curve]) -> Res
         return Err(refused(lead, "found rows that are farther apart than the stepover or the flat"));
     }
     if ys.len() != l.n || !even || !ends {
-        return Err(refused(lead, "found rows that are not evenly spread over the stock"));
+        return Err(refused(lead, &format!("found rows that are not evenly spread over the stock ({} rows for {}, pitch {:.4}, first Y{:.4} for Y{v_lo:.4}, last Y{:.4} for Y{v_hi:.4})", ys.len(), l.n, l.pitch, ys.first().copied().unwrap_or(f64::NAN), ys.last().copied().unwrap_or(f64::NAN))));
     }
     let start = curves.first().and_then(|c| c.pts().first()).map_or(Point2::new(0.0, 0.0), PlanePoint::at);
     named(lead, OrderedSet::new(guide, curves.to_vec(), start, StartSide::Outside)).map(|_| ())
