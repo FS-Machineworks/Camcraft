@@ -72,3 +72,47 @@ fn a_face_without_a_stepdown_gets_none_from_a_look() {
     crate::egui_app::tests::untouched_fields::type_digits(&mut h, "Stepdown", 0, "0.5");
     assert!(matches!(h.state().state.op_ui.params, OpParams::Face { stepdown: Some(s), .. } if s == 0.5));
 }
+
+/// The count of the automatic tabs of a sheet cut: a look keeps a number that
+/// is out of the row's range (1 to 256); a typed one is brought into it.
+#[test]
+fn an_automatic_tab_count_of_a_sheet_cut_changes_only_when_typed() {
+    use camcraft_app::operation::JetTabsOp;
+    use camcraft_app::units::Unit;
+    use camcraft_app::waterjet::AutoTabs;
+    let tabs = JetTabsOp { count: 1, width: 1.0, at: vec![[0.0, 0.0]], auto: Some(AutoTabs::Count(300)), ..JetTabsOp::default() };
+    let mut h = Harness::builder().with_size(Vec2::new(700.0, 700.0)).build_ui_state(
+        |ui, t: &mut Option<JetTabsOp>| super::super::sheet_tabs_page::tab_fields(ui, Unit::Millimeters, t),
+        Some(tabs),
+    );
+    let auto = |h: &Harness<'static, Option<JetTabsOp>>| h.state().as_ref().and_then(|t| t.auto);
+    h.run_steps(3);
+    assert_eq!(auto(&h), Some(AutoTabs::Count(300)), "a look keeps the file's count");
+    crate::egui_app::tests::untouched_fields::type_digits(&mut h, "Automatic tabs count", 0, "999");
+    assert_eq!(auto(&h), Some(AutoTabs::Count(256)), "a typed count is brought into the range");
+    crate::egui_app::tests::untouched_fields::type_digits(&mut h, "Automatic tabs count", 0, "0");
+    assert_eq!(auto(&h), Some(AutoTabs::Count(1)), "and not below one");
+}
+
+/// The finishing passes of Multi-pass turning, as above (1 to 64).
+#[test]
+fn the_finishing_passes_of_multi_pass_turning_change_only_when_typed() {
+    let mut h = shell_harness();
+    let mut p = seed_params(OpType::MultiPassTurning.ordinal());
+    if let OpParams::MultiPassTurning { passes, .. } = &mut p {
+        *passes = 100;
+    }
+    h.state_mut().state.op_ui.params = p;
+    h.state_mut().state.op_tab = SEC_PASSES;
+    h.run_steps(4);
+    let passes = |h: &H| match &h.state().state.op_ui.params {
+        OpParams::MultiPassTurning { passes, .. } => *passes,
+        _ => panic!("the draft is a Multi-pass turning"),
+    };
+    assert!(h.query_by_label("Finishing passes").is_some(), "the row draws");
+    assert_eq!(passes(&h), 100, "a look keeps the file's count");
+    crate::egui_app::tests::untouched_fields::type_digits(&mut h, "Finishing passes", 0, "999");
+    assert_eq!(passes(&h), 64, "a typed count is brought into the range");
+    crate::egui_app::tests::untouched_fields::type_digits(&mut h, "Finishing passes", 0, "0");
+    assert_eq!(passes(&h), 1, "and not below one");
+}
