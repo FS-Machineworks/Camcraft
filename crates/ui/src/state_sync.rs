@@ -12,7 +12,6 @@ impl State {
             self.stock_ui.reset_stock();
         }
         self.ui_target = UiTarget::None;
-        self.new_tool_form = false;
         self.pending.push_back(CommandKind::Select(None));
         self.op_ui.name.clear();
         self.op_synced = (String::new(), self.doc_version);

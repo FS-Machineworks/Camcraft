@@ -107,7 +107,6 @@ type Opener = (&'static str, fn(&mut State));
 const OPENERS: [Opener; 14] = [
     ("Tool library", |s| s.open_tool_library()),
     ("Tool shape", |s| s.tool_shape_editor = Some("Block".into())),
-    ("New tool", |s| s.guided_tool = Some(crate::state::guided_tool::GuidedTool::new(s))),
     ("Fixture library", |s| s.open_profile_fixture_dialog("Setup1".into())),
     ("Machine editor", |s| {
         s.machine_editor = Some(crate::egui_app::machine_editor::MachineEditor {

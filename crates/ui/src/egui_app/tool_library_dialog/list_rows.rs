@@ -59,7 +59,7 @@ impl State {
                 let held = |n: &str| (model::find_by_name(&self.world, n).is_some(), numbers.iter().find(|(name, _)| name == n).map(|(_, t)| *t));
                 // Flow v2 slice 35: the user's own tools stand before the shipped ones.
                 let own = mine.iter().map(|t| {
-                    let holder = t.body.as_ref().and_then(|b| b.library.as_ref()).map(|r| (r.entry.clone(), r.gauge_len + r.projection));
+                    let holder = super::list::holder::read(t.body.clone());
                     let (in_doc, number) = held(&t.name);
                     ToolRow { mine: true, ..row(t.name.clone(), t.tool.clone(), number, holder, in_doc) }
                 });

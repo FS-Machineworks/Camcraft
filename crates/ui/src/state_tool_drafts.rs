@@ -2,26 +2,17 @@
 //! applied: the holder, the body and the component stack (the form and the
 //! typed name are `library_draft_changed`). Duplicate copies the applied
 //! tool, so the footer disables it, and names each draft, while one holds.
-//! #8275: the footer's Apply lands each of them too, with the command of
-//! its own Apply button (`unapplied_draft_steps`), and leaving the editor
-//! asks first while one holds (`LeaveEditor`).
 //! Provenance: our own view state compared with the document; no HSMWorks
 //! material involved.
 
 use camcraft_app::holder_library;
 use camcraft_app::model;
-use camcraft_app::schema::AssemblyLink;
 use camcraft_app::tool_assembly as ta;
 use camcraft_app::tool_body;
 
-use super::{CommandKind, ComponentAction, State};
+use super::{CommandKind, State};
 
 const EPS: f64 = 1e-9;
-
-/// The drafts by the names of their Apply buttons (`unapplied_drafts`).
-const HOLDER: &str = "the holder (Apply holder or Apply profile)";
-const BODY: &str = "the body (Apply body)";
-const STACK: &str = "the component stack (Apply stack)";
 
 impl super::ToolProfileUi {
     /// #8275: the draft last mirrored the body `landed` (by identity).
@@ -36,6 +27,20 @@ impl super::ToolProfileUi {
 }
 
 impl State {
+    /// Generation and operation page edits leave tools alone. Keep the tool
+    /// editors and their stack in step without reviving an already stale
+    /// draft (a tool command may have run since the previous draw).
+    pub(crate) fn operation_edit_recorded(&mut self) {
+        let before = self.doc_version;
+        self.doc_version += 1;
+        if self.tool_synced.1 == before {
+            self.tool_synced.1 = self.doc_version;
+        }
+        if let Some(name) = self.tool_library.as_ref().and_then(|v| v.open_tool()).map(str::to_owned) {
+            self.keep_library_drafts(&name, before);
+        }
+    }
+
     /// The editor of the library window and the name of the tool in it, when
     /// the document has that tool. The editor's own holder and body drafts
     /// are read here, not `tool_profile_ui` and `tool_body_ui` (the shape
@@ -79,6 +84,12 @@ impl State {
         };
         let same_entry = self.holder_pick_landed(&name, pick, landed.as_ref());
         (!same_entry || (d.gauge - r.gauge_len).abs() > EPS || (d.projection - r.projection).abs() > EPS).then_some(step)
+    }
+
+    /// The library pick of the holder draft is not the holder the tool has.
+    #[must_use]
+    pub(crate) fn holder_pick_changed(&self) -> bool {
+        matches!(self.holder_step(), Some(CommandKind::SetToolHolder { .. }))
     }
 
     /// #8275: the library holder `pick` (as the picker names it) is the
@@ -126,71 +137,36 @@ impl State {
     /// draft read at an older `doc_version` is read again, so it is not one.
     #[must_use]
     pub(crate) fn stack_draft_changed(&self) -> bool {
-        self.changed_stack().is_some()
-    }
-
-    /// The tool's name and the links of a stack draft that differs from
-    /// the tool's stack (`stack_draft_changed`).
-    fn changed_stack(&self) -> Option<(String, &[AssemblyLink])> {
-        let (_, name) = self.library_editor()?;
-        let d = self.tool_library.as_ref().and_then(|v| v.stack.as_ref())?;
+        let Some((_, name)) = self.library_editor() else {
+            return false;
+        };
+        let Some(d) = self.tool_library.as_ref().and_then(|v| v.stack.as_ref()) else {
+            return false;
+        };
         if d.tool != name || d.synced != self.doc_version {
-            return None;
+            return false;
         }
         let stored = model::find_by_name(&self.world, &name)
             .and_then(|e| ta::assembly_of(&self.world, &e))
             .map(|a| a.0)
             .unwrap_or_default();
-        (d.links != stored).then_some((name, d.links.as_slice()))
+        d.links != stored
     }
 
-    /// #8275: the steps that the footer's Apply adds for the holder, body
-    /// and stack drafts that hold unapplied edits, in the order of their
-    /// groups on the Tool tab: the very commands of Apply holder (or Apply
-    /// profile), Apply body and Apply stack. Read while the editor holds
-    /// its drafts, before `with_library_draft` swaps them out. A stack
-    /// draft emptied of every link lands as Detach (`SetStack` to none),
-    /// so the tool then has the stack the draft shows. Each of the three
-    /// writes the tool's one holder body, so the footer lands only one of
-    /// them (`holder_body_drafts`).
-    #[must_use]
-    pub(crate) fn unapplied_draft_steps(&self) -> Vec<CommandKind> {
-        let mut steps: Vec<CommandKind> = self.holder_step().into_iter().collect();
-        if self.body_draft_changed()
-            && let Some((e, name)) = self.library_editor()
-        {
-            steps.extend(super::tool_body_ui::body_step(&e.body, &name));
-        }
-        if let Some((tool, links)) = self.changed_stack() {
-            let links = (!links.is_empty()).then(|| links.to_vec());
-            steps.push(CommandKind::Component(ComponentAction::SetStack { tool, links }));
-        }
-        steps
+    /// A typed new tool has no document entity to compare with. Existing
+    /// tools share the editor footer's test, including name and holder edits.
+    pub(crate) fn unapplied_tool_name(&self) -> Option<&str> {
+        let view = self.tool_library.as_ref()?;
+        let editor = view.editor.as_ref()?;
+        let changed = match &editor.fresh {
+            Some(original) => *original != format!("{:?}", editor.draft),
+            None => !self.unapplied_drafts().is_empty(),
+        };
+        changed.then_some(editor.draft.name.as_str())
     }
 
-    /// #8275: the drafts with unapplied edits that each write the tool's
-    /// holder body - the holder (a library pick or a drawn outline), an
-    /// imported body, a component stack (its holder body follows the
-    /// stack). One replaces another, so two of them do not land together.
-    /// A stack emptied of every link is not one of them (Detach).
-    #[must_use]
-    pub(crate) fn holder_body_drafts(&self) -> Vec<&'static str> {
-        let mut out = Vec::new();
-        if self.holder_draft_changed() {
-            out.push(HOLDER);
-        }
-        if self.body_draft_changed() {
-            out.push(BODY);
-        }
-        // An emptied stack lands as Detach, which writes no body.
-        if self.changed_stack().is_some_and(|(_, links)| !links.is_empty()) {
-            out.push(STACK);
-        }
-        out
-    }
-
-    /// Each draft of the open editor with unapplied edits, by the name of
-    /// its Apply button, in the order of the tabs. The footer reads the
+    /// Each draft of the open editor with unapplied edits, in the order of
+    /// the sections; the footer's one Apply lands them all (#8275). The footer reads the
     /// holder, body and stack drafts as of the previous frame (the page
     /// draw mirrors them after the footer); the lag is one frame at most.
     #[must_use]
@@ -199,21 +175,16 @@ impl State {
         if self.library_draft_changed() {
             out.push("the tool form");
         }
-        out.extend(self.holder_step().map(|_| HOLDER));
-        out.extend(self.body_draft_changed().then_some(BODY));
-        out.extend(self.stack_draft_changed().then_some(STACK));
+        if self.holder_draft_changed() {
+            out.push("the holder");
+        }
+        if self.body_draft_changed() {
+            out.push("the body");
+        }
+        if self.stack_draft_changed() {
+            out.push("the component stack");
+        }
         out
     }
 }
 
-/// #8275: where the tool editor goes when it is left: back to the list,
-/// the whole window closes, or another tool opens in it (a door from
-/// outside the window: Properties' Edit in library, a holder's user). While
-/// a draft holds unapplied edits the leave waits for the answer of a
-/// question (`ToolLibraryView::leave_ask`).
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub enum LeaveEditor {
-    List,
-    Window,
-    Tool(String),
-}
