@@ -273,7 +273,7 @@ pub use contour::{contour, contour_on_bodies, contour_on_part, contour_on_picked
 pub use contour_v2::{contour_v2, ContourJob, V2_CONTOUR, V2_NOT_ROUGHED, WallPass};
 pub use adaptive_v2::{adaptive_v2, adaptive_v2_settings, V2_ADAPTIVE, V2_LOAD_TOLERANCE};
 pub use trochoid_v2::{trochoid_v2, trochoid_v2_settings, V2_TROCHOIDAL_SLOT};
-pub use offset_v2::{offset_v2, offset_v2_settings, V2_OFFSET};
+pub use {offset_v2::{offset_v2, offset_v2_settings, V2_OFFSET}, face_stage::face_v2::{face_v2, face_v2_envelope, Band, FaceV2Job, Obstacle, V2_FACE}};
 pub use pocket_v2::{pocket_v2, pocket_v2_settings, V2_FINISH_ALLOWANCE, V2_POCKET};
 pub use contour_params::{stock_to_leave_refusal, tab_depth_refusal, wall_stock_refusal, MAX_STOCK_TO_LEAVE_MM};
 pub use contour_stock_start::StockSolid;
@@ -369,7 +369,7 @@ pub use slot_along::slot_along;
 pub use slot_path::{CenterPath, CenterPiece, JOIN_TOL as SLOT_PATH_JOIN_TOL, PATH_SAG as SLOT_PATH_SAG};
 pub use slot_round::{round_floor_refusal, slot_round, FLOOR_TOL as SLOT_FLOOR_TOL};
 pub use tab_bridge::TABS_HELD_NOTE;
-pub use tab_leads::TAB_LEAD_OUT;
+pub use tab_leads::{TAB_LEAD_BESIDE, TAB_LEAD_IN, TAB_LEAD_OUT};
 pub use undercut_reach::undercut_step_limit;
 pub use undercut::{undercut, undercut_band, undercut_station, undercut_in_material, UndercutParams, MAX_BULGE as UNDERCUT_MAX_BULGE};
 pub use vcarve::{v_carve, VCarveParams};
