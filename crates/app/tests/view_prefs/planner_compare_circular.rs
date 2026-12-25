@@ -58,8 +58,8 @@ impl Fix {
     }
 }
 
-/// The mesh of [`Part`].
-pub(super) fn block(p: Part) -> Mesh {
+/// The facets of [`Part`].
+pub(super) fn block(p: Part) -> Vec<Triangle> {
     let n = p.sides;
     let dir = |i: usize| {
         let a = std::f64::consts::TAU * (i % n) as f64 / n as f64;
@@ -88,7 +88,7 @@ pub(super) fn block(p: Part) -> Mesh {
             quad(inner(i, 0.0), inner(j, 0.0), outer(j, 0.0), outer(i, 0.0));
         }
     }
-    Mesh::from_facets(f)
+    f
 }
 
 /// The seeded Circular on the tool, with a fixed clearance plane, then the edit of the job.
@@ -109,7 +109,7 @@ pub(super) fn base(f: &Fix) -> (World, History) {
     let mut h = History::default();
     let [dx, dy, dz] = f.stock;
     if let Some(p) = f.part {
-        h.execute(&world, ImportModel::from_mesh("part", block(p)));
+        h.execute(&world, ImportModel::from_mesh("part", Mesh::from_facets(block(p))));
     }
     h.execute(&world, SetStock::new(&world, StockShape::Box { dx, dy, dz }, Location::default()).expect("stock"));
     let (_, t) = catalog().into_iter().find(|(n, _)| *n == f.tool).expect("catalog");

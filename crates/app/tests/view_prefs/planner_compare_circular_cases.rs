@@ -184,7 +184,7 @@ fn a_picked_boss_top_is_convicted_by_the_part_law_on_both_planners() {
     for v2 in [false, true] {
         let (world, mut h) = base(&f);
         // A pocket of R30 and a boss of R20 in it, 14 high: one mesh of two closed shells that share no face.
-        let mut facets = block(part).facets().to_vec();
+        let mut facets = block(part);
         let boss = |z0: f64, z1: f64, r: f64| {
             let at = |i: usize, z: f64| {
                 let a = std::f64::consts::TAU * (i % 64) as f64 / 64.0;
