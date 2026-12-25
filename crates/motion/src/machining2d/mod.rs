@@ -368,7 +368,7 @@ pub use slot_along::slot_along;
 pub use slot_path::{CenterPath, CenterPiece, JOIN_TOL as SLOT_PATH_JOIN_TOL, PATH_SAG as SLOT_PATH_SAG};
 pub use slot_round::{round_floor_refusal, slot_round, FLOOR_TOL as SLOT_FLOOR_TOL};
 pub use tab_bridge::TABS_HELD_NOTE;
-pub use tab_leads::TAB_LEAD_OUT;
+pub use tab_leads::{TAB_LEAD_BESIDE, TAB_LEAD_IN, TAB_LEAD_OUT};
 pub use undercut_reach::undercut_step_limit;
 pub use undercut::{undercut, undercut_band, undercut_station, undercut_in_material, UndercutParams, MAX_BULGE as UNDERCUT_MAX_BULGE};
 pub use vcarve::{v_carve, VCarveParams};
