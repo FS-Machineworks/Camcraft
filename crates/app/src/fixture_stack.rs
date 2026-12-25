@@ -20,19 +20,26 @@
 //!   down under the stock, and the fixture is judged.
 //! - **Faces, not boxes.** Every face that points down is read against every
 //!   face of the lower one that points up, over the area that they share, and
-//!   the share must be at least [`MIN_WIDTH`] wide: a sliver of an STL's
-//!   rounding is no contact. A stud beside or inside the upper one hides no
-//!   gap and makes none.
-//! - **The nearest distance decides.** Contact within [`CONTACT_TOL`]
-//!   carries; of the pairs that touch nothing, the smallest gap is the gap.
-//!   A face that only reaches into the lower one is no contact and makes no
-//!   gap of its own: a dowel in a blind bore reads the seat's gap, not the
+//!   the share must be at least 0.001 mm wide: a sliver of an STL's rounding
+//!   is no contact. A stud beside or inside the upper one hides no gap and
+//!   makes none.
+//! - **Only a seat carries.** A seat is a pair of faces that are almost
+//!   parallel ([`SEAT_LEAN`]). Contact within [`CONTACT_TOL`] carries; else the
+//!   smallest distance of the seats is the gap. The rule reads planes, not the
+//!   size of a triangle, so the verdict does not turn with the mesh.
+//! - **A steep pair is no seat.** Its distance counts only when no seat was
+//!   read and nothing touches on a line: a round bar over a low plate.
+//! - **A face that only reaches into the lower one** is no contact and makes
+//!   no gap of its own: a dowel in a blind bore reads the seat's gap, not the
 //!   distance to the bore floor (#8329 pre-check B).
+//! - **What stands over a fixture does not carry it** (`Steel::stands_over`).
+//! - **The budget clears nothing.** Each fixture that was not read is named.
 //! - **The lowest one stands on the table.** With no fixture under it there
 //!   is no gap to judge.
 //! - **One contact carries.** Whether the upper one tips on it is not judged.
 //! - **The user's word** ([`GapWord`]) stands for the gap that was shown: this
-//!   setup, this lower fixture, this distance. Another gap asks again.
+//!   setup, this lower fixture, this distance, and the fixtures that were not
+//!   read. Another gap asks again.
 //! - **Every setup**, also one with its own stock, live at the post gate and
 //!   never in a stamp, as every workholding law.
 
@@ -44,17 +51,17 @@ use crate::geometry::{Aabb, Triangle};
 use crate::schema::FixtureDef;
 use crate::{fixture, model, setup};
 
+mod plan;
+use plan::{Face, MIN_AREA, P2, area, ccw, clip, over, plan2, rect, volume6};
+
 /// Two faces nearer than this touch, mm: over file and float dust, under any
 /// gap that a modelled height is wrong by.
 pub const CONTACT_TOL: f64 = 0.02;
-/// Shared areas under this are an edge or a corner, mm^2.
-const MIN_AREA: f64 = 1e-6;
-/// The narrowest overlap that counts as a contact, mm. The rounding of an
-/// STL with 32-bit numbers reaches a few hundredths of a micron at the
-/// plate's coordinates, and `MIN_AREA` on a 30 mm side is reached by a
-/// overlap of a few hundredths of a nanometre. A sliver of that width is
-/// file dust, not a seat (#8329 pre-check C).
-const MIN_WIDTH: f64 = 1e-3;
+/// Two faces are a seat when the distance between them changes by no more
+/// than this, mm for each mm (0.6 degrees). A contact within [`CONTACT_TOL`]
+/// is then a strip of 2 mm or more, however the faces are cut into triangles;
+/// a steeper one is a line.
+const SEAT_LEAN: f64 = 0.01;
 /// The most face pairs one gate run reads.
 const PAIR_BUDGET: usize = 40_000_000;
 
@@ -64,8 +71,11 @@ pub struct GapWord {
     pub setup: String,
     /// The fixture under the gap.
     pub over: String,
-    /// The distance, mm; `None` when it could not be read.
+    /// The distance, mm; `None` when no gap was measured.
     pub gap: Option<f64>,
+    /// Each lower fixture that the face budget did not read, by name.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub unread: Vec<String>,
 }
 
 impl GapWord {
@@ -77,7 +87,7 @@ impl GapWord {
             (None, None) => true,
             _ => false,
         };
-        same && self.setup == now.setup && self.over == now.over
+        same && self.setup == now.setup && self.over == now.over && self.unread == now.unread
     }
 }
 
@@ -96,22 +106,27 @@ impl Gap {
     pub fn text(&self) -> String {
         let low = &self.word.over;
         let setup = if self.word.setup.is_empty() { String::new() } else { format!("setup '{}': ", self.word.setup) };
-        match self.word.gap {
-            Some(gap) => format!(
-                "{setup}fixture '{}' is modelled {gap:.3} mm over fixture '{low}' and stands on nothing - on the machine \
+        let not_read = match self.word.unread.as_slice() {
+            [] => None,
+            [one] => Some(format!("the gap between fixture '{}' and fixture '{one}'", self.fixture)),
+            many => Some(format!("the gaps between fixture '{}' and the fixtures '{}'", self.fixture, many.join("', '"))),
+        }
+        .map(|what| {
+            format!(
+                "{what} could not be judged: the meshes have too many faces - simplify them, or compare the heights with \
+                 the machine and confirm the gap"
+            )
+        });
+        let measured = self.word.gap.map(|gap| {
+            format!(
+                "fixture '{}' is modelled {gap:.3} mm over fixture '{low}' and stands on nothing - on the machine \
                  it stands on '{low}', so the checks read '{low}' {gap:.3} mm too low; correct the heights, or confirm that the gap is right",
                 self.fixture
-            ),
-            None => format!(
-                "{setup}the gap between fixture '{}' and fixture '{low}' could not be judged: the meshes have too many \
-                 faces - simplify them, or compare the heights with the machine and confirm the gap",
-                self.fixture
-            ),
-        }
+            )
+        });
+        format!("{setup}{}", [measured, not_read].into_iter().flatten().collect::<Vec<_>>().join("; also "))
     }
 }
-
-type P2 = (f64, f64);
 
 /// One fixture under judgement.
 struct Steel {
@@ -153,90 +168,6 @@ fn stands(d: &FixtureDef) -> bool {
         }
 }
 
-/// Twice the signed area of `t` seen from above: over 0 when it points up.
-fn plan2(t: &Triangle) -> f64 {
-    (t.b.x - t.a.x) * (t.c.y - t.a.y) - (t.c.x - t.a.x) * (t.b.y - t.a.y)
-}
-
-/// Six times the signed volume of a mesh: under 0 when it is wound inside out.
-fn volume6(tris: &[Triangle]) -> f64 {
-    let o = tris.first().map_or((0.0, 0.0, 0.0), |t| (t.a.x, t.a.y, t.a.z));
-    tris.iter()
-        .map(|t| {
-            let [a, b, c] = [t.a, t.b, t.c].map(|p| (p.x - o.0, p.y - o.1, p.z - o.2));
-            a.0 * (b.1 * c.2 - b.2 * c.1) - a.1 * (b.0 * c.2 - b.2 * c.0) + a.2 * (b.0 * c.1 - b.1 * c.0)
-        })
-        .sum()
-}
-
-/// A plan triangle with its corners counter-clockwise.
-fn ccw(t: &Triangle) -> [P2; 3] {
-    let (a, b, c) = ((t.a.x, t.a.y), (t.b.x, t.b.y), (t.c.x, t.c.y));
-    if plan2(t) < 0.0 { [a, c, b] } else { [a, b, c] }
-}
-
-fn rect(b: &Aabb) -> Vec<[P2; 3]> {
-    let (p, q, r, s) = ((b.min.x, b.min.y), (b.max.x, b.min.y), (b.max.x, b.max.y), (b.min.x, b.max.y));
-    vec![[p, q, r], [p, r, s]]
-}
-
-/// The part of `subject` inside the convex counter-clockwise `clip`.
-fn clip(subject: &[P2], clip: &[P2; 3]) -> Vec<P2> {
-    let mut out = subject.to_vec();
-    for k in 0..3 {
-        let (a, b) = (clip[k], clip[(k + 1) % 3]);
-        let side = |p: P2| (b.0 - a.0) * (p.1 - a.1) - (b.1 - a.1) * (p.0 - a.0);
-        let from = std::mem::take(&mut out);
-        for (i, &p) in from.iter().enumerate() {
-            let q = from[(i + 1) % from.len()];
-            let (sp, sq) = (side(p), side(q));
-            if sp >= 0.0 {
-                out.push(p);
-            }
-            if (sp > 0.0 && sq < 0.0) || (sp < 0.0 && sq > 0.0) {
-                let f = sp / (sp - sq);
-                out.push((p.0 + f * (q.0 - p.0), p.1 + f * (q.1 - p.1)));
-            }
-        }
-    }
-    out
-}
-
-fn area(p: &[P2]) -> f64 {
-    let twice: f64 = p.iter().zip(p.iter().cycle().skip(1)).map(|(a, b)| a.0 * b.1 - b.0 * a.1).sum();
-    0.5 * twice.abs()
-}
-
-/// Is this overlap at least [`MIN_WIDTH`] wide? The narrower side of the
-/// region's box is its width: a sliver along one side is no seat. The box
-/// turns with the region, so a sliver crossed at an angle reads wide in it;
-/// twice the area over the perimeter does not turn, and both must pass
-/// (#8329 pre-read).
-fn wide_enough(p: &[P2]) -> bool {
-    let mut lo = (f64::INFINITY, f64::INFINITY);
-    let mut hi = (f64::NEG_INFINITY, f64::NEG_INFINITY);
-    let mut edge = 0.0;
-    for i in 0..p.len() {
-        let q = p[i];
-        let r = p[(i + 1) % p.len()];
-        lo = (lo.0.min(q.0), lo.1.min(q.1));
-        hi = (hi.0.max(q.0), hi.1.max(q.1));
-        edge += (r.0 - q.0).hypot(r.1 - q.1);
-    }
-    (hi.0 - lo.0).min(hi.1 - lo.1) > MIN_WIDTH && edge > 0.0 && 2.0 * area(p) / edge > MIN_WIDTH
-}
-
-fn boxes_apart(a: &[P2; 3], b: &[P2; 3]) -> bool {
-    let lo = |t: &[P2; 3], f: fn(&P2) -> f64| t.iter().map(f).fold(f64::INFINITY, f64::min);
-    let hi = |t: &[P2; 3], f: fn(&P2) -> f64| t.iter().map(f).fold(f64::NEG_INFINITY, f64::max);
-    lo(a, |p| p.0) >= hi(b, |p| p.0) || lo(b, |p| p.0) >= hi(a, |p| p.0) || lo(a, |p| p.1) >= hi(b, |p| p.1) || lo(b, |p| p.1) >= hi(a, |p| p.1)
-}
-
-/// Do two boxes lie over each other, seen from above?
-fn over(a: &Aabb, b: &Aabb) -> bool {
-    a.min.x < b.max.x && a.max.x > b.min.x && a.min.y < b.max.y && a.max.y > b.min.y
-}
-
 impl Steel {
     fn read(world: &World, name: String, e: &Entity) -> Option<Self> {
         let def = fixture::def_of(world, e)?;
@@ -271,65 +202,71 @@ impl Steel {
     /// What `low` is to this fixture; `None` when the budget is spent. Every
     /// face that points down is read against every face of `low` that points
     /// up under it (pre-check B): the nearest distance decides, and contact
-    /// within [`CONTACT_TOL`] across the whole overlap carries. A face that only
-    /// reaches into `low`, or touches it on a line, makes no gap of its own: a
-    /// dowel in a blind bore reads the seat's gap, not the distance to the bore
-    /// floor (B3). A fixture that starts higher than this one neither carries it
-    /// nor makes a gap under it: a pallet touches the undercut flanks of its
-    /// dovetail base, and a mutual carry must never clear both.
+    /// within [`CONTACT_TOL`] carries. Only two faces that are almost parallel
+    /// ([`SEAT_LEAN`]) are a seat: they carry, or their distance is the gap. The
+    /// distance of a steeper pair counts only when no seat was read and nothing
+    /// touches on a line (a round bar). A face that only reaches into `low`
+    /// makes no gap of its own: a dowel in a blind bore reads the seat's gap,
+    /// not the distance to the bore floor (B3).
     fn on(&self, low: &Steel, pairs: &mut usize) -> Option<Below> {
         let seat = self.down.iter().flat_map(|t| [t.a.z, t.b.z, t.c.z]).fold(self.solid.min.z, f64::max);
         if !over(&self.solid, &low.solid) || low.solid.min.z >= seat {
             return Some(Below::Nothing);
         }
-        // What starts higher than this fixture does not carry it: a pallet in a
-        // dovetail base touches the undercut flanks, and stands on the base.
-        let higher = low.solid.min.z > self.solid.min.z + CONTACT_TOL;
-        let z = |t: &Triangle, p: &P2| {
-            let turn = plan2(t);
-            let v = ((p.0 - t.a.x) * (t.c.y - t.a.y) - (t.c.x - t.a.x) * (p.1 - t.a.y)) / turn;
-            let w = ((t.b.x - t.a.x) * (p.1 - t.a.y) - (p.0 - t.a.x) * (t.b.y - t.a.y)) / turn;
-            t.a.z + v * (t.b.z - t.a.z) + w * (t.c.z - t.a.z)
-        };
-        let down: Vec<(&Triangle, [P2; 3])> = self.down.iter().map(|t| (t, ccw(t))).collect();
-        let (mut near, mut into) = (None::<f64>, false);
+        let stands_here = low.stands_over(self, pairs)?;
+        let down: Vec<Face> = self.down.iter().map(Face::new).collect();
+        let least = |old: Option<f64>, gap: f64| Some(old.map_or(gap, |n| n.min(gap)));
+        let (mut seat_gap, mut steep_gap, mut line, mut into) = (None, None, false, false);
         for t in &low.up {
             *pairs = pairs.checked_sub(down.len())?;
-            let flat = ccw(t);
-            for (d, plan) in down.iter().filter(|(_, u)| !boxes_apart(u, &flat)) {
-                let shared = clip(plan, &flat);
-                if area(&shared) <= MIN_AREA || !wide_enough(&shared) {
-                    continue;
-                }
-                let mut gap = f64::INFINITY;
-                let mut far = f64::NEG_INFINITY;
-                for p in shared.iter() {
-                    let g = z(d, p) - z(t, p);
-                    gap = gap.min(g);
-                    far = far.max(g);
-                }
-                if higher {
+            let top = Face::new(t);
+            for d in &down {
+                let Some((gap, far)) = d.heights_over(&top) else { continue };
+                let touches = gap <= CONTACT_TOL && far >= -CONTACT_TOL;
+                let seats = d.lean(&top) <= SEAT_LEAN;
+                if stands_here {
                     into |= gap <= CONTACT_TOL;
-                    continue;
-                }
-                // A carry is a seat across the whole overlap. A face that
-                // touches on a line is no seat and sets no distance, but `low`
-                // still joins the chain: the gap under it must be read.
-                if gap >= -CONTACT_TOL && far <= CONTACT_TOL {
+                } else if touches && seats {
                     return Some(Below::Carried);
-                }
-                if gap <= CONTACT_TOL {
+                } else if gap <= CONTACT_TOL {
+                    line |= touches;
                     into = true;
+                } else if seats {
+                    seat_gap = least(seat_gap, gap);
                 } else {
-                    near = Some(near.map_or(gap, |n| n.min(gap)));
+                    steep_gap = least(steep_gap, gap);
                 }
             }
         }
-        Some(match near {
+        // `low` joins the chain also when it is touched on a line or reached
+        // into only: the gap under it must be read.
+        Some(match seat_gap.or(steep_gap.filter(|_| !line)) {
             Some(gap) => Below::Gap(gap),
             None if into => Below::Into,
             None => Below::Nothing,
         })
+    }
+
+    /// Does this fixture stand over `under`, so that it is not what carries it?
+    /// A pallet touches the undercut flanks of its dovetail base, and a mutual
+    /// carry must never clear both. It starts higher and ends higher, and a face
+    /// of it that points down lies over one of `under` that points up. A plate
+    /// round a pin of its base does not end higher, and a plate with a tall stud
+    /// has nothing over the base. `None` when the budget is spent.
+    fn stands_over(&self, under: &Steel, pairs: &mut usize) -> Option<bool> {
+        let (me, it) = (&self.solid, &under.solid);
+        if me.min.z <= it.min.z + CONTACT_TOL || me.max.z <= it.max.z + CONTACT_TOL {
+            return Some(false);
+        }
+        let down: Vec<Face> = self.down.iter().map(Face::new).collect();
+        for t in &under.up {
+            *pairs = pairs.checked_sub(down.len())?;
+            let top = Face::new(t);
+            if down.iter().any(|d| d.heights_over(&top).is_some_and(|(gap, _)| gap >= -CONTACT_TOL)) {
+                return Some(true);
+            }
+        }
+        Some(false)
     }
 }
 
@@ -346,10 +283,10 @@ fn of_setup(world: &World, name: &str, declared: Option<&str>, pairs: &mut usize
         if !stands(&top.def) {
             continue;
         }
-        let (mut carried, mut nearest, mut unread, mut into) = (Vec::new(), None::<(usize, f64)>, None, Vec::new());
+        let (mut carried, mut nearest, mut unread, mut into) = (Vec::new(), None::<(usize, f64)>, Vec::new(), Vec::new());
         for (k, low) in all.iter().enumerate().filter(|(k, _)| *k != i) {
             match top.on(low, pairs) {
-                None => unread = unread.or(Some(k)),
+                None => unread.push(k),
                 Some(Below::Nothing) => {}
                 Some(Below::Carried) => carried.push(k),
                 Some(Below::Into) => into.push(k),
@@ -357,20 +294,19 @@ fn of_setup(world: &World, name: &str, declared: Option<&str>, pairs: &mut usize
                 Some(Below::Gap(_)) => {}
             }
         }
-        let found = match (carried.is_empty(), unread, nearest) {
-            (false, _, _) => None,
-            (true, Some(k), _) => Some((k, None)),
-            (true, None, n) => n.map(|(k, g)| (k, Some(g))),
-        };
-        if let Some((k, gap)) = found {
-            let word = GapWord { setup: name.to_owned(), over: all[k].name.clone(), gap };
+        // A carrier answers for the gaps that were read, never for a fixture
+        // that was not: each of those is named, so one word covers no other.
+        let nearest = nearest.filter(|_| carried.is_empty());
+        if let Some(k) = nearest.map(|(k, _)| k).or(unread.first().copied()) {
+            let names = unread.iter().map(|&u| all[u].name.clone()).collect();
+            let word = GapWord { setup: name.to_owned(), over: all[k].name.clone(), gap: nearest.map(|(_, g)| g), unread: names };
             let confirmed = top.def.gap_word.as_ref().is_some_and(|said| said.stands_for(&word));
             out.push(Gap { fixture: top.name.clone(), word, confirmed });
             carried.push(k);
         }
         // One that only reaches into a lower one, or touches it on a line,
         // makes no hold of its own: the lower one's gap is judged.
-        for k in carried.into_iter().chain(into) {
+        for k in carried.into_iter().chain(unread).chain(into) {
             if !todo.contains(&k) {
                 todo.push(k);
             }

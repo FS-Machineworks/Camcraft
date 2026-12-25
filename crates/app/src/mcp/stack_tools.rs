@@ -26,5 +26,5 @@ fn confirm_fixture_gap(env: &mut Env, a: &Map<String, Value>) -> Result<Value, S
     let cmd = ConfirmFixtureGap::new(env.session.world(), name).map_err(cmd_err)?;
     let word = cmd.word().clone();
     env.session.execute(cmd);
-    Ok(json!({ "fixture": name, "setup": word.setup, "over": word.over, "gap": word.gap.map(fnum) }))
+    Ok(json!({ "fixture": name, "setup": word.setup, "over": word.over, "gap": word.gap.map(fnum), "not_read": word.unread }))
 }

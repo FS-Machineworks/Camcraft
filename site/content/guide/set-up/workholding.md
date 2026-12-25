@@ -150,7 +150,9 @@ lower one is higher on the machine than in the model, and a cut could reach
 it. The post is then held: "is modelled 2.000 mm over fixture ... and stands
 on nothing". **Issues** shows the same line. Correct the heights with
 **Place…**. If the gap is there on the machine too, press **Gap is right**.
-That answer is for this distance only: another gap asks again. The lowest
+That answer is for this distance only: another gap asks again. When a mesh has
+too many faces to read, the message names each fixture that was not judged:
+compare those heights with the machine before you confirm. The lowest
 fixture stands on the table and needs no answer. A clamp with air under it
 is not judged. MCP: `confirm_fixture_gap`.
 

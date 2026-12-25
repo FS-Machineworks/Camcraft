@@ -29,6 +29,8 @@ use camcraft_app::world::new_world;
 
 #[path = "fixture_stack/line_contact.rs"]
 mod line_contact;
+#[path = "fixture_stack/mesh_rows.rs"]
+mod mesh_rows;
 
 const TOOL: &str = "EM-1000-4FL";
 

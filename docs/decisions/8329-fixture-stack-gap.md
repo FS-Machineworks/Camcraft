@@ -100,12 +100,38 @@ the PR (case B3, pinned by two more tests):
     The test helper `prism` is corrected with it: its sides were half open, and a pin for this row would pass for a
     wrong reason.
 
-**Known limit: a false hold with a distance from the mesh.** A fixture that rests on a line only, with all heights
-right, can be held. The pair on the line sets no distance, so the next facet up the slope gives it: a round bar of
-20 mm on a plate, a corner line down, reads 0.337 mm with 16 sides, 0.081 mm with 32 sides, and is free with 64. The
-verdict and the number then turn with the triangulation, and the number is no height error: do not correct the plate by
-it. It is on the safe side, and the user can confirm it. No proven rule tells the bar from the fin of item 15 by its
-faces, so this change does not try.
+Decided 2026-12-25 after the first counted review of `5b85773e42` and the two pre-reads beside it. Each row is a test in
+`fixture_stack/mesh_rows.rs`:
+
+17. **Only a seat carries, and a seat is a pair of planes, not a triangle.** Two faces are a seat when the distance
+    between them changes by 0.01 mm or less for each mm (0.6 degrees). A seat that touches within `CONTACT_TOL` carries;
+    else the smallest distance of the seats is the gap. This replaces "across the whole overlap" of item 15. *Why:* that
+    rule read one pair of triangles. Where a slope crosses the plate's top, a small triangle lies within 0.02 mm from
+    end to end, so a fine mesh made a seat of a fin or of a round nose, and the 2 mm gap of the real seat posted. *Why
+    0.01:* a contact within 0.02 mm is then a strip of 2 mm or more. *Dropped:* a least size for a contact in mm^2,
+    because it needs the sum over the triangles of one plane.
+18. **The distance of a steep pair is the last choice.** It counts only when no seat was read and nothing touches on a
+    line. A round bar on a plate is then free, and over a plate 2 mm low it reads 2.000 mm, with 16 to 128 sides. A
+    face that only reaches into the lower one is no contact on a line, so a pin does not clear such a bar.
+19. **What stands over a fixture does not carry it** (item 14, made narrow). The other fixture must start higher **and**
+    end higher, and one of its faces that point down must lie over a face of this one that points up. *Why:* item 14
+    read the lowest point only. A pin through the plate made the plate "higher", and the gap of the seat was dropped.
+    The third condition keeps a plate that has a tall stud of its own. *Dropped:* the lowest point alone; and the two
+    heights alone, which still drop the plate with the tall stud.
+20. **The budget clears nothing and hides no name.** The hold names each lower fixture that was not read, also when a
+    different one carries, and the measured gap if there is one. The user's word stands for that whole list (the new
+    optional key `unread` of the word). *Why:* the hold named the first one only. One confirmation then cleared a plate
+    that was 2 mm low and was never named.
+
+A user's "Part hangs here" or "I checked the seat" of #8305 in a project from before this change ends one time and is
+asked again, because the key of a fixture is a digest of its definition and the definition has a new field.
+
+**Known limits.**
+
+- A fixture that has parts under and over the other one (a plate with its own clamp arm over the base, and pins of the
+  base through the plate) can still drop the gap of its seat: by item 19 it stands over the base.
+- A fixture that rests on one fixture on a line only, with a lower one also under it, can be held with the distance to
+  the lower one. It is on the safe side, and the user can confirm it.
 
 Also read in the pre-check and the pre-read, not changed here: mod jaws and chucks are skipped (item 2 stands);
 there is no chuck machine check; a budget-exhausted reading holds the post as "could not be judged" (item 8), and

@@ -86,9 +86,8 @@ pub enum GateProblemKind {
 }
 
 impl GateProblemKind {
-    /// Every kind, in the order of the gate's clauses. Both sides of the
-    /// merge of #8329 and main added a kind here: 35 in all (#5859 I2 pins
-    /// the names and their order).
+    /// Every kind, in the order of the gate's clauses (#5859 I2 pins the
+    /// names and their order).
     pub const ALL: [Self; 35] = [
         Self::ModelFidelity, Self::MissingSetup, Self::MigrationReview, Self::Waterjet, Self::ThreadCallout, Self::StockSim, Self::Plasma,
         Self::Wire, Self::SuppressedCut, Self::RotatedWcs, Self::WcsFlip, Self::OffsetRange,
