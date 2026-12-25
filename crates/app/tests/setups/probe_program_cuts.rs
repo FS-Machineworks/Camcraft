@@ -138,18 +138,17 @@ fn table(second: bool, third: bool) {
         h.execute(&world, SetSetupWorkOffset::new(&world, "Setup3", Some(2)).expect("G56"));
         let on = SetSetupProbeWorkOffset::new(&world, Some("Setup3"), true).map(|c| h.execute(&world, c)).map_err(|e| e.to_string());
 
-        // What stands on the machine, and if a cut is lost at a refused carry.
-        let (mut z, mut cut_ahead, mut lost) = (20.0, cut1 == Cut::Cuts, false);
+        // What stands on the machine. A part that goes to another machine keeps
+        // its cuts: the height is right, or the post is held.
+        let mut z = 20.0;
         if cut1 == Cut::Cuts { z = 19.5; }
         let empty = cut2 != Cut::Cuts;
         // A setup that nothing enters, with the untouched copy of the block in
         // the same hold, is no word of the user: Setup3 has the part of Setup1.
         let skipped = empty && !turn;
-        let mut enter = |z: &mut f64, own: bool, new_hold: bool, change: bool| {
+        let enter = |z: &mut f64, own: bool, new_hold: bool, change: bool| {
             if own && (new_hold || change) {
-                (*z, cut_ahead, lost) = (20.0, false, false);
-            } else if !own && change {
-                lost = cut_ahead;
+                *z = 20.0;
             }
         };
         if !(skipped && second && !third) {
@@ -165,7 +164,7 @@ fn table(second: bool, third: bool) {
         let mut check = |when: &str, got: Result<f64, String>| {
             rows += 1;
             match got {
-                Ok(p) if open || lost || (p - z).abs() > 1e-6 => bad.push(format!("{row}, {when}: posts {p}, {z} stands (open={open} lost={lost})")),
+                Ok(p) if open || (p - z).abs() > 1e-6 => bad.push(format!("{row}, {when}: posts {p}, {z} stands (open={open})")),
                 Ok(_) => right += 1,
                 Err(_) => {}
             }
