@@ -13,7 +13,9 @@
   and asks: nothing says that they go with the one body.
 - **A paste and a change of the setup** read a body with a tag without the turn.
   A paste asks when the tag changed since the copy and one of the two setups is
-  turned.
+  turned. An operation on the stock reads each body that it can cut: with only
+  fixtures its places stay, and with bodies of the two kinds they go along and
+  the user is asked, as at a turn of the setup.
 - In a setup that holds the part as modelled a tag moves nothing and asks
   nothing.
 

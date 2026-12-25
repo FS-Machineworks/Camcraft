@@ -178,6 +178,56 @@ fn a_paste_reads_the_pose_of_a_fixture_without_the_turn_of_its_setup() {
     assert!(bad.is_empty(), "{} rows:\n{}", bad.len(), bad.join("\n"));
 }
 
+/// The source of the Slot is the stock of each setup: made from the jaw, or a
+/// box with the jaw in it and the part away from it. One of the setups is turned.
+/// A jaw with a tag does not turn, so its places stay. With a part that turns too,
+/// they go along and ask, as at a turn of the setup.
+#[test]
+fn a_new_setup_reads_the_fixture_in_its_stock_without_the_turn() {
+    let mut bad = Vec::new();
+    let kinds = [(true, 0.0), (true, -120.0), (false, 0.0)];
+    for ((tagged, away), turned, way) in kinds.into_iter().flat_map(|k| ["Setup1", "Setup2"].into_iter().flat_map(move |t| ["paste", "move"].map(|w| (k, t, w)))) {
+        let (world, mut h) = slot_on_a_jaw(tagged, if turned == "Setup1" { TURNS[0] } else { [0.0; 3] }, away);
+        if turned == "Setup2" {
+            h.execute(&world, AlignPartToSetup::angles(&world, "Setup2", TURNS[0]).expect("turn Setup2"));
+        }
+        for setup in ["Setup1", "Setup2"] {
+            h.execute(&world, ActivateSetup::new(&world, Some(setup)).expect("activate"));
+            let (shape, at) = if away == 0.0 {
+                (StockShape::FromModel { source: "jaw".into() }, Location::default())
+            } else {
+                (StockShape::Box { dx: 160.0, dy: 160.0, dz: 10.0 }, Location { pos: Point3::new(0.0, 0.0, -5.0), ..Default::default() })
+            };
+            h.execute(&world, SetStock::new(&world, shape, at).expect("stock"));
+        }
+        let mut op = op_of(&world, "Cut");
+        op.src = SrcRef::Stock;
+        entity(&world, "Cut").entity_view(&world).set(op.clone());
+        entity(&world, "Cut").entity_view(&world).set(camcraft_app::schema::OperationMeta::default());
+        let before = ends(&op);
+        let (got, said) = if way == "move" {
+            h.execute(&world, SetOperationSetup::new(&world, "Cut", Some("Setup2")).expect("Setup2"));
+            (ends(&op_of(&world, "Cut")), notes(&world, "Cut"))
+        } else {
+            let places = Places::copy(&world, &op);
+            op.setup = Some("Setup2".into());
+            let mut said = Vec::new();
+            places.place(&world, "Cut2", &mut op, &mut said).expect("place");
+            (ends(&op), said)
+        };
+        let right = if away == 0.0 {
+            near(got, on_the_jaw(&world, "Setup2")) && near(got, before) == tagged && said.is_empty()
+        } else {
+            !near(got, before) && said == [LOOSE]
+        };
+        let held = away == 0.0 || way == "paste" || posts(&world, &mut h).is_err();
+        if !(right && held) {
+            bad.push(format!("tagged={tagged} away={away} {turned} turned, {way}: {before:?} to {got:?}, {said:?}, held={held}"));
+        }
+    }
+    assert!(bad.is_empty(), "{} rows:\n{}", bad.len(), bad.join("\n"));
+}
+
 /// The source of the Slot is the stock, or a face of the part and one of the
 /// jaw. The tag moves only one of the bodies: the places stay, and the user is
 /// asked. A clamp beside the stock has no operation, so its tag asks nothing.

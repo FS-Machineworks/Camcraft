@@ -57,10 +57,20 @@ fn folders(world: &World, moved: impl Fn(&Operation) -> bool) -> Folders {
 }
 
 /// The alignment that turns the part of an operation: none for a fixture
-/// (`setup_align::pose_in`).
-pub(super) fn turn_of(world: &World, part: &Part, setup: Option<&str>) -> Location {
-    let fixture = matches!(part, Part::One(name) if tagged_now(world, name));
-    alignment(world, setup).filter(|_| !fixture).unwrap_or_default()
+/// (`setup_align::pose_in`). Where nothing shows the part, each body that the
+/// operation can cut is read, as for a turn of its setup.
+pub(super) fn turn_of(world: &World, op: &Operation, part: &Part) -> Location {
+    let turns = match part {
+        Part::One(name) => !tagged_now(world, name),
+        Part::Unknown(_) => turn_with_setup(world, op).0,
+    };
+    alignment(world, op.setup.as_deref()).filter(|_| turns).unwrap_or_default()
+}
+
+/// Whether the places went along with a turn that a fixture under the operation
+/// does not make: nothing shows the part, and only some of the bodies turn.
+pub(super) fn some_stay(world: &World, op: &Operation, part: &Part) -> bool {
+    matches!(part, Part::Unknown(_)) && Frame::of(world, op) == Frame::Setup && turn_with_setup(world, op) == (true, true)
 }
 
 /// Whether a turn of its setup moves a body that the operation can cut, and

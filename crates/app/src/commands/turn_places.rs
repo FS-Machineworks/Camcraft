@@ -76,10 +76,10 @@ impl Frame {
 }
 
 /// Where the source of the operation lies in its [`Frame`].
-fn pose(world: &World, op: &Operation, setup: Option<&str>, part: &Part) -> Option<Location> {
+fn pose(world: &World, op: &Operation, part: &Part) -> Option<Location> {
     match Frame::of(world, op) {
         Frame::Document => Some(part_pose(world, part, Location::default())),
-        Frame::Setup => Some(part_pose(world, part, tag::turn_of(world, part, setup))),
+        Frame::Setup => Some(part_pose(world, part, tag::turn_of(world, op, part))),
         Frame::Stock => {
             let profiles = source_profiles(world, &op.src);
             sketch::find(world, profiles.first()?).and_then(|(e, _)| sketch::world_pose(world, &e))
@@ -95,9 +95,8 @@ fn part_pose(world: &World, part: &Part, a: Location) -> Location {
 impl Places {
     #[must_use]
     pub fn copy(world: &World, op: &Operation) -> Self {
-        let setup = op.setup.as_deref();
-        let part = bodies::part_of(world, op, setup);
-        let pose = pose(world, op, setup, &part);
+        let part = bodies::part_of(world, op, op.setup.as_deref());
+        let pose = pose(world, op, &part);
         Self { pose, part, lay: bodies::Lay::of(world, op), holes: holes::Recognised::of(world, op), shapes: shapes::Shapes::of(world, op) }
     }
 
@@ -108,13 +107,13 @@ impl Places {
         self.shapes.check(world, op, (&self.part, &part), notes);
         // A body moved since the copy, or the operation goes to another one
         // that nothing names: no list of fields says what went along.
-        let asks = self.lay.moved(world, op) || self.lay.differs(world, op, &self.part, &part);
+        let mut asks = self.lay.moved(world, op) || self.lay.differs(world, op, &self.part, &part);
         // A profile rides its stock: that needs no part.
         if asks && matches!(part, Part::Unknown(_)) && Frame::of(world, op) != Frame::Stock {
             bodies::ask(notes);
             return Ok(());
         }
-        let target = pose(world, op, op.setup.as_deref(), &part);
+        let target = pose(world, op, &part);
         if self.pose != target {
             if bodies::on_stock_of_fixture(world, op, &part) {
                 bodies::ask(notes);
@@ -124,6 +123,7 @@ impl Places {
             if let Some(delta) = ridden(op, Some(ride)).map_err(|why| CommandError::Invalid(format!("{name}: {why}")))? {
                 carry(name, op, notes, delta, &self.holes)?;
             }
+            asks |= tag::some_stay(world, op, &part);
         }
         if asks {
             bodies::ask(notes);
