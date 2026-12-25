@@ -38,9 +38,6 @@ pub fn features_of(world: &World, entity: &Entity) -> Option<std::sync::Arc<Feat
     Some(features_of_shared(&tris))
 }
 
-/// How many live meshes [`features_of_shared`] remembers.
-const SHARED_CAP: usize = 32;
-
 /// One allocation-keyed entry: the mesh (weak) and its features.
 type SharedEntry = (std::sync::Weak<[Triangle]>, std::sync::Arc<Features>);
 
@@ -91,9 +88,6 @@ pub(crate) fn remember_features(tris: &std::sync::Arc<[Triangle]>, f: &std::sync
         let mut cache = cache.borrow_mut();
         if cache.iter().any(|(w, _)| w.ptr_eq(&key)) {
             return;
-        }
-        if cache.len() >= SHARED_CAP {
-            cache.remove(0);
         }
         cache.push((key, f.clone()));
     });

@@ -66,17 +66,21 @@ fn validation_does_not_keep_a_replaced_table_alive() {
 }
 
 #[test]
-fn evicting_a_live_record_only_costs_another_validation() {
+fn a_second_round_over_forty_tables_checks_none_again() {
     let cache = RefCell::default();
-    let tables: Vec<_> = (0..33).map(|_| faces()).collect();
-    for table in &tables {
-        assert!(valid(&cache, table, 3, SourceFaces::tiles));
-    }
-    assert_eq!(cache.borrow().len(), 32);
-    let called = Cell::new(false);
-    assert!(valid(&cache, &tables[0], 3, |r, len| {
-        called.set(true);
-        r.tiles(len)
-    }));
-    assert!(called.get());
+    let mut tables: Vec<_> = (0..40).map(|_| faces()).collect();
+    let calls = Cell::new(0);
+    let round = |tables: &[Arc<SourceFaces>]| {
+        for table in tables {
+            assert!(valid(&cache, table, 3, |r, len| {
+                calls.set(calls.get() + 1);
+                r.tiles(len)
+            }));
+        }
+        (calls.get(), cache.borrow().len())
+    };
+    assert_eq!(round(&tables), (40, 40));
+    assert_eq!(round(&tables), (40, 40), "each table was checked one time");
+    tables.truncate(2);
+    assert_eq!(round(&tables), (40, 2), "a verdict goes with its table");
 }

@@ -28,6 +28,7 @@ use flecs_ecs::prelude::{Entity, World};
 
 use crate::geometry::source_faces::SourceFaces as Record;
 use crate::model;
+use crate::schema::SourceFaces;
 
 thread_local! {
     static VALIDATED: model::tiling::Cache<Record> = const { std::cell::RefCell::new(Vec::new()) };
@@ -36,7 +37,6 @@ thread_local! {
 fn tiles(record: &Arc<Record>, len: usize) -> bool {
     VALIDATED.with(|cache| model::tiling::valid(cache, record, len, Record::tiles))
 }
-use crate::schema::SourceFaces;
 
 /// Land or clear the source faces of `entity`'s facets. Call it after
 /// `model::set_facets` and any `model::set_rev`: the record keeps the

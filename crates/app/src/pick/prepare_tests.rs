@@ -121,36 +121,59 @@ fn same(a: Option<[f64; 3]>, b: Option<[f64; 3]>) -> bool {
     }
 }
 
-/// Only as many indexes as the shared graphs are kept, and a mesh that lost
-/// its index gets it again.
+/// A hover reads each body in turn. With any number of bodies the second round makes no index,
+/// no graph and no features again, and each goes with its mesh.
 #[test]
-fn the_kept_indexes_have_an_upper_limit() {
-    let tris = solids().concat();
-    let meshes: Vec<Arc<[Triangle]>> = (0..40).map(|_| Arc::from(tris.clone())).collect();
+fn a_second_round_over_forty_bodies_makes_nothing_again() {
+    // Different facets in each: the caches by content cannot stand in for the ones by mesh.
+    let tris = solids()[..4].concat();
+    assert!(tris.len() > 64, "large enough for an index");
+    let lift = |t: &Triangle, z: f64| Triangle::new(up(t.a, z), up(t.b, z), up(t.c, z));
+    let mut meshes: Vec<Arc<[Triangle]>> =
+        (0..40).map(|i| tris.iter().map(|t| lift(t, 0.01 * f64::from(i))).collect()).collect();
     let (o, down) = (Point3::new(6.0, 7.0, 30.0), Point3::new(0.0, 0.0, -1.0));
-    let count = |m| facets(m, o, down).count();
-    let first = count(&meshes[0]);
-    assert!(first > 0 && first < tris.len());
-    assert!(meshes.iter().all(|m| count(m) == first));
-    assert_eq!(MESHES.with(|c| c.borrow().len()), 32);
-    assert_eq!(count(&meshes[0]), first);
+    let round = |meshes: &[Arc<[Triangle]>]| {
+        for m in meshes {
+            assert!((1..tris.len()).contains(&facets(m, o, down).count()));
+            let _ = crate::model::features_of_shared(m);
+        }
+        let graphs: Vec<_> = meshes.iter().map(|m| Arc::as_ptr(&graph_cache::feature_graph_shared(m))).collect();
+        let trees = MESHES.with(|c| c.borrow().iter().map(|(_, t)| Arc::as_ptr(t)).collect::<Vec<_>>());
+        (graphs, trees)
+    };
+    let first = round(&meshes);
+    assert_eq!(first.1.len(), 40, "each body keeps its index");
+    let digests = crate::model::feature_digests();
+    assert_eq!(round(&meshes), first, "the same graphs and indexes");
+    assert_eq!(crate::model::feature_digests(), digests, "no facets are hashed again");
+    meshes.truncate(3);
+    assert_eq!(round(&meshes).1.len(), 3, "an index goes with its mesh");
 }
 
-/// An assembly over the limit keeps its direct picks: no job is put out and
-/// started again in each frame.
+fn up(p: Point3, z: f64) -> Point3 {
+    Point3::new(p.x, p.y, p.z + z)
+}
+
+/// Past the limit of running jobs a model waits for its turn, and no job is put out. A job that
+/// is done does not count, whatever their number.
 #[test]
-fn a_model_over_the_limit_of_jobs_does_not_wait() {
+fn a_model_past_the_running_jobs_waits_for_its_turn() {
     let t = Triangle::new(Point3::ZERO, Point3::new(1.0, 0.0, 0.0), Point3::new(0.0, 1.0, 0.0));
     let held: Vec<Arc<[Triangle]>> = (0..32).map(|_| Arc::from(vec![t])).collect();
+    let mut senders = Vec::new();
     JOBS.with(|jobs| {
-        let done = held.iter().map(|m| Pending { mesh: Arc::downgrade(m), source: None, result: None });
-        jobs.borrow_mut().extend(done);
+        jobs.borrow_mut().extend(held.iter().map(|m| {
+            let (tx, rx) = std::sync::mpsc::channel();
+            senders.push(tx);
+            Pending { mesh: Arc::downgrade(m), source: None, result: Some(rx) }
+        }));
     });
     let large: Arc<[Triangle]> = Arc::from(vec![t; 4096]);
-    assert!(!prepare_picks(&large, None));
-    assert_eq!(JOBS.with(|jobs| jobs.borrow().len()), 32);
-    drop(held);
-    assert!(prepare_picks(&large, None), "with room again it is prepared");
+    assert!(prepare_picks(&large, None), "it waits");
+    assert_eq!(JOBS.with(|jobs| jobs.borrow().len()), 32, "and no job is put out or started");
+    JOBS.with(|jobs| jobs.borrow_mut().iter_mut().for_each(|job| job.result = None));
+    assert!(prepare_picks(&large, None), "32 finished jobs leave room");
+    assert_eq!(JOBS.with(|jobs| jobs.borrow().len()), 33);
 }
 
 /// A click made the graph while the job ran: the indexes of the job belong

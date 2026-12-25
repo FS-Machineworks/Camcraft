@@ -116,10 +116,9 @@ fn index<T: ?Sized>(cache: &RefCell<Vec<Entry<T>>>, input: &Arc<T>, make: impl F
     if let Some((_, tree)) = entries.iter().find(|(w, _)| w.ptr_eq(&key)) {
         return Arc::clone(tree);
     }
+    // No limit by number: a hover reads each body in turn, so a limit would make every index
+    // again from the first body past it on. An index goes with its mesh.
     let tree = Arc::new(make());
-    if entries.len() >= 32 {
-        entries.remove(0);
-    }
     entries.push((key, Arc::clone(&tree)));
     tree
 }

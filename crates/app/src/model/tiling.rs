@@ -16,9 +16,6 @@ pub(crate) fn valid<T>(cache: &Cache<T>, record: &Arc<T>, len: usize, validate: 
         return *result;
     }
     let result = validate(record, len);
-    if entries.len() >= 32 {
-        entries.remove(0);
-    }
     entries.push((key, len, result));
     result
 }

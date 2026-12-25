@@ -48,6 +48,9 @@ struct Pending {
     result: Option<mpsc::Receiver<Prepared>>,
 }
 
+/// How many models are prepared at one time.
+const RUNNING_JOBS: usize = 32;
+
 thread_local! {
     static JOBS: RefCell<Vec<Pending>> = const { RefCell::new(Vec::new()) };
 }
@@ -62,30 +65,27 @@ pub fn prepare_picks(tris: &Arc<[Triangle]>, part: Option<&SourcePartition>) -> 
         let mut jobs = jobs.borrow_mut();
         jobs.retain(|job| job.mesh.strong_count() > 0);
         let mesh = Arc::downgrade(tris);
-        if let Some(job) = jobs.iter_mut().find(|job| job.mesh.ptr_eq(&mesh)) {
-            let same = match (&job.source, part) {
-                (Some(a), Some(b)) => a.same(b),
-                (None, None) => true,
-                _ => false,
-            };
-            if same {
-                let Some(rx) = &job.result else { return false };
-                match rx.try_recv() {
-                    Ok(prepared) => prepared.land(tris, part),
-                    Err(mpsc::TryRecvError::Empty) => return true,
-                    Err(mpsc::TryRecvError::Disconnected) => {
-                        tracing::warn!("viewport pick preparation stopped, using direct picks");
-                    }
+        let same = |source: &Option<SourcePartition>| match (source, part) {
+            (Some(a), Some(b)) => a.same(b),
+            (None, None) => true,
+            _ => false,
+        };
+        if let Some(job) = jobs.iter_mut().find(|job| job.mesh.ptr_eq(&mesh) && same(&job.source)) {
+            let Some(rx) = &job.result else { return false };
+            match rx.try_recv() {
+                Ok(prepared) => prepared.land(tris, part),
+                Err(mpsc::TryRecvError::Empty) => return true,
+                Err(mpsc::TryRecvError::Disconnected) => {
+                    tracing::warn!("viewport pick preparation stopped, using direct picks");
                 }
-                job.result = None;
-                return false;
             }
-            jobs.retain(|job| !job.mesh.ptr_eq(&mesh));
-        }
-        // Match the shared graph budget. Do not endlessly evict and
-        // reschedule work for an assembly that exceeds the budget.
-        if jobs.len() >= 32 {
+            job.result = None;
             return false;
+        }
+        // At most so many jobs run at one time. A model past that waits for its turn: it does
+        // not make its index in the frame, and no finished job counts.
+        if jobs.iter().filter(|job| job.result.is_some()).count() >= RUNNING_JOBS {
+            return true;
         }
         let (tx, rx) = mpsc::channel();
         let source = part.cloned();

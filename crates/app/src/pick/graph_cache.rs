@@ -54,9 +54,6 @@ pub fn feature_graph_cached_in(tris: &[Triangle], part: Option<&SourcePartition>
     })
 }
 
-/// How many live meshes [`feature_graph_shared`] remembers.
-const SHARED_CAP: usize = 32;
-
 /// One shared-cache entry: the mesh allocation (weak), the partition it
 /// was built with (held, so its record cannot be freed and its address
 /// used again while the entry stands) and its graph.
@@ -118,9 +115,6 @@ pub(super) fn install(tris: &Arc<[Triangle]>, part: Option<&SourcePartition>, g:
     let key = Arc::downgrade(tris);
     SHARED_CACHE.with(|cache| {
         let mut cache = cache.borrow_mut();
-        if cache.len() >= SHARED_CAP {
-            cache.remove(0);
-        }
         cache.push((key, part.cloned(), g.clone()));
     });
 }

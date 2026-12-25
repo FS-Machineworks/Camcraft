@@ -30,6 +30,7 @@ use flecs_ecs::prelude::{Entity, World};
 
 use crate::geometry::brep_faces::BrepFaces as Table;
 use crate::model;
+use crate::schema::BrepFaces;
 
 thread_local! {
     static VALIDATED: model::tiling::Cache<Table> = const { std::cell::RefCell::new(Vec::new()) };
@@ -38,7 +39,6 @@ thread_local! {
 fn tiles(record: &Arc<Table>, len: usize) -> bool {
     VALIDATED.with(|cache| model::tiling::valid(cache, record, len, Table::tiles))
 }
-use crate::schema::BrepFaces;
 
 /// Land or clear the face table of `entity`'s facets. Call it after
 /// `model::set_facets` and any `model::set_rev`: the table keeps the
