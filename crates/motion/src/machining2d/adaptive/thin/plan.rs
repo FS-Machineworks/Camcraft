@@ -44,6 +44,11 @@ const MAX_EST_CELLS_SIMPLE: usize = 5_000_000;
 const MAX_EST_CELLS_DENSE: usize = 2_500_000;
 const SIMPLE_VERT_LIMIT: usize = 250;
 
+/// Total vertices over all loops of a region.
+fn region_verts(region: &Region) -> usize {
+    region.loops().iter().map(|l| l.points().len()).sum()
+}
+
 /// Plan one planar open-side level with thin-wall, thin-island, and open-bay
 /// protection.
 pub(crate) fn plan_thin_aware(
@@ -68,10 +73,14 @@ pub(crate) fn plan_thin_aware(
     }
 
     let part = stock.difference(&reach)?;
-    let part_verts: usize = part.loops().iter().map(|l| l.points().len()).sum();
+    let part_verts = region_verts(&part);
     if part_verts > MAX_PART_VERTS {
+        // The work the polygon calls before this gate took in and produced: the
+        // input regions and the offset and difference results. The count grows
+        // with the pre-screen work, so the pin test holds it to a fixed limit.
+        let prescreen_verts = region_verts(center) + region_verts(stock) + region_verts(&reach) + part_verts;
         return Ok(ThinOutcome::Declined(format!(
-            "slice exceeds thin-wall vertex budget ({part_verts} part vertices, limit {MAX_PART_VERTS})"
+            "slice exceeds thin-wall vertex budget ({part_verts} part vertices, {prescreen_verts} prescreen vertices, limit {MAX_PART_VERTS})"
         )));
     }
 

@@ -180,9 +180,10 @@ fn production_2d_auto_engages_thin_wall_and_stiffness_and_prescreens_fast() {
 
     // Large heavily-faceted slice (> 1,200 part vertices) declines at the vertex-budget
     // gate with a named note. The check counts the pre-screen work instead of the clock:
-    // the gate that declined reports the counted vertices and the budget limit, and it
-    // sits before feature detection, rasterization and every planner stage. A pre-screen
-    // that does the full work declines at a later gate or plans the slice; both fail here.
+    // the note carries the part vertices, the work count of the polygon calls before the
+    // gate, and the budget limit. The gate sits before feature detection, rasterization
+    // and every planner stage, and the work count grows with the pre-gate work, so the
+    // test holds it to a fixed limit: doubled work before the gate turns it red.
     let big_part = disc(25.0, 25.0, 8.0, 1_500);
     let big_stock = rect(0.0, 0.0, 50.0, 50.0);
     let big_center = big_stock.offset(5.0).expect("b1").difference(&big_part).expect("b2").offset(-r).expect("b3");
@@ -194,6 +195,19 @@ fn production_2d_auto_engages_thin_wall_and_stiffness_and_prescreens_fast() {
     assert!(
         note.contains("vertex budget") && note.contains("part vertices") && note.contains(&format!("limit {MAX_PART_VERTS}")),
         "pre-screen must decline at the vertex-budget gate with the counted work in the note, got: {note}"
+    );
+    // Fixed limit on the work the polygon calls before the gate did. Set from the
+    // measured count at the time of the change (docs/decisions/8868-prescreen-work-count.md).
+    // The doubled-work mutation (disc segments 1_500 -> 3_000) must fail this assert.
+    const MAX_PRESCREEN_VERTS: usize = 9232;
+    let prescreen_verts: usize = note
+        .split_once(" prescreen vertices")
+        .and_then(|(head, _)| head.rsplit(|c: char| !c.is_ascii_digit()).next())
+        .and_then(|n| n.parse().ok())
+        .unwrap_or_else(|| panic!("note must carry the prescreen vertex count, got: {note}"));
+    assert!(
+        prescreen_verts <= MAX_PRESCREEN_VERTS,
+        "pre-screen work before the vertex gate grew past its fixed limit ({prescreen_verts} > {MAX_PRESCREEN_VERTS}), note: {note}"
     );
     let ((_, decline_notes, _, _, _), _) =
         adaptive_passes_with_feeds(&big_center, &params, "faceted", false, Some(&big_stock), Some(17.0)).expect("fallback");
