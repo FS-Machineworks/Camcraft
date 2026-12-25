@@ -336,3 +336,19 @@ fn a_selection_from_outside_waits_for_the_typed_number() {
     assert_eq!(pocket_stepover(&h.state().state.op_ui.params), 0.7, "its number is in the draft of its page");
     assert_eq!(stored(&h, &POCKETS, "P2"), 3.0);
 }
+
+/// Only the number fields take the owner into their ids: a fold that the user
+/// opened on one operation is open on the next one of its kind, as on main.
+#[test]
+fn a_fold_opened_on_one_page_is_open_on_the_next() {
+    for (pair, row) in [(CONTOURS, "Arc turns at corners"), (POCKETS, "Arc turns at corners and links")] {
+        let mut h = pair_page(&pair);
+        assert_eq!(h.query_all_by_label(row).count(), 0, "{}: folded at the start", pair.first);
+        h.get_by_label("Advanced").click();
+        h.run_steps(3);
+        assert!(h.query_all_by_label(row).count() > 0, "{}: Advanced opened", pair.first);
+        leave(&mut h, &pair, Door::AccessKit);
+        assert_eq!(page(&h), UiTarget::Operation(pair.second.into()));
+        assert!(h.query_all_by_label(row).count() > 0, "{}: open on the next page too", pair.second);
+    }
+}

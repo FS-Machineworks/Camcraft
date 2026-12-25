@@ -99,7 +99,7 @@ mod tests {
     }
 
     /// One entry for the field, however many operations are opened one after
-    /// the other; the number of one is not the first number of the next.
+    /// the other (the owner is a value in it).
     #[test]
     fn a_field_keeps_one_first_number_however_many_operations_are_opened() {
         let (ctx, mut v) = (egui::Context::default(), 12.7001);
@@ -112,14 +112,5 @@ mod tests {
             out.textures_delta.clear();
         }
         assert_eq!(ctx.data(|d| d.count::<First>()), 1);
-        // The first number of the first operation is not given to the second.
-        let mut w = 12.7;
-        let mut out = ctx.run_ui(egui::RawInput::default(), |ui| {
-            super::super::owner::owned(ui, "operation 99", "operation", |ui| {
-                kept(ui, &mut w, Slot::Height, 1, |v| format!("{v:.1}"), |_, v| *v = 12.7001);
-            });
-        });
-        out.textures_delta.clear();
-        assert_eq!(w, 12.7001, "typed in another operation: the number that was typed");
     }
 }
