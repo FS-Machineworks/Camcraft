@@ -136,6 +136,30 @@ fn a_second_move_asks_again_after_the_review() {
     assert!(posts(&world, &mut h).expect_err("held").contains(LOOSE));
 }
 
+/// A group moves each member by its own command. The question about the part stays
+/// when a body away from the box is the last member, and one undo takes it back.
+#[test]
+fn a_group_that_moves_the_part_asks_in_each_order_of_its_members() {
+    use camcraft_app::commands::{CreateModelGroup, MoveModelGroup, RotateModelGroup};
+    for (members, turn) in [["part", "block0"], ["block0", "part"]].into_iter().flat_map(|m| [(m, false), (m, true)]) {
+        let row = format!("{members:?}, turn={turn}");
+        let (world, mut h) = drill_on_the_box(false);
+        body_beside(&world, &mut h, 0);
+        let group = CreateModelGroup::new(&world, None, &members.map(str::to_owned)).expect("group");
+        let key = group.name().to_owned();
+        h.execute(&world, group);
+        let before = cut(&world);
+        if turn {
+            h.execute(&world, RotateModelGroup::new(&world, &key, None, 2, std::f64::consts::FRAC_PI_2).expect("turn the group"));
+        } else {
+            h.execute(&world, MoveModelGroup::new(&world, &key, None, 0, 0.2).expect("move the group"));
+        }
+        assert_eq!(notes(&world, "Cut"), [LOOSE], "{row}");
+        assert!(cut(&world) == before, "{row}");
+        assert!(posts(&world, &mut h).expect_err("held").contains(LOOSE), "{row}");
+    }
+}
+
 /// A setup that turns the part turns each body that can be the part. So the body
 /// is in the box when its turned place is, also when it stands beside the box in
 /// the document.
