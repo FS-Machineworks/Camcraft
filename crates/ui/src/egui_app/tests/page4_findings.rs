@@ -168,3 +168,177 @@ fn the_button_of_a_whole_path_finding_opens_the_page_and_does_not_show_a_move() 
     let row = collect(st).into_iter().find(|r| r.operation() == Some("Contour1")).expect("the row");
     assert_eq!(row.fix, Fix::Open("Contour1".into()), "{row:?}");
 }
+
+// ---- Drafts and a document that moves while no operation page is open ----
+//
+// The draft keeps the values that its page mirrored. It is the user's own
+// typing only where it differs from those; it comes back only over the
+// stored operation that it was typed over.
+
+fn feed_of(st: &crate::state::State, name: &str) -> f64 {
+    let e = model::find_by_name(&st.world, name).expect("op");
+    plunge_feed(&model::operation_of(&st.world, &e).expect("op").params)
+}
+
+fn step(st: &mut crate::state::State, kind: CommandKind) {
+    st.pending.push_back(kind);
+    st.drain_actions();
+    st.sync_ops_ui();
+}
+
+fn open(st: &mut crate::state::State, target: UiTarget) {
+    crate::actions::target(st, target);
+    st.sync_ops_ui();
+}
+
+/// Apply a plunge feed on the open page of "Contour1".
+fn apply_feed(st: &mut crate::state::State, feed: f64) {
+    type_a_plunge_feed(st, feed);
+    st.apply_operation_params("Contour1");
+    st.drain_actions();
+    st.sync_ops_ui();
+}
+
+/// Leave the page of "Contour1" through the Stock page, then come back to it
+/// by way of its copy, as a user does.
+fn come_back_by_the_copy(st: &mut crate::state::State) {
+    open(st, UiTarget::Operation("Contour1 Copy".into()));
+    open(st, UiTarget::Operation("Contour1".into()));
+}
+
+/// An undone value does not come back: the page that was not touched is not
+/// parked as an edit, and Generate does not store it again.
+#[test]
+fn an_undone_value_stays_undone_after_a_page_that_is_not_an_operation() {
+    let mut shell = two_operations();
+    let st = &mut shell.state;
+    let before = feed_of(st, "Contour1");
+    apply_feed(st, 123.0);
+    assert!((feed_of(st, "Contour1") - 123.0).abs() < 1e-9);
+    open(st, UiTarget::Stock);
+    step(st, CommandKind::Undo);
+    assert!((feed_of(st, "Contour1") - before).abs() < 1e-9, "the undo took the value away");
+    come_back_by_the_copy(st);
+    assert!((plunge_feed(&st.op_ui.params) - before).abs() < 1e-9, "the page shows {}", plunge_feed(&st.op_ui.params));
+    st.generate_operation("Contour1");
+    st.drain_actions();
+    assert!((feed_of(st, "Contour1") - before).abs() < 1e-9, "Generate stored {}", feed_of(st, "Contour1"));
+}
+
+/// The same with Generate pressed while the stale page is still the draft:
+/// the menu's Generate of an operation reads the draft only where it is the
+/// user's typing.
+#[test]
+fn generate_from_the_menu_does_not_store_a_draft_that_is_older_than_the_document() {
+    let mut shell = two_operations();
+    let st = &mut shell.state;
+    let before = feed_of(st, "Contour1");
+    apply_feed(st, 123.0);
+    open(st, UiTarget::Stock);
+    step(st, CommandKind::Undo);
+    st.generate_operation("Contour1");
+    st.drain_actions();
+    assert!((feed_of(st, "Contour1") - before).abs() < 1e-9, "Generate stored {}", feed_of(st, "Contour1"));
+}
+
+/// A command from outside (the MCP door) while a page that is not an
+/// operation page is open: the page then shows the stored value.
+#[test]
+fn a_command_from_outside_wins_over_the_page_that_was_left() {
+    let mut shell = two_operations();
+    let st = &mut shell.state;
+    open(st, UiTarget::Stock);
+    let mut params = {
+        let e = model::find_by_name(&st.world, "Contour1").expect("op");
+        model::operation_of(&st.world, &e).expect("op").params
+    };
+    if let OpParams::Contour { plunge_feed, .. } = &mut params {
+        *plunge_feed = 55.0;
+    }
+    step(st, CommandKind::EditOperationParams { name: "Contour1".into(), params });
+    come_back_by_the_copy(st);
+    assert!((plunge_feed(&st.op_ui.params) - 55.0).abs() < 1e-9, "{}", plunge_feed(&st.op_ui.params));
+    st.generate_operation("Contour1");
+    st.drain_actions();
+    assert!((feed_of(st, "Contour1") - 55.0).abs() < 1e-9);
+}
+
+/// Redo, with the same road.
+#[test]
+fn a_redone_value_shows_after_a_page_that_is_not_an_operation() {
+    let mut shell = two_operations();
+    let st = &mut shell.state;
+    apply_feed(st, 123.0);
+    step(st, CommandKind::Undo);
+    open(st, UiTarget::Stock);
+    step(st, CommandKind::Redo);
+    come_back_by_the_copy(st);
+    assert!((plunge_feed(&st.op_ui.params) - 123.0).abs() < 1e-9, "{}", plunge_feed(&st.op_ui.params));
+}
+
+/// An undo in another document tab does not touch the page that was left.
+#[test]
+fn an_undo_in_another_tab_leaves_the_page_of_this_tab_alone() {
+    let mut shell = two_operations();
+    let st = &mut shell.state;
+    let first = st.document_id();
+    let before = feed_of(st, "Contour1");
+    apply_feed(st, 123.0);
+    open(st, UiTarget::Stock);
+    st.new_document();
+    st.run(CommandKind::Undo);
+    assert!(st.activate_document(first));
+    assert!((feed_of(st, "Contour1") - 123.0).abs() < 1e-9, "the undo was in the other tab");
+    come_back_by_the_copy(st);
+    assert!((plunge_feed(&st.op_ui.params) - 123.0).abs() < 1e-9 && (before - 123.0).abs() > 1e-9);
+}
+
+/// A typed edit that is left through a page that is not an operation page
+/// comes back with its page, also when another operation was undone.
+#[test]
+fn a_typed_edit_comes_back_after_an_undo_of_another_operation() {
+    let mut shell = two_operations();
+    let st = &mut shell.state;
+    let copy_before = feed_of(st, "Contour1 Copy");
+    let mut params = {
+        let e = model::find_by_name(&st.world, "Contour1 Copy").expect("op");
+        model::operation_of(&st.world, &e).expect("op").params
+    };
+    if let OpParams::Contour { plunge_feed, .. } = &mut params {
+        *plunge_feed = 44.0;
+    }
+    step(st, CommandKind::EditOperationParams { name: "Contour1 Copy".into(), params });
+    type_a_plunge_feed(st, 777.0);
+    open(st, UiTarget::Stock);
+    step(st, CommandKind::Undo);
+    assert!((feed_of(st, "Contour1 Copy") - copy_before).abs() < 1e-9, "the other operation was undone");
+    open(st, UiTarget::Operation("Contour1".into()));
+    assert!((plunge_feed(&st.op_ui.params) - 777.0).abs() < 1e-9, "{}", plunge_feed(&st.op_ui.params));
+}
+
+/// The same for the Boundary group (the area of the draft).
+#[test]
+fn a_typed_boundary_edit_comes_back_the_same_way() {
+    let mut shell = two_operations();
+    let st = &mut shell.state;
+    st.op_ui.area.offset = 2.5;
+    open(st, UiTarget::Stock);
+    open(st, UiTarget::Operation("Contour1".into()));
+    assert!((st.op_ui.area.offset - 2.5).abs() < 1e-9, "{}", st.op_ui.area.offset);
+}
+
+/// A typed edit over an operation that was then undone is dropped: the page
+/// shows what is stored.
+#[test]
+fn a_typed_edit_is_dropped_after_an_undo_of_the_same_operation() {
+    let mut shell = two_operations();
+    let st = &mut shell.state;
+    let before = feed_of(st, "Contour1");
+    apply_feed(st, 123.0);
+    type_a_plunge_feed(st, 777.0);
+    open(st, UiTarget::Stock);
+    step(st, CommandKind::Undo);
+    open(st, UiTarget::Operation("Contour1".into()));
+    assert!((plunge_feed(&st.op_ui.params) - before).abs() < 1e-9, "{}", plunge_feed(&st.op_ui.params));
+    assert!(!st.op_ui.typed(), "no edit is left on the page");
+}
