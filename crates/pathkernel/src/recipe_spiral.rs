@@ -164,8 +164,11 @@ pub fn spiral_recipe(rc: &SpiralRecipe<'_>) -> Result<Verdict<SpiralPlan>, Recip
     c.close(SpiralPlan { seed: s, field, spiral, entry, load, finish: fin, arcs })
 }
 
+/// A fit of the fit stage: `fit_round` or `fit_lap`.
+type RunFit<T> = fn(&[(Point2, f64)]) -> Result<Verdict<T>, Refusal>;
+
 /// One fit of one run of finish lap `k`, carried; a refusal names the run.
-fn fit_run<T>(c: &mut Carry, run: &[(Point2, f64)], what: &str, k: usize, fit: fn(&[(Point2, f64)]) -> Result<Verdict<T>, Refusal>) -> Result<T, RecipeRefusal> {
+fn fit_run<T>(c: &mut Carry, run: &[(Point2, f64)], what: &str, k: usize, fit: RunFit<T>) -> Result<T, RecipeRefusal> {
     fit(run)
         .map_err(RecipeRefusal::from)
         .and_then(|v| c.take(Stage::Fit, v))
