@@ -17,8 +17,11 @@
 //! - **The copy that a setup stands on is judged** (#8830), not only its own
 //!   one: a setup that takes what the one before it leaves is planned on the
 //!   block of the setup where that carry starts, with or without an operation.
-//!   A cut in an earlier setup of the same hold brings the real block instead:
-//!   the simulation reads that one, so the copy between holds nothing.
+//!   A cut in the source setup, or in a setup between it and the copy, brings
+//!   the real block instead when the simulation carries it past the copy: the
+//!   copy then holds nothing. A cut before the source setup does not, and no
+//!   cut does behind a block that the user set between: the simulation is
+//!   clipped to the copy there.
 //! - **Only missing material holds the post.** A copy that is larger than
 //!   the source stock is the safe side for a path. It is not for the touch of
 //!   "Probe work offset" (#8830): a touch that expects the stock above the
@@ -43,6 +46,7 @@ use crate::setup;
 use crate::setup_align;
 use crate::setup_stock::{self, StockSource};
 use crate::stock::StockShape;
+use crate::stock_sim::route;
 use crate::tools::ToolKind;
 
 /// The least missing length that holds the post, mm: under the output
@@ -66,10 +70,9 @@ pub fn program_problems(world: &World) -> Vec<String> {
         let held = if let Some((_, held)) = judged.iter().find(|(s, _)| *s == stands) {
             *held
         } else {
-            // The simulation carries the real block on from a cut before the
-            // copy. A setup that cuts on its own copy is judged always (#8078).
-            let carried = stands != name && same_block_before(world, &stands).iter().any(|s| cut.contains(s));
-            let why = if carried { None } else { problem(world, &stands, &name) };
+            // A setup that cuts on its own copy is judged always (#8078).
+            let excused = stands != name && real_block_passes(world, &stands, &name, &cut);
+            let why = if excused { None } else { problem(world, &stands, &name) };
             judged.push((stands.clone(), why.is_some()));
             let held = why.is_some();
             out.extend(why);
@@ -103,6 +106,21 @@ fn program_setups(world: &World) -> Vec<(String, Vec<String>)> {
         }
     }
     out
+}
+
+/// Whether the simulation brings the real block into `user` past the copy of
+/// `stands`. Two things are necessary:
+///
+/// - The last cut before the copy (`cut`: the setups that cut) is in the source
+///   setup of the copy, or in a setup after it. A cut before the source setup
+///   is on the block that stood there before the user set the source stock.
+/// - The simulation carries that stock into `user` in one step. Behind a block
+///   that the user set between them, it is clipped to the copy too.
+fn real_block_passes(world: &World, stands: &str, user: &str, cut: &[String]) -> bool {
+    let before = same_block_before(world, stands);
+    let source = source_setup(world, stands).and_then(|from| before.iter().position(|s| *s == from));
+    let last = source.and_then(|at| before.iter().take(at + 1).find(|s| cut.contains(s)));
+    last.is_some_and(|last| route::carries_past(world, last, user))
 }
 
 /// The setups before `name` that hold the same block, the nearest one first. A

@@ -9,10 +9,17 @@ gets a note:
   carry starts. That block is judged now, also when its setup has no
   operation. There is one line for each old copy. It names the setup with the
   copy, the source setup and the setup of the program that stands on it.
-- **Not when a cut brings the real block.** A cut in an earlier setup of the
-  same hold starts the simulation on the real block, and the simulation carries
-  that block past the copy. The program is then judged on the real block, so
-  the copy between holds nothing.
+- **Not when a cut brings the real block.** Two things are necessary. The last
+  cut before the copy is in the source setup of the copy, or in a setup after
+  it. And the simulation carries that stock past the copy in one step
+  (`route::carries_past`). The program is then judged on the real block, so the
+  copy between holds nothing.
+  - A cut before the source setup is on the block that stood there before the
+    user set the source stock. It says nothing about the source stock.
+  - Behind a block that the user set between them, the simulation goes through
+    each setup, and is clipped to the copy too. The same is true for a setup
+    that holds the part as the cut setup does, with a turned setup between and
+    no picked source: it is clipped to its own old copy.
 - **The touch of "Probe work offset".** The post is held when the generated
   touch expects the copy above the source stock at the X and Y of the touch, or
   where the source stock has no material. A copy in a different hold is a new
@@ -48,7 +55,18 @@ Since #8808 (#8770) the probe and the simulation read the stock that the setup
 takes, and not that block. Tests in `setup_stock_copy.rs` follow the ways out
 of the hold and read the touch, also in a setup that is turned about Z.
 
+**Cost.** When the user sets the same new block in Setup1 (with a cut) and in
+Setup2, and leaves an old copy of Setup2 in Setup3, the post is held, although
+the simulation is on the right block. The copy is old there too, and one of the
+two ways out that the text names clears it.
+
 **Dropped.**
+
+- An earlier cut in the same hold as the only condition. An earlier head of this
+  PR had it. The review found a chain where a rapid went 8 mm into the block
+  with no message (`setup_stock_copy/excuse.rs` has the chains).
+- A cut from the source setup on as the only condition. The second and the third
+  chain above still get past it.
 
 - A check of that own old block. An earlier head of this PR had it, for a `main`
   without #8808. No program can reach it now.

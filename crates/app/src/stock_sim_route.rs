@@ -54,6 +54,12 @@ pub(crate) fn route(world: &World, frame: Option<&str>, to: Option<&str>) -> Vec
     way.unwrap_or_else(|| vec![name.to_owned()]).into_iter().map(Some).collect()
 }
 
+/// Whether the stock goes from `from` into `to` in one carry (#8830). It then
+/// passes no block of a setup between them, and is clipped to none.
+pub(crate) fn carries_past(world: &World, from: &str, to: &str) -> bool {
+    kind(world, from, to) == Kind::Carry && between(world, from, to).is_none()
+}
+
 fn from_the_start(world: &World, name: &str) -> Option<Vec<String>> {
     if !old_copy::is_old(world, Some(name)) {
         return None;
