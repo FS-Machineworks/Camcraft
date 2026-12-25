@@ -324,14 +324,15 @@ fn a_new_operation_under_an_old_name_does_not_inherit_the_typed_text() {
     assert!(!h.state().state.has_page_edits(), "and no edit that nobody typed there");
 }
 
-/// An agent that selects another operation while a number is typed does not
-/// take the page from under the field: the selection waits for the number.
+/// An agent that selects another operation while a number is typed ends the
+/// field first: the number is in the draft of its page when the selection runs.
 #[test]
 fn a_selection_from_outside_waits_for_the_typed_number() {
     let mut h = pair_page(&POCKETS);
     type_in(&mut h, "Stepover", "0.7");
     h.state_mut().state.pending.push_back(CommandKind::Select(Some("P2".into())));
-    h.run_steps(4);
-    assert_eq!(h.state().state.selected_names(), vec!["P1".to_owned()], "the selection waits");
-    assert!(h.state().state.op_page.typing, "and the number is still in its field");
+    h.run_steps(6);
+    assert!(!h.state().state.op_page.typing, "the field ended");
+    assert_eq!(pocket_stepover(&h.state().state.op_ui.params), 0.7, "its number is in the draft of its page");
+    assert_eq!(stored(&h, &POCKETS, "P2"), 3.0);
 }
