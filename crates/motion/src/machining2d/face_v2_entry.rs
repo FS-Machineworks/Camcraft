@@ -41,7 +41,7 @@ fn entry(i: &LevelInput<'_>, cut: &Cut) -> Result<Entry, GenError> {
 
 /// True when every point of `path`, and every point along each of its segments (read each quarter millimetre), stands
 /// in the corridor outside the stock: its disc keeps half the air margin from the stock rectangle.
-fn outside(l: &Layout, path: &[Point2]) -> bool {
+pub(super) fn outside(l: &Layout, path: &[Point2]) -> bool {
     let [x0, y0, x1, y1] = l.stock;
     let clear = l.r + 0.5 * l.g - 1e-9;
     let far = |p: Point2| (x0 - p.x).max(p.x - x1).max(0.0).hypot((y0 - p.y).max(p.y - y1).max(0.0)) >= clear;

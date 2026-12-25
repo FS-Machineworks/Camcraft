@@ -174,3 +174,14 @@ fn the_work_is_bounded_before_any_planning() {
     let why = refusal(&p, &long);
     assert!(why.contains("too much work (59 rows on 2000 levels)"), "{why}");
 }
+
+#[test]
+fn a_connector_is_read_along_its_segments_not_at_its_ends() {
+    // Stock corner at (0, 0), radius 4, air margin 1: both ends of the connector stand 4.6 mm from the stock, its
+    // middle only 3.25 mm: a read of the ends would call it clear.
+    let l = rows::Layout { stock: [0.0, 0.0, 80.0, 50.0], r: 4.0, f: 4.0, g: 1.0, n: 2, pitch: 3.0, step: 4.0 };
+    let (a, b) = (Point2::new(-4.6, 0.0), Point2::new(0.0, -4.6));
+    assert!(entry::outside(&l, &[a]) && entry::outside(&l, &[b]), "each end alone is clear");
+    assert!(!entry::outside(&l, &[a, b]), "the segment between them is not");
+    assert!(entry::outside(&l, &[Point2::new(-5.0, 0.0), Point2::new(-5.0, 30.0)]), "a straight connector along the air corridor is clear");
+}
