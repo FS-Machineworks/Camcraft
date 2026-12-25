@@ -6,7 +6,8 @@
 
 **Choices inside that:**
 - A deleted file counts too: a rule that is gone is a changed rule.
-- A suite in `SLOW_BINARIES` (one in app, about 40 s) is in it, because the decision says the complete tests.
+- A suite in `SLOW_BINARIES` (one in app, about 40 s) is in it, because the decision says the complete tests. A diff that falls back to batch (geometry, cl, a `Cargo.*` file) gets the steps of batch, as before.
+- A changed `#[ignore]` test of a suite that runs whole keeps its own step with `--heavy`, and its "skipped" line without it. The whole-suite step does not run ignored tests. Before, such a test had no step and no line in each whole suite.
 - `camcraft-ui` also gets its lint step, as each crate with a step does.
 - The named UI readers of #8427 stay for each other file of `crates/app/src/` and for the post scripts. Where the whole UI lib runs, they do not run a second time.
 
@@ -14,6 +15,6 @@
 - More module names in the Gate maps of the 13 tests. It finds these 13, and the next rule has other readers.
 - An input of `pr-test.yml` for a `P1` (way 2 of the issue). The merger must then remember it, and the author does not see the red test before the review.
 
-**Not changed:** a rule in another folder of `crates/app/src/` (for example `plate/` or `operation/`) still selects by Gate maps.
+**Not changed:** a rule in another folder of `crates/app/src/` (for example `plate/` or `operation/`) still selects by Gate maps. The files `crates/app/src/post_*.rs` (for example `post_run.rs`) are such files too: way 1 of the issue names `posting*`.
 
 **Cost to change later:** one line in `RULES` for each path.

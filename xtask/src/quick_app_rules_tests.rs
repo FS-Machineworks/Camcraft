@@ -67,6 +67,27 @@ fn the_diff_of_8726_runs_each_suite_that_went_red_after_its_merge() {
     assert_eq!(suites(&p), every_suite(), "the whole app suite");
 }
 
+/// The whole-suite step does not run ignored tests: a changed one keeps its own step with `--heavy`, and
+/// its line in the record without it. The command selects no suite of this test by a Gate map.
+#[test]
+fn a_changed_ignored_test_stays_in_the_plan_beside_the_whole_suites() {
+    let (file, name) = ("crates/app/tests/rotary_field_parity.rs", "the_parallel_kind_reads_the_radial_law");
+    let text = std::fs::read_to_string(root().join(file)).expect("the suite");
+    let body = 2 + text.lines().position(|l| l.starts_with(&format!("fn {name}("))).expect("the ignored test");
+    let changed = ["crates/app/src/commands/theme.rs".to_string(), file.to_string()];
+    let hunks = |f: &str| if f == file { vec![format!("@@ -{body} +{body} @@")] } else { Vec::new() };
+    let before = |f: &str| (f == file).then(|| text.clone());
+    let diff = Diff { changed: &changed, untracked: &[], hunks: &hunks, before: &before };
+    for heavy in [true, false] {
+        let Ok(Quick::Plan(p)) = quick::plan(&root(), &diff, heavy) else { panic!("no quick plan") };
+        assert!(whole(&p, "app suites: rotary_field_parity"), "heavy {heavy}");
+        let own = p.steps.iter().filter(|s| s.args.iter().any(|a| a == "--ignored") && s.args.iter().any(|a| a.ends_with(name))).count();
+        assert_eq!(own, usize::from(heavy), "heavy {heavy}: the step of the ignored test");
+        let line = p.notes.iter().find(|n| n.contains(name)).expect("the line of the ignored test");
+        assert_eq!(line.contains("skipped"), !heavy, "{line}");
+    }
+}
+
 /// The rule alone, without the Gate maps: a whole plan takes seconds.
 fn ruled(file: &str) -> super::Picks {
     let mut p = super::Picks::default();

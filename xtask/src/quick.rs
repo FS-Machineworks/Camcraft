@@ -374,7 +374,7 @@ fn steps(mut p: Picks, heavy: bool, xtask: bool) -> Vec<Step> {
         for (set, is_ign) in [(&p.fns, false), (&p.ign, true)] {
             let mut groups: BTreeMap<String, Vec<String>> = BTreeMap::new();
             for (k, f) in by_fn(set) {
-                if mine(&k) && !p.whole.contains(&k) {
+                if mine(&k) && (is_ign || !p.whole.contains(&k)) { // a whole suite does not run its ignored tests
                     groups.entry(k).or_default().push(f);
                 }
             }
