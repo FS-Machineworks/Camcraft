@@ -238,6 +238,7 @@ pub fn collect_job(world: &World, op: &Operation, op_name: &str) -> Result<GenJo
     // #532 / #2011: resolve the mounted library tool (Wire tool for Wire Contour)
     // and, for Wire Contour, the machine condition pair validated against it.
     let (tool, body, lathe_body, neck) = super::tool_gate::job_tool(world, op)?;
+    let tool = super::face_job::planned_tool(tool, &op.params); // #8826: a Face plans with the widest sweep
     let wire = super::wire_op::job_wire(world, op)?;
     // Loaded Left/Right rows cannot fall back to ordinary solid contouring.
     super::contour_chain_rows::generation_check(world, &op.src, &op.params)?;
@@ -465,6 +466,12 @@ pub fn collect_job(world: &World, op: &Operation, op_name: &str) -> Result<GenJo
         stock_aabb = Some(aabb);
         analytic_stock = true;
     }
+    // #8825: a Face under the stock bottom is refused, against the stock this op meets.
+    // Declared stock past the carried block is present, so the body left by the earlier setups does not judge there.
+    let entered = if carried.distrust_prior { None } else { super::face_job::entered_bounds(world, &op.params, op_name, setup, tool.diameter * 0.5) };
+    let facets = if matches!(op.src, SrcRef::Stock) { &material.facets[..] } else { stock_facets.as_deref().unwrap_or(&[]) };
+    let face_stock = super::face_job::FaceStock { facets, aabb: stock_aabb, entered };
+    super::face_job::floor_refusal(world, &op.params, &hs, &face_stock, frame.as_ref())?;
     let carried_overhang = carried.overhang;
     let prior_staged = match &op.params {
         OpParams::Pocket3D { .. } | OpParams::MultiAxisRough { .. } => {
