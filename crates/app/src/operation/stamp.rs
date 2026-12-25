@@ -245,6 +245,7 @@ fn stamp_full(
     super::stamp_6548::write(params, &mut h); // #6548: closed-ring stay-down
     super::stamp_6168::write(params, &mut h); // #6168: Rotary Offset uncut stock
     super::stamp_7026::write(params, &mut h); // #7026: contour seam arc
+    super::stamp_7122::write(params, &mut h); // #7122: a rest leg reads its coarse leg
     super::stamp_7117::write(params, &mut h); // #7117: tab rides
     super::stamp_8369::write(params, &mut h); // #8369: tab leads
     super::stamp_8471::write(params, &mut h); // #8471: tabs with Blend turns
@@ -271,6 +272,8 @@ fn stamp_full(
     super::stamp_8135::write(world, tool_name, params, &mut h); // #8135: a Slot Undercut stepover that leaves strips
     super::stamp_8271::write(world, tool_name, params, &mut h); // #8271: a Face whose flat is narrower than its tool states what stays
     super::stamp_8279::write(params, &mut h); // #8279: the 2D Contour arc entry's rapid stop
+    super::stamp_8330::write(params, &mut h); // #8330: a kept-down contour ramps along its rounded ring
+    super::stamp_8795::write(params, &mut h); // #8795: a stay-down arc whose chord the levels above cut
     super::stamp_8488::write(src, params, &mut h); // #8488: 3D paths on picked faces - the face map of another facet order
     super::stamp_8137::write(params, &mut h); // #8137: every Trochoidal Slot - the cusp law reads the channel width too
     // #3406: turning the part changes generation and verification,

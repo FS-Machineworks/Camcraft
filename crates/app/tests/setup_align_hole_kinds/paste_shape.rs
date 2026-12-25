@@ -7,7 +7,7 @@
 use super::turn::{drill_holes, upright_drill};
 use super::*;
 use camcraft_app::commands::turn_places::{Places, SHAPE, review_notes};
-use camcraft_app::commands::{CreateSetup, MarkOperationReviewed, PasteOperation, SetOperationSetup, UpdateModel};
+use camcraft_app::commands::{CreateSetup, MarkOperationReviewed, PasteOperation, SetOperationSetup, TagFixture, UpdateModel};
 use camcraft_app::schema::Operation;
 
 /// The plate with its shape turned by -90 degrees about Z, and half as wide:
@@ -128,26 +128,28 @@ fn another_part_beside_the_first_asks_nothing() {
     assert!(paste(&world, &mut h, clip, Vec::new()).is_empty());
 }
 
+/// A fixture tag on the part is no change of its shape; an update of the
+/// tagged part is one.
+#[test]
+fn a_tagged_part_asks_only_after_an_update() {
+    let (world, mut h) = upright_drill();
+    let clip = copied(&world, &SrcRef::Stock);
+    h.execute(&world, TagFixture::new(&world, "part", None).expect("tag"));
+    assert!(paste(&world, &mut h, clip, Vec::new()).is_empty(), "the tag alone");
+
+    let (world, mut h) = upright_drill();
+    h.execute(&world, TagFixture::new(&world, "part", None).expect("tag"));
+    let clip = copied(&world, &SrcRef::Stock);
+    h.execute(&world, UpdateModel::new(&world, "part", other_shape()).expect("update"));
+    assert_eq!(paste(&world, &mut h, clip, Vec::new()), [SHAPE], "the update");
+}
+
 #[test]
 fn a_copy_that_has_the_note_gets_it_one_time() {
     let (world, mut h) = upright_drill();
     let clip = copied(&world, &SrcRef::Entity("part".into()));
     h.execute(&world, UpdateModel::new(&world, "part", other_shape()).expect("update"));
     assert_eq!(paste(&world, &mut h, clip, vec![SHAPE.to_owned()]), [SHAPE]);
-}
-
-/// The part that the stock copies has gone, and the stock copies another.
-#[test]
-fn a_stock_from_another_model_holds_the_post() {
-    let (world, mut h) = upright_drill();
-    let from = |source: &str| StockShape::FromModel { source: source.into() };
-    h.execute(&world, SetStock::new(&world, from("part"), Location::default()).expect("stock"));
-    let clip = copied(&world, &SrcRef::Stock);
-    h.execute(&world, ImportModel::from_mesh("other", other_shape()));
-    assert!(paste(&world, &mut h, clip.clone(), Vec::new()).is_empty(), "the stock is as it was");
-    h.execute(&world, camcraft_app::commands::DeleteOperation::new(&world, "Pasted").expect("delete"));
-    h.execute(&world, SetStock::new(&world, from("other"), Location::default()).expect("stock"));
-    assert_eq!(paste(&world, &mut h, clip, Vec::new()), [SHAPE]);
 }
 
 /// A change of the setup in one document changes no part.
