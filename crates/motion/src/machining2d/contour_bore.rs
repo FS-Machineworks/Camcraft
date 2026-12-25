@@ -22,9 +22,10 @@ use super::arc_cross::seg_crosses_prior;
 use super::arcs::{ARC_FIT_TOL, Seg};
 use super::contour_bore_chord::{ChordColumn, chord_within_step};
 use super::contour_entry::{Engage, OpenedArc, bore_arc_entry, flatten, seg_dist};
+use super::contour_new_column::{Orbit, helix_with_link};
 use super::contour_wall_ramp::zig_segs_onto;
 use super::contour_pass_floor::opened_dive;
-use super::descent::{Lvl, dive_link};
+use super::descent::Lvl;
 use super::descent_dive::{dive_point, substituted_dive_at};
 use super::descent_pass_room::{along_pass, links_to};
 use super::slots::chord_clears;
@@ -78,7 +79,7 @@ pub(super) fn bore_entry(
     // #1559: on the first engagement and in an unopened column, the top is
     // the carried stock's where the application stated one (`entry_top`;
     // the top of the cut otherwise, as before).
-    let fresh = !s.first && !s.opened && prev_z < p.clearance_z && tz > prev_z;
+    let fresh = s.new_column(p);
     let mat_top = if s.first || prev_z >= p.clearance_z {
         p.entry_top().min(prev_z)
     } else if fresh {
@@ -284,10 +285,9 @@ fn helix_onto(
     leg: Point2,
     from: f64,
 ) -> Option<(Point2, Option<Point2>)> {
-    let Engage { p, center, m, prior, .. } = *eng;
+    let Engage { p, center, prior, .. } = *eng;
     let a = &p.links.approach;
     let BoreStep { e2, z, tz, .. } = *s;
-    let fd = a.descent_feed(p.feed);
     for r in a.helix_radii(p.helix_radius) {
         let Some(t) = helix_turns(from - z, r, pitch_of(r)) else {
             continue;
@@ -325,8 +325,7 @@ fn helix_onto(
                 b.note_once(&format!("entry: the helix fits only under its radius - flown at {r:.3} mm, within the minimum radius"));
             }
             b.push(MoveKind::Rapid, Point3::new(d.x, d.y, from), None);
-            helix_about(b, d, c, from, z, t, fd, !a.helix_cw);
-            return Some((d, dive_link(b, lvl, d, e2, z, m)));
+            return Some((d, helix_with_link(b, eng, s, lvl, &Orbit { start: d, center: c, from, turns: t, pitch: pitch_of(r) })));
         }
     }
     None
