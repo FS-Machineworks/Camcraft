@@ -50,6 +50,15 @@ fn a_large_hole_and_a_small_stepover_are_planned() {
     assert!(why.contains("use a stepover of at least 0.050 mm"), "{why}");
 }
 
+/// The two bounds of the work, each a little over: 2,009 turns on one level, and 202 turns on 105 levels.
+#[test]
+fn the_bounds_of_the_work_are_where_the_refusal_says() {
+    for (radius, step, down, words) in [(206.0, 0.1, 20.0, "2009 turns on 1 levels"), (25.0, 0.0985, 20.0 / 105.0, "202 turns on 105 levels")] {
+        let why = plan(&CircularParams { radius, stepover: step, stepdown: down, ..params() }).expect_err(words);
+        assert!(why.contains("too much work") && why.contains(words), "{words}: {why}");
+    }
+}
+
 /// The rapid down ends 2 mm over the material, and the converter reaches that height by another sum. A grid of tops and
 /// stepdowns in tenths of a millimetre and in inches: a rounding step between the two leaves no move.
 #[test]
