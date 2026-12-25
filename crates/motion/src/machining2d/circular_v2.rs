@@ -197,7 +197,7 @@ fn steel(p: &CircularParams, job: &CircularV2Job<'_>, rc: f64) -> Result<(), Gen
     for o in job.obstacles {
         let [x0, y0, _, x1, y1, top] = o.bx;
         let gap = (x0 - c.x).max(c.x - x1).max(0.0).hypot((y0 - c.y).max(c.y - y1).max(0.0));
-        let hit = job.flute.iter().chain(job.bands).find(|b| (p.bottom_z + b.lo < top - 1e-9 || (b.lo > 0.0 && p.bottom_z + b.lo <= top + 1e-9)) && gap <= rc + b.r + 1e-9);
+        let hit = job.flute.iter().chain(job.bands).find(|b| (p.bottom_z + b.lo < top - 1e-6 || (b.lo > 0.0 && p.bottom_z + b.lo <= top + 1e-6)) && gap <= rc + b.r + 1e-6);
         // A box with a side that is no number hides nothing: it is a hit.
         if let Some(b) = hit.or_else(|| job.flute.as_ref().filter(|_| !o.bx.iter().all(|v| v.is_finite()))) {
             return Err(refuse(&format!("cannot keep the {} (Ø{:.1}) off the {}: it stands in the reach of the tool", b.name, 2.0 * b.r, o.who)));
