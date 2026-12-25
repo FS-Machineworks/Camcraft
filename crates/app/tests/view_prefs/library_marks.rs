@@ -49,6 +49,7 @@ fn toggling_stars_once_and_unstars_the_second_time() {
     assert!(l.toggle_machine("a") && l.machine_is_favorite("a"));
     assert!(!l.toggle_machine("a") && !l.machine_is_favorite("a"));
     assert!(!l.toggle_machine("  "), "a blank id is never starred");
+    assert!(l.star_tool("mine:Shop") && !l.star_tool("mine:Shop") && l.tool_is_favorite("mine:Shop"), "a tool that is saved again keeps its star");
     assert!(l.toggle_post("p") && l.post_is_favorite("p") && !l.machine_is_favorite("p"), "the two lists are apart");
 }
 

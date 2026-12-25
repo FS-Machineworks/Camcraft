@@ -17,7 +17,7 @@ use super::super::tool_library_editor::{H, click_window_button, library_window};
 use super::super::tool_library_mockup::{HOLDER, seeded_in_holder};
 use super::*;
 use crate::egui_app::library_view::list::{ADD as STAR, REMOVE as UNSTAR};
-use crate::egui_app::tool_library_dialog::shelf_rows::{ALL, FAVOURITES, MY_TOOLS};
+use crate::egui_app::tool_library_dialog::shelf_rows::{ALL, FAVOURITES, MY_TOOLS, SHIPPED};
 use crate::egui_app::tool_library_dialog::{item_actions, list};
 use crate::state::{CommandKind, ToolSource};
 
@@ -106,6 +106,9 @@ fn a_document_tool_goes_into_my_tools_with_its_holder_and_comes_back_in_one_undo
     segment(&mut h, MY_TOOLS);
     let id = format!("mine:{name}");
     assert_eq!(ids(&h), std::slice::from_ref(&id), "My tools lists the user's tools only");
+    segment(&mut h, SHIPPED);
+    assert!(!ids(&h).is_empty() && !ids(&h).contains(&id), "Shipped lists none of them");
+    segment(&mut h, MY_TOOLS);
     select(&mut h, &id);
     let done = h.state().state.history.done_len();
     click_window_button(&mut h, list::ADD);
