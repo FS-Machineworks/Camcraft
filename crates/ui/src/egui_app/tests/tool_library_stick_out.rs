@@ -10,6 +10,8 @@ use camcraft_app::holder_library::HolderRef;
 use camcraft_app::tool_body;
 use camcraft_app::units::Unit;
 
+use egui_kittest::kittest::NodeT;
+
 use super::super::tool_library_assembly::{holder, pick, reference, reasons::posted_has, shows, window};
 use super::super::tool_library_editor::{H, click_window_button, draft, library_window, open_in_window, tool};
 use super::super::*;
@@ -151,6 +153,7 @@ fn a_stick_out_longer_than_the_tool_is_refused() {
         h.run_steps(2);
         let why = "The stick-out 60.000 mm is longer than the tool outside the holder, 55.000 mm";
         assert!(shows(&h, why), "the page says it");
+        assert!(library_window(&h).get_by_role_and_label(egui::accesskit::Role::Button, APPLY).accesskit_node().is_disabled(), "Apply is shut before the click");
         out(&mut h);
         h.run_steps(3);
         assert_eq!((stick(&h), open_tool(&h).as_deref()), (Some(55.0), Some(TOOL)), "{name}: the editor stays, nothing lands");

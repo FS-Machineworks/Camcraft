@@ -206,3 +206,30 @@ fn an_undone_stick_out_stays_undone_when_the_editor_closes() {
     h.run_steps(3);
     assert_eq!((reference(&h, TOOL), open_tool(&h)), (Some(bt30()), None));
 }
+
+/// #8715: the flute length and the stick-out change in one Apply, over a holder that the tool
+/// has. The editor shows the stick-out of the document after the Apply and after the Undo, and
+/// lists no holder as unapplied. A matrix of the two changes: both (a longer and a shorter
+/// flute), the stick-out alone, and a stick-out that is the new flute plus the shank.
+#[test]
+fn a_flute_and_a_stick_out_change_in_one_apply_show_what_the_tool_has() {
+    for (flute_by, stick_to) in [(2.0, 45.0), (0.0, 45.0), (-2.0, 45.0), (2.0, 57.0)] {
+        let mut h = window();
+        pick(&mut h, "BT30 ER20");
+        holder(&mut h).projection = 50.0;
+        click_window_button(&mut h, APPLY);
+        h.run_steps(2);
+        let stick = |h: &H| reference(h, TOOL).map(|r| r.projection);
+        assert_eq!(stick(&h), Some(50.0), "the tool starts in the holder at 50 mm");
+        super::tool_library_editor::draft(&mut h).flute_len += flute_by;
+        holder(&mut h).projection = stick_to;
+        h.run_steps(2);
+        click_window_button(&mut h, APPLY);
+        h.run_steps(2);
+        let case = format!("flute {flute_by:+}, stick-out {stick_to}");
+        assert_eq!(stick(&h), Some(stick_to), "{case}: the document has the stick-out");
+        assert_eq!((holder(&mut h).projection, h.state().state.unapplied_drafts()), (stick_to, Vec::new()), "{case}: the editor shows it and lists nothing");
+        undo(&mut h);
+        assert_eq!((stick(&h), holder(&mut h).projection, h.state().state.unapplied_drafts()), (Some(50.0), 50.0, Vec::new()), "{case}: after Undo the editor shows the document's 50 mm and lists nothing");
+    }
+}
