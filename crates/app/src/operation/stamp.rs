@@ -240,6 +240,7 @@ fn stamp_full(
     super::stamp_air_stock::write(world, setup, params, &mut h);
     super::stamp_8118::write(params, &mut h); // #8118: the finishing march's run ends; the traverse-law salts (#2965 to #3100, #6021), in their old order
     traverse::write(world, setup, params, &mut h);
+    super::stamp_8367::write(params, &mut h); // #8367: the ridge under a vertical lead-in height
     super::stamp_8368::write(params, &mut h); // #8368: a 2D Contour's lower-level depth (Keep down ring link, bore-side stand-in dive)
     super::stamp_6124::write(src, params, &mut h); // #6124: whole-model 3D roughs
     super::stamp_6548::write(params, &mut h); // #6548: closed-ring stay-down
