@@ -14,16 +14,16 @@
 
 **What it would cost to change later.** Little: the two `if let` blocks and the one helper. Removing them returns the two jobs of the table to text-only refusals, the state this issue removes.
 
-## #8829 - register the agie_native test target in crates/app/Cargo.toml
+## #8829 - the agie_native suite stays a root module; the duplicate [[test]] target is removed
 
-**What was decided.** `tests/agie_native.rs` is registered again as its own `[[test]]` target in `crates/app/Cargo.toml`.
+**What was decided.** `tests/agie_native.rs` keeps its one place: the root module `f0_agie_native` (`#[path = "../agie_native.rs"] mod f0_agie_native;` in `crates/app/tests/roots/files_a_to_b.rs`). The `[[test]]` block that the first head of this PR added for the file is deleted. The package registers no own target for it.
 
-**Why.** The suite fell out of the build when #7004 consolidated the app test targets: `autotests = false` means a file of `tests/` builds only as a module of a `tests/roots/` root or as its own `[[test]]`, and `agie_native.rs` was neither - it was never registered in the package's whole history (`git log -S agie -- crates/app/Cargo.toml` is empty). The whole suite, 13 modules including the existing missing-setup pin of #8804, has been silently uncompiled and unrun since. The test requirement of this issue cannot be met against a target that does not exist, and the red and green evidence of this fix needs the pins to run.
+**Why.** The first head read the suite as unregistered and gave it an own `[[test]]` target. The reading was wrong: the file was already a root module of `files_a_to_b`, and its tests run in the roots target (the counted review's quick plan: the `agie_native` module in `files_a_to_b`, 53 passed). The block put one file in two test targets. The pin `roots_tests::each_app_test_file_is_in_exactly_one_target` fails on it: one file, one target. The review of the first head raised this as a BLOCKER, and the audit confirmed it red then green: the block is the only cause, and deleting it closes the class. The module keeps its coverage through the root target.
 
 **What was considered and dropped.**
 
-- Moving the suite under `tests/roots/` as a module of an existing root: dropped. The roots group plain file tests, and the Cargo.toml rule itself names "starts its own test binary" as the case for a target of its own - `agie_native` runs `camcraft-cli` for every pin.
-- Running the pins through a scratch harness with no registration: dropped. The pins must exist as a real target for the reviewer and for CI; a scratch run proves nothing to the record.
-- Filing a separate issue for the dead suite: dropped. The registration is a two-line change that this issue's own tests need; it is recorded here and in the PR body.
+- Keeping the own `[[test]]` target and removing the root module instead: dropped. The root module is the older registration, and the roots target is where the other app test files run.
+- Moving the file under `tests/roots/` or renaming the module: dropped. No move is needed: the `#[path]` root module already compiles and runs the whole suite.
+- Asking for an exception to the pin: dropped. The pin is the rule that closes this class; the fix is the deletion.
 
-**What it would cost to change later.** Removing the entry returns the suite to its dead state (uncompiled, unrun) and drops one step from the batch plan.
+**What it would cost to change later.** Little: the deletion is the six lines of `crates/app/Cargo.toml`. If a future change wants an own binary for the suite, the pin forces a choice: remove the root module first, or the file sits in two targets again.
