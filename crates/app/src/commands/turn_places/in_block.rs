@@ -4,15 +4,14 @@
 use flecs_ecs::prelude::{Entity, World};
 
 use super::bodies::carried_stock;
-use crate::commands::move_model::aligned_owner;
 use crate::fixture_clash::{PENETRATION_MM, clash, place};
 use crate::geometry::Triangle;
-use crate::model;
 use crate::operation::SrcRef;
 use crate::schema::{Location, Operation};
-use crate::setup_align::compose;
+use crate::setup_align::{self, compose};
+use crate::{model, setup};
 
-/// Whether the body lies in the block, where the setup of the block holds it.
+/// Whether the body lies in the block, where a setup of the block holds it.
 pub(super) fn lies_in(world: &World, body: &Entity, name: &str, stock: &Entity) -> bool {
     is_at(world, body, name, stock, within)
 }
@@ -36,22 +35,39 @@ pub(super) fn leaves(world: &World, op: &Operation, body: &str, to: Location, st
     let carried = || carried_stock(world, op.setup.as_deref()).filter(|n| op.src == SrcRef::Stock && !stock_moves(n));
     let Some((name, body)) = carried().zip(model::find_by_name(world, body)) else { return false };
     let Some(stock) = model::find_by_name(world, &name) else { return false };
-    has_share(world, &body, &name, &stock) && !is_placed(world, &body, to, &name, &stock, meets)
+    // One setup that still has the body in the block does not answer for another.
+    let (was, is) = (is_placed(world, &body, now(world, &body), &name, &stock, meets), is_placed(world, &body, to, &name, &stock, meets));
+    was.into_iter().zip(is).any(|(was, is)| was && !is)
+}
+
+/// Whether the body has a share of the block in each setup that names the block.
+pub(super) fn share_in_each(world: &World, body: &str, name: &str) -> bool {
+    let Some((body, stock)) = model::find_by_name(world, body).zip(model::find_by_name(world, name)) else { return false };
+    let held = is_placed(world, &body, now(world, &body), name, &stock, meets);
+    !held.is_empty() && !held.contains(&false)
+}
+
+fn now(world: &World, body: &Entity) -> Location {
+    model::transform_of(world, body).unwrap_or_default()
 }
 
 fn is_at(world: &World, body: &Entity, name: &str, stock: &Entity, test: fn(&[Triangle], &[Triangle]) -> bool) -> bool {
-    is_placed(world, body, model::transform_of(world, body).unwrap_or_default(), name, stock, test)
+    is_placed(world, body, now(world, body), name, stock, test).contains(&true)
 }
 
-/// [`is_at`] with the body at the place `at`. A turned setup turns each body
-/// without a tag (`setup_align::pose_in`), so its place in the document says
-/// nothing of the block. A tagged body can be the part too: it has the two places.
-fn is_placed(world: &World, body: &Entity, at: Location, name: &str, stock: &Entity, test: fn(&[Triangle], &[Triangle]) -> bool) -> bool {
-    let (Some(raw), Some(block)) = (model::facets_of(world, body), model::world_facets(world, stock)) else { return false };
-    let turned = aligned_owner(world, name).map(|a| compose(a, at));
-    let own = (turned.is_none() || model::is_fixture(world, body)).then_some(at);
-    let poses = [own, turned];
-    poses.into_iter().flatten().any(|pose| test(&raw.iter().map(|t| place(*t, pose)).collect::<Vec<_>>(), &block))
+/// The test for the body at the place `at`, as each setup that names the block holds
+/// it: a file can give one block to several setups. A turned setup turns each body
+/// without a tag (`setup_align::pose_in`), so its place in the document says nothing
+/// of the block there. A tagged body can be the part too, so it has that place also.
+fn is_placed(world: &World, body: &Entity, at: Location, name: &str, stock: &Entity, test: fn(&[Triangle], &[Triangle]) -> bool) -> Vec<bool> {
+    let (Some(raw), Some(block)) = (model::facets_of(world, body), model::world_facets(world, stock)) else { return Vec::new() };
+    let holds = setup::names(world).into_iter().filter(|s| setup::stock_entity_name(world, Some(s)) == name);
+    let mut turns: Vec<_> = holds.map(|s| setup_align::stored(world, &s)).collect();
+    if turns.is_empty() || (model::is_fixture(world, body) && !turns.contains(&None)) {
+        turns.push(None);
+    }
+    let poses = turns.into_iter().map(|turn| turn.map_or(at, |a| compose(a, at)));
+    poses.map(|pose| test(&raw.iter().map(|t| place(*t, pose)).collect::<Vec<_>>(), &block)).collect()
 }
 
 /// The range of the facets along each axis.

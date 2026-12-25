@@ -5,6 +5,9 @@
 use super::*;
 use camcraft_app::geometry::cube;
 
+#[path = "turn_long_box.rs"]
+mod long_box;
+
 fn at(x: f64, y: f64) -> Location {
     Location { pos: Point3::new(x, y, 0.0), ..Default::default() }
 }
@@ -158,46 +161,6 @@ fn the_part_asks_when_it_leaves_the_carried_box() {
     assert_eq!(notes(&world, "Cut"), [LOOSE], "the way back");
     assert!(cut(&world).params == out, "nothing shows where the places go");
     assert!(posts(&world, &mut h).is_err_and(|why| why.contains(LOOSE)), "held on the way back");
-}
-
-/// Setup1 turns the part by 90 degrees, and its box is long in X. X100 of the document
-/// is Y100 there, out of the box. The place with no turn is still in the box, and says
-/// nothing.
-#[test]
-fn the_part_asks_when_it_leaves_the_box_of_a_turned_setup() {
-    for (x, out) in [(0.2, false), (30.0, false), (100.0, true), (250.0, true)] {
-        let (mut p, tool) = a_slot();
-        // In the 10 mm hole at X20: it cuts stock and no part.
-        let OpParams::Slot { a, b, .. } = &mut p else { panic!("expected Slot") };
-        (a.x, a.y, b.x, b.y) = (19.5, 0.0, 20.5, 0.0);
-        let (world, mut h) = document(Case::Baked, tool);
-        h.execute(&world, AlignPartToSetup::angles(&world, "Setup1", [0.0, 0.0, 90.0]).expect("turn Setup1"));
-        let long = StockShape::Box { dx: 300.0, dy: 90.0, dz: 10.0 };
-        let under = Location { pos: Point3::new(0.0, 0.0, -HALF_T), ..Default::default() };
-        h.execute(&world, SetStock::new(&world, long, under).expect("a long box"));
-        h.execute(&world, CreateSetup::new(&world, None, None).expect("Setup2"));
-        activate(&world, &mut h, "Setup2");
-        let block = StockShape::FromModel { source: "part".into() };
-        h.execute(&world, SetStock::new(&world, block, Location::default()).expect("a block of its own"));
-        assert!(camcraft_app::setup_stock::uses_carried_stock(&world, Some("Setup2")));
-        // After the turn: a setup turns about the centre of all the bodies.
-        import(&world, &mut h, "other", [600.0, 0.0, 0.0], [610.0, 10.0, 10.0]);
-        h.execute(&world, CreateOperation::new(&world, "Cut", tool, SrcRef::Stock, p).expect("create"));
-        posts(&world, &mut h).unwrap_or_else(|why| panic!("X{x}: before the move: {why}"));
-        let before = cut(&world);
-        h.execute(&world, MoveModel::new(&world, "part", at(x, 0.0)).expect("move"));
-        assert_eq!(notes(&world, "Cut"), vec![LOOSE; usize::from(out)], "X{x}");
-        assert!(cut(&world) != before, "X{x}: the places go along");
-        if out {
-            assert!(posts(&world, &mut h).is_err_and(|why| why.contains(LOOSE)), "X{x}: held");
-            // From now on the block says nothing of what is cut.
-            h.execute(&world, MarkOperationReviewed::new(&world, "Cut").expect("checked"));
-            let there = cut(&world).params;
-            h.execute(&world, MoveModel::new(&world, "part", at(x + 1.0, 0.0)).expect("a second move"));
-            assert_eq!(notes(&world, "Cut"), [LOOSE], "X{x}: the second move");
-            assert!(cut(&world).params == there, "X{x}: nothing shows where the places go");
-        }
-    }
 }
 
 /// The body of the block has a tag now, so the part is the only body without a tag in

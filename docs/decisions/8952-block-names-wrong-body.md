@@ -59,7 +59,10 @@ asks nothing.
 
 **A turned setup.** The setup turns the part and no fixture. A body without a tag is
 read only as the setup turns it. Its place in the document can still be in a long
-box when the part has left that box, and then no question came. A tagged body can be
+box when the part has left that box, and then no question came. A project file can
+give one box to several setups. Then the body is read in each of them: it asks when
+one of them holds it in the box, and also when it leaves the box in one of them. This
+can ask for an operation in a setup where the body did not leave. A tagged body can be
 the part, so it is read at its own place and as the setup turns the part. So a
 riser that stands clear of the block can ask too. This is the safe side: to read
 only its own place can miss a tagged part.

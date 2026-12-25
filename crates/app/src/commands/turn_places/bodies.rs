@@ -12,7 +12,7 @@
 
 use flecs_ecs::prelude::World;
 
-use super::in_block::{has_share, lies_in, sinks_in};
+use super::in_block::{has_share, lies_in, share_in_each, sinks_in};
 use super::{Changes, source_profiles};
 use crate::commands::CommandError;
 use crate::model;
@@ -130,7 +130,7 @@ pub(super) fn standing_stocks(world: &World, setup: Option<&str>) -> (String, Op
     if crate::setup::stock_entity(world, setup).is_none() {
         return (carried, None);
     }
-    let left_over = made_from(world, &own).is_some_and(|body| !tagged_now(world, &body) && !shares(world, &body, &carried));
+    let left_over = made_from(world, &own).is_some_and(|body| !tagged_now(world, &body) && !share_in_each(world, &body, &carried));
     if left_over || made_from(world, &carried).is_some() || names_none(world, &own) { (carried, Some(own)) } else { (own, Some(carried)) }
 }
 
