@@ -97,6 +97,12 @@ path = "tests/roots/files_t.rs"
 name = "files_u_to_w"
 path = "tests/roots/files_u_to_w.rs"
 
+# #8829: tests/agie_native.rs ran its own camcraft-cli binaries, so by the
+# rule above it needs a target of its own. It was missed when #7004 turned
+# autotests off; this restores it.
+[[test]]
+name = "agie_native"
+
 [[test]]
 name = "catalog_groove_part_off"
 
