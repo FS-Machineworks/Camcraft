@@ -12,7 +12,7 @@ use camcraft_app::model;
 /// What the page edits, as an id: the entity of an operation, a tool or a
 /// model, else the target itself, and always the document and the active
 /// setup (two documents can have the same page open).
-pub(super) fn of(state: &State) -> String {
+pub(in crate::egui_app) fn of(state: &State) -> String {
     let target = state.pane_target();
     let thing = match &target {
         UiTarget::Operation(n) | UiTarget::Tool(n) | UiTarget::Model(n) => {
@@ -25,7 +25,7 @@ pub(super) fn of(state: &State) -> String {
 }
 
 /// A word for the page that a typed number was left on.
-pub(super) fn label(state: &State) -> String {
+pub(in crate::egui_app) fn label(state: &State) -> String {
     match state.pane_target() {
         UiTarget::Operation(n) | UiTarget::Tool(n) | UiTarget::Model(n) => n,
         _ => "the page".to_owned(),

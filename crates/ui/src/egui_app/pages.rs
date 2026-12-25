@@ -67,7 +67,7 @@ use super::layout::hint;
 use super::theme::Tokens;
 
 #[path = "page_id.rs"]
-mod page_id;
+pub(in crate::egui_app) mod page_id;
 
 // The value widgets graduated to `fields` with the property grid (user
 // review 2026-11-06); the setup pages below and the sibling modules keep

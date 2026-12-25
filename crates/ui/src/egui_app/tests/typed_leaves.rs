@@ -307,6 +307,7 @@ fn a_number_left_on_a_page_by_a_door_without_a_hold_is_named() {
 fn a_new_operation_under_an_old_name_does_not_inherit_the_typed_text() {
     let mut h = pair_page(&POCKETS);
     type_in(&mut h, "Stepover", "0.7");
+    let key_before = crate::egui_app::pages::page_id::of(&h.state().state);
     let st = &mut h.state_mut().state;
     st.run(CommandKind::DeleteOperation("P1".into()));
     let (tool, src) = {
@@ -317,6 +318,7 @@ fn a_new_operation_under_an_old_name_does_not_inherit_the_typed_text() {
     st.run(CommandKind::CreateOperation { name: "P1".into(), tool, src, params: with_number(seed_params(OpType::Pocket.ordinal()), 5.0) });
     open(&mut h, &POCKETS, "P1");
     h.run_steps(4);
+    assert_ne!(crate::egui_app::pages::page_id::of(&h.state().state), key_before, "the page of the new operation has another id");
     assert_eq!(stored(&h, &POCKETS, "P1"), 5.0);
     assert_eq!(pocket_stepover(&h.state().state.op_ui.params), 5.0, "the page of the new operation has its own number");
     assert!(!h.state().state.has_page_edits(), "and no edit that nobody typed there");
