@@ -3,7 +3,7 @@
 //! only on steel that is nowhere one kerf width deep.
 //! Provenance: our own fixtures.
 
-use super::hold_tests::{assert_held, punch_by_edge, rect, square, tabbed_punch, P};
+use super::hold_tests::{assert_held, punch_by_edge, rect, square, tabbed, tabbed_punch, walk, K, P};
 use super::*;
 use crate::geo2d::Loop;
 
@@ -105,4 +105,44 @@ fn a_thin_closed_frame_is_refused_as_thin() {
 #[test]
 fn a_thin_strip_joined_to_deep_plate_steel_still_holds() {
     assert_held(&punch_by_edge(5.4005), "plate edge at Y5.4005");
+}
+
+/// The die job of hold_tests on a stock of two islands (#8968): the
+/// opening stands in the first island, and the second island never
+/// touches the kerf.
+fn die_on_two_islands(stock: &Region) -> WireVerdict {
+    let (pts, m) = tabbed();
+    let start = Point2::new(0.0, 0.0);
+    let tp = walk(start, &pts);
+    let sections = [0.001, 6.0].iter().map(|&z| WireSection { z, part: square(5.0), stock: Some(stock.clone()) }).collect();
+    judge(&WireJob {
+        path: &tp,
+        kerf_offset: K,
+        skim_offsets: Vec::new(),
+        side: CutSide::Die,
+        start: Some(start),
+        sections,
+        cutoff_from: Some(m),
+        capture: false,
+        taper: false,
+        burnout: false,
+        verify_tol: 0.0,
+        taper_chord: false,
+    })
+}
+
+/// #8968 (tank-tmike's BLOCKER): a separate island beside the cut is
+/// steel the kerf never touches. It is not plate the main cut can split
+/// from the piece: the good cut holds and posts, on the punch side and on
+/// the die side. A true split beside the same island is still refused:
+/// the part the kerf cuts off stands against the kerf.
+#[test]
+fn a_separate_island_beside_the_cut_is_not_plate_steel_of_the_cut() {
+    let island = rect(20.0, -15.0, 50.0, 15.0);
+    let two = square(15.0).union(&island).expect("two islands");
+    assert_held(&tab_on_the_right(&two), "island beside a tabbed punch cut");
+    let v = die_on_two_islands(&two);
+    assert!(v.findings.is_empty() && v.held && v.slugs.len() == 1, "island beside a tabbed die cut: {v:?}");
+    let bar = rect(-6.25, -5.2, 20.0, 5.2).union(&rect(30.0, -15.0, 50.0, 15.0)).expect("bar and island");
+    assert_split(&tab_on_the_left(&bar), "a true split beside an island");
 }

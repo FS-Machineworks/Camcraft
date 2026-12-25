@@ -9,14 +9,14 @@ use crate::cl::{MoveKind, PathBuilder};
 use crate::geo2d::Loop;
 use crate::geometry::Point3;
 
-const K: f64 = 0.2;
+pub(super) const K: f64 = 0.2;
 
 pub(super) fn square(h: f64) -> Region {
     let l = Loop::new(vec![Point2::new(-h, -h), Point2::new(h, -h), Point2::new(h, h), Point2::new(-h, h)]).expect("loop");
     Region::new(vec![l]).expect("region")
 }
 
-fn walk(start: Point2, pts: &[(f64, f64)]) -> Toolpath {
+pub(super) fn walk(start: Point2, pts: &[(f64, f64)]) -> Toolpath {
     let p = |x: f64, y: f64| Point3::new(x, y, 0.0);
     let mut b = PathBuilder::new(p(start.x, start.y));
     for &(x, y) in pts {
@@ -52,7 +52,7 @@ fn closed() -> Vec<(f64, f64)> {
 
 /// The main cut leaving one tab on the top side between X-1 and X1
 /// (a 2 mm gap: a 1.6 mm bridge), then the cut-off across it.
-fn tabbed() -> (Vec<(f64, f64)>, usize) {
+pub(super) fn tabbed() -> (Vec<(f64, f64)>, usize) {
     let main = vec![
         (-H, 0.0), (-H, -H), (H, -H), (H, H), (1.0, H),
         (H, H), (H, -H), (-H, -H), (-H, 0.0), (-H, H), (-1.0, H),

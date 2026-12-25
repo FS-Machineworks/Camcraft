@@ -8,7 +8,9 @@
 //! reaches past the hull of the whole path's kerf. Where the main cut
 //! splits that plate, nothing states which part is clamped: the piece that
 //! carries the product must hang on more than half of the plate, or the
-//! post is refused (#8347, `HeldByCutOffSteel`). Steel that is nowhere one
+//! post is refused (#8347, `HeldByCutOffSteel`). Only the steel the kerf
+//! touches is judged plate of the cut: a separate island beside the cut
+//! holds nothing and refuses nothing (#8968). Steel that is nowhere one
 //! kerf width deep holds nothing either (`HeldByThinSteel`).
 //! Provenance: polygon booleans and the disc sweep of `geo2d`
 //! (clipper2) over the public reading of a closed wire cut (the
@@ -97,12 +99,26 @@ enum Weak {
 }
 
 /// Judge the plate steel `held` that a product-carrying piece hangs on
-/// (#8347). The law cannot see the clamps. Where the main cut leaves other
-/// plate steel apart from `held`, only the greater part is taken as
-/// clamped, and it must be greater by more than the kerf itself takes: at
-/// less, the side of the lead-in would decide it.
-fn weak(held: &Region, plate: &Region, taken: f64, firm: Option<&Region>) -> Result<Option<Weak>, String> {
-    let apart = plate.area() - held.area();
+/// (#8347). The law cannot see the clamps. Only the plate steel the kerf
+/// touches is judged (#8968): the piece the main cut splits off stands
+/// against the kerf, and a separate island beside the cut never touches
+/// it, so it is not steel of this cut. The touched steel apart from
+/// `held` must be greater by more than the kerf itself takes: at less,
+/// the side of the lead-in would decide it.
+///
+/// `TOUCH` is the reach a piece grows to be read as standing against the
+/// kerf; it is far below any real steel width and above the boolean's
+/// rounding.
+const TOUCH: f64 = 1e-6;
+
+fn weak(held: &Region, plate: &Region, kerf: &Region, taken: f64, firm: Option<&Region>) -> Result<Option<Weak>, String> {
+    let e = |e: crate::geo2d::GeoError| e.to_string();
+    let mut apart = 0.0;
+    for piece in components(&plate.difference(held).map_err(e)?)? {
+        if piece.offset(TOUCH).map_err(e)?.intersect(kerf).map_err(e)?.area() > 0.0 {
+            apart += piece.area();
+        }
+    }
     if apart > SLUG_AREA_TOL && held.area() <= apart + taken {
         return Ok(Some(Weak::Split));
     }
@@ -132,7 +148,7 @@ fn freed_at(material: &Region, product: &Region, kerf: &Region, hold: &Hold, z: 
                     && held.area() > SLUG_AREA_TOL
                     && piece.intersect(product).map_err(e)?.area() > SLUG_AREA_TOL
                 {
-                    unanchored = weak(&held, plate, *taken, firm.as_ref())?.map(|why| (why, centre(&piece)));
+                    unanchored = weak(&held, plate, kerf, *taken, firm.as_ref())?.map(|why| (why, centre(&piece)));
                 }
                 held
             }

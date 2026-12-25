@@ -149,11 +149,11 @@ impl WireFinding {
                 at.x, at.y
             ),
             WireFinding::HeldByCutOffSteel { z, at } => format!(
-                "slug: the main cut splits the stock, and the piece near X{:.3} Y{:.3} at Z{z:.3} does not hang on clearly the greater part of it - that part can be loose; use a stock that the cut does not split, or place the tabs on the greater part",
+                "slug: the main cut splits the stock, and the piece near X{:.3} Y{:.3} at Z{z:.3} does not hang on clearly the greater part of it - that part can be loose; use a stock that the cut does not split, or place the tabs on the part that is greater by more than the kerf takes",
                 at.x, at.y
             ),
             WireFinding::HeldByThinSteel { z, at } => format!(
-                "slug: the piece near X{:.3} Y{:.3} at Z{z:.3} hangs only on thin steel - the stock around the cut is nowhere more than one kerf width from both the kerf and the stock's edge; use a larger stock, or place the tabs where the stock is deeper",
+                "slug: the piece near X{:.3} Y{:.3} at Z{z:.3} hangs only on thin steel - the stock around the cut is nowhere more than one kerf width from both the kerf and the stock's edge; use a larger stock, so the steel around the cut is deeper than one kerf width",
                 at.x, at.y
             ),
             WireFinding::WrongSlug { z, side: CutSide::Open | CutSide::Centre, at, .. } => format!(
