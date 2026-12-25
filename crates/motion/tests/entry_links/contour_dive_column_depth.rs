@@ -152,11 +152,6 @@ fn a_dive_that_moves_at_a_lower_level_cuts_one_stepdown() {
         for lead in [Lead::None, Lead::Linear { length: 5.0 }, Lead::Arc { radius: 3.0 }] {
             for level in [Link::Auto, Link::Clearance, Link::KeepDown] {
                 for transition in [None, Some(Entry3D::Ramp), Some(Entry3D::Helix), Some(Entry3D::Arc)] {
-                    // #8267: the descent of the Arc transition itself is too
-                    // deep in an uncut core with this lead (PR #8284).
-                    if (transition, matches!(lead, Lead::Arc { .. })) == (Some(Entry3D::Arc), true) {
-                        continue;
-                    }
                     let mut p = ContourParams { lead, ..params() };
                     (p.links.level, p.links.transition) = (level, transition);
                     let what = format!("{what}, {lead:?}, {level:?}, transition {transition:?}");

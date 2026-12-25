@@ -26,4 +26,10 @@ steps): `main` reads the column in the two places above, and a second rule for
 one dive can disagree with the first. Its cache salt is dropped too: no path
 changes.
 
-**Not covered.** An Arc lead with the Arc transition: that descent is #8267.
+**Covered since the refresh of 2026-12-25.** The skip for the Arc lead with
+the Arc transition (the descent of #8267) is dropped: #8267 and #8537 are
+merged on `main`, and the case passes in the pins - all 12 combinations at
+4.000 mm with 0 refusals (the pre-read probe of tank-agy,
+https://github.com/NeoTech/Camcraft/pull/8938#issuecomment-8062251799, and
+the own-test-file run of the refresh). Chosen: drop the skip and this line.
+Dropped: keeping the skip while `main` reads the descent.
