@@ -312,7 +312,7 @@ fn the_lane_of_a_wall_arc_is_cut_before_the_arc() {
 #[test]
 fn an_arc_over_its_own_cuts_is_not_stepped_and_not_refused() {
     let each = [Compensation::Computer, Compensation::Control, Compensation::Wear];
-    for (compensation, transition) in each.into_iter().flat_map(|c| [(c, None), (c, Some(Entry3D::Plunge))]) {
+    for (compensation, transition) in each.into_iter().flat_map(|c| [(c, None), (c, Some(Entry3D::Plunge)), (c, Some(Entry3D::Arc))]) {
         let mut p = params(0.0, Link::Retract, transition);
         p.links.level = Link::Retract;
         p.entry = Entry3D::Arc;
@@ -322,6 +322,49 @@ fn an_arc_over_its_own_cuts_is_not_stepped_and_not_refused() {
             let label = format!("{word} {compensation:?} {transition:?}");
             assert_safe(&label, &t);
             assert!(!t.notes.iter().any(|n| n.contains("the depth bands above left stock")), "{label}: {:?}", t.notes);
+        }
+    }
+}
+
+/// Under Keep down the lower levels of the first band post no wall arc, so
+/// the lane of the arc stands several stepdowns high at the later band and is
+/// stepped. Compensation in the control never gets there: it is refused with
+/// a keep-down link.
+#[test]
+fn a_lane_that_keep_down_left_uncut_is_stepped() {
+    let mut p = params(0.0, Link::Retract, Some(Entry3D::Arc));
+    p.links.level = Link::KeepDown;
+    p.entry = Entry3D::Arc;
+    p.lead = Lead::Perpendicular { length: 8.0 };
+    for (word, t) in paths(-60.0, 30.0, &p) {
+        assert_safe(word, &t);
+        assert!(t.notes.iter().any(|n| n.contains("the depth bands above left stock")), "{word}: {:?}", t.notes);
+    }
+    p.links.approach.compensation = Compensation::Control;
+    let (f, b) = bodies(-60.0, 30.0);
+    let top = slice::slice(&f, TOP - 1e-3).unwrap();
+    let why = format!("{:?}", contour_whole_bodies(&top, &f, &b, &p).err());
+    assert!(why.contains("control compensation needs Clearance or Retract links"), "{why}");
+}
+
+/// The second ring of a later band is entered by the asked Arc. Here the cuts
+/// of the other body opened its leads and not the longer lane of the arc: the
+/// arc cuts its own way down (9.871 mm at once when it does not).
+#[test]
+fn the_asked_arc_onto_a_second_ring_opens_its_own_lane() {
+    for x in [41.0, 43.0, -65.0] {
+        let mut f = stepped(x, 0.0, &[(10.0, TOP)]);
+        let n = f.len();
+        f.extend(stepped(0.0, 0.0, &[(20.0, 5.0), (10.0, TOP)]));
+        let all = f.len();
+        for length in [0.5, 2.0] {
+            let mut p = params(0.0, Link::Retract, Some(Entry3D::Plunge));
+            p.links.level = Link::KeepDown;
+            p.entry = Entry3D::Arc;
+            p.lead = Lead::Linear { length };
+            for (word, t) in paths_of((f.clone(), [0..n, n..all]), &p) {
+                assert_safe(&format!("{word} tower at {x} lead {length}"), &t);
+            }
         }
     }
 }
