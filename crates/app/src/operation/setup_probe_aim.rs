@@ -6,6 +6,8 @@ use flecs_ecs::prelude::World;
 
 use super::super::carried_stock::Incoming;
 use super::{GenError, OpParams};
+use crate::geo2d::Point2;
+use crate::stock_sim::{Columns, Dexel};
 
 /// Whether the operation is the probe that a setup manages.
 fn is_setup_probe(world: &World, op_name: &str) -> bool {
@@ -28,28 +30,39 @@ pub(super) fn aim(world: &World, op_name: &str, setup: Option<&str>, (incoming, 
             incoming.origin.as_deref().unwrap_or("prior setup")
         )));
     }
-    let clipped = crate::rest::clipped_digest(world, op_name, setup).is_some();
-    if let Some(incoming) = incoming.filter(|_| !clipped && crate::rest::cuts_ahead(world, op_name, setup)) {
-        let ((bmin, bmax), dexel) = crate::rest::carried_stock_body(world, op_name, setup, tool_r, incoming.block)
-            .map_err(refuse)?
-            .ok_or_else(|| refuse("setup-managed 'Probe work offset' has no verified incoming carried stock".to_owned()))?;
+    let standing = crate::rest::standing_stock(world, op_name, setup).map_err(refuse)?;
+    let highest = |grid: &Dexel| {
+        let cols = Columns::of_grid(grid);
+        let tops = (0..cols.ny()).flat_map(|iy| (0..cols.nx()).map(move |ix| (ix, iy))).map(|(ix, iy)| cols.top_at(ix, iy));
+        tops.filter(|z| z.is_finite()).fold(f64::NEG_INFINITY, f64::max)
+    };
+    // A column that is cut through keeps the depth of the cutter: a finite top
+    // at or below the floor, where no material stands.
+    let top_at = |grid: &Dexel, x: f64, y: f64, floor: f64| Columns::of_grid(grid).top_over(Point2::new(x, y)).filter(|z| z.is_finite() && *z > floor + 1e-6);
+    if let Some(incoming) = incoming.filter(|_| standing.is_some() || crate::rest::cuts_ahead(world, op_name, setup)) {
+        let judged = standing.as_ref().map(highest);
+        let body = match standing {
+            Some(grid) => crate::rest::bounds_in(&grid, incoming.block).map(|b| (b, grid)),
+            None => crate::rest::carried_stock_body(world, op_name, setup, tool_r, incoming.block).map_err(refuse)?,
+        };
+        let ((bmin, bmax), grid) = body.ok_or_else(|| refuse("setup-managed 'Probe work offset' has no verified incoming carried stock".to_owned()))?;
         let cx = 0.5 * (bmin.x + bmax.x);
         let cy = 0.5 * (bmin.y + bmax.y);
-        let top_z = crate::stock_sim::Columns::of_grid(&dexel)
-            .top_over(crate::geo2d::Point2::new(cx, cy))
-            .filter(|z| z.is_finite() && *z > bmin.z)
+        let top_z = top_at(&grid, cx, cy, bmin.z)
             .ok_or_else(|| refuse(format!("incoming carried stock has no solid top surface at probe center ({cx:.2}, {cy:.2})")))?;
         *target = [cx, cy, top_z];
         *clearance = clearance.max(top_z + 25.0);
-        return Ok(None);
+        return Ok(judged);
     }
     let (mut at, stock_top) = crate::commands::setup_probe::stock_surface_target(world, setup).map_err(refuse)?;
     let mut judged = None;
-    if clipped {
+    if let Some(grid) = standing {
         // The face of the block is exact; the grid says only what was cut off.
-        let (top, highest) = crate::rest::standing_top(world, op_name, setup, tool_r, [at[0], at[1]]).map_err(refuse)?;
+        let floor = crate::setup_stock::effective_stock_aabb(world, setup).map(|b| b.min.z).ok_or_else(|| refuse("the setup has no stock".to_owned()))?;
+        let top = top_at(&grid, at[0], at[1], floor)
+            .ok_or_else(|| refuse(format!("no stock stands at the probe center ({:.2}, {:.2}) after the cuts before this setup", at[0], at[1])))?;
         at[2] = at[2].min(top);
-        judged = Some(highest.min(stock_top));
+        judged = Some(highest(&grid).min(stock_top));
     }
     *target = at;
     *clearance = clearance.max(stock_top + 25.0);

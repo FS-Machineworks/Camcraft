@@ -2,82 +2,85 @@
 //! (#8770). The rest reads such a setup as uncut, which is the safe side for a
 //! path. A probe that states the work offset needs the real height: the part
 //! was not moved, so the cuts of the setups before it are in it.
+//!
+//! [`cuts_behind_a_clip`] says which cuts count, for the stamp and for the
+//! height, and the program sim itself cuts them: there is no second walk here.
+//! - A suppressed operation is not in the program, so its cut is not there.
+//! - A setup on another machine starts on its own block (#404), as the rest
+//!   reads it: no cut crosses a machine change.
+//!
 //! Provenance: our own design; the walk is the one of the program sim.
 
 use std::hash::Hasher;
 
 use flecs_ecs::prelude::World;
 
-use super::{Entry, Segment, carry, segments_of};
-use crate::geo2d::Point2;
+use super::{Entry, Segment, all_ahead, carry, passed};
 use crate::rest::ahead::digest_of;
-use crate::stock_sim::{Columns, SimOp, held::Held};
+use crate::stock_sim::{Dexel, plan_ops, refuse_unjudged};
+
+/// The setups that the stock of `setup` passes with the cuts of the program in
+/// them, from the block that it is made of, when a cut stands behind a clip.
+/// `None` when the rest chain reads the same stock, with its own refusals.
+///
+/// # Errors
+/// A cut that a refused carry takes on its way to the clip.
+fn cuts_behind_a_clip(world: &World, name: &str, setup: Option<&str>) -> Result<Option<Vec<Segment>>, String> {
+    let in_program = |n: &str| crate::model::find_by_name(world, n).is_some_and(|e| !crate::active_program::is_suppressed(world, &e));
+    let consumer = crate::setup::effective(world, setup);
+    let ahead = all_ahead(world, name, false).into_iter().filter(|a| a.cut && a.setup != consumer && in_program(&a.name)).collect();
+    let mut segments = passed(world, ahead, consumer);
+    let (mut start, mut cut, mut behind_clip, mut refused) = (0, false, false, None);
+    for i in 1..segments.len() {
+        let (from, to) = (segments[i - 1].setup.as_deref(), segments[i].setup.as_deref());
+        cut |= !segments[i - 1].ops.is_empty();
+        let other_machine = || from.zip(to).is_some_and(|(from, to)| carry::one_machine(world, from, to).is_err());
+        match carry::entry(world, from, to) {
+            Ok(Entry::Clip) if !other_machine() => behind_clip |= cut,
+            Ok(Entry::Carry(turn)) => segments[i].turn = Some(turn),
+            Ok(Entry::Clip | Entry::NewBlock) => (start, cut, behind_clip, refused) = (i, false, false, None),
+            Err(why) => refused = refused.or(Some(why)),
+        }
+    }
+    match refused {
+        Some(why) if behind_clip => Err(why),
+        _ => Ok(behind_clip.then(|| segments.split_off(start))),
+    }
+}
 
 /// The digest of the program ahead, when a cut ahead stands in the stock of
 /// `setup` behind a clip; `None` when the rest chain reads the same stock.
-/// A refused carry gives `None`: it has its own refusal.
 pub fn clipped_digest(world: &World, name: &str, setup: Option<&str>) -> Option<u64> {
-    let segments = segments_of(world, name, setup, false);
-    let (mut cut, mut behind_clip) = (false, false);
     let mut h = std::hash::DefaultHasher::new();
     h.write(b"camcraft-standing-v1");
-    for (i, s) in segments.iter().enumerate() {
-        if let Some(before) = i.checked_sub(1).map(|i| &segments[i]) {
-            match carry::entry(world, before.setup.as_deref(), s.setup.as_deref()).ok()? {
-                Entry::Clip => behind_clip |= cut,
-                Entry::Carry(turn) => h.write(format!("{turn:?}").as_bytes()),
-                Entry::NewBlock => (cut, behind_clip) = (false, false),
-            }
-        }
-        if i + 1 < segments.len() {
-            cut |= s.ops.iter().any(|a| a.cut);
-            h.write_u64(digest_of(&s.ops));
-        }
+    let segments = cuts_behind_a_clip(world, name, setup).unwrap_or_else(|why| {
+        h.write(why.as_bytes());
+        Some(Vec::new())
+    })?;
+    for s in segments {
+        h.write(format!("{:?}", s.turn).as_bytes());
+        h.write_u64(digest_of(&s.ops));
         h.write(s.setup.as_deref().unwrap_or("").as_bytes());
         if crate::operation::write_setup_stock(world, s.setup.as_deref(), &mut h).is_none() {
             h.write_u8(0xfe);
         }
     }
-    behind_clip.then(|| h.finish())
+    Some(h.finish())
 }
 
-/// The top of the stock at `at`, and its highest top, when the program enters
-/// `setup`.
+/// The stock that the program sim enters `setup` with, where a cut stands
+/// behind a clip; `None` as for [`clipped_digest`].
 ///
 /// # Errors
-/// A refused carry or clip, a cut that the grid cannot hold, and no material
-/// at `at`.
-pub fn standing_top(world: &World, name: &str, setup: Option<&str>, tool_r: f64, at: [f64; 2]) -> Result<(f64, f64), String> {
-    let segments = segments_of(world, name, setup, true);
-    let cuts = |s: &Segment| s.ops.iter().filter(|a| a.cut && a.radius > 0.0).map(|a| a.radius).fold(f64::INFINITY, f64::min);
-    let min_r = segments.iter().map(cuts).fold(tool_r, f64::min);
-    let first = |s: &Segment| carry::first_carried(world, s.setup.as_deref(), min_r).map(Held::Carried);
-    let mut held = first(segments.first().ok_or("no setup")?)?;
-    for (i, s) in segments.iter().enumerate() {
-        if let Some(before) = i.checked_sub(1).map(|i| &segments[i]) {
-            match carry::entry(world, before.setup.as_deref(), s.setup.as_deref())? {
-                Entry::Clip => carry::clip_to_setup_stock(&mut held, world, s.setup.as_deref(), min_r)?,
-                Entry::Carry(turn) => held = Held::Carried(held.into_carried(world, before.setup.as_deref())?.carry_through(&turn)?),
-                Entry::NewBlock => held = first(s)?,
-            }
-        }
-        if i + 1 == segments.len() {
-            break;
-        }
-        for a in s.ops.iter().filter(|a| a.cut) {
-            let op = [SimOp { moves: &a.moves, radius: a.radius, ball: a.ball, cone: a.cone, corner: a.corner }];
-            if a.drill { held.simulate_drill(&op)? } else { held.simulate(&op)? }
-        }
+/// Each refusal of the program sim.
+pub fn standing_stock(world: &World, name: &str, setup: Option<&str>) -> Result<Option<Dexel>, String> {
+    let Some(segments) = cuts_behind_a_clip(world, name, setup)? else { return Ok(None) };
+    let into = segments.last().and_then(|s| s.setup.clone()).ok_or("no setup")?;
+    let ops: Vec<_> = segments.iter().flat_map(|s| &s.ops).filter_map(|a| crate::model::find_by_name(world, &a.name).map(|e| (a.name.clone(), e))).collect();
+    let planned = plan_ops(world, &ops)?;
+    if planned.is_empty() {
+        return Err("the simulation cuts no operation before this setup".into());
     }
-    let grid = held.into_tops()?;
-    let cols = Columns::of_grid(&grid);
-    let tops = (0..cols.ny()).flat_map(|iy| (0..cols.nx()).map(move |ix| (ix, iy))).map(|(ix, iy)| cols.top_at(ix, iy));
-    let highest = tops.filter(|z| z.is_finite()).fold(f64::NEG_INFINITY, f64::max);
-    // A column that is cut through keeps the depth of the cutter: a finite top
-    // at or below the floor, where no material stands.
-    let floor = crate::setup_stock::effective_stock_aabb(world, setup).map(|b| b.min.z).ok_or("the setup has no stock")?;
-    cols.top_over(Point2::new(at[0], at[1]))
-        .filter(|z| z.is_finite() && *z > floor + 1e-6)
-        .map(|top| (top, highest))
-        .ok_or_else(|| format!("no stock stands at the probe center ({:.2}, {:.2}) after the cuts before this setup", at[0], at[1]))
+    refuse_unjudged(&planned)?;
+    carry::walk(world, &planned, Some(&into), false)?.held.into_tops().map(Some)
 }

@@ -1,11 +1,15 @@
 //! #8770: the simulation, the rest and the setup probe read one stock: after a
 //! cut in the same hold, through a setup with a block of its own and no
 //! operation, and when a setup holds an old copy of the block that it takes.
-//! Gate map: covers app::stock_sim::route and app::rest::standing_top.
+//! Gate map: covers app::stock_sim::route and app::rest::standing_stock.
 //! Provenance: our own blocks, our own numbers.
 
 use super::*;
 use camcraft_app::setup_stock::incoming;
+
+// Which cuts are in the program, and on which machine.
+#[path = "probe_program_cuts.rs"]
+mod program_cuts;
 
 /// The top of the stock that the simulation reaches `setup` with. The program
 /// has to be generated.

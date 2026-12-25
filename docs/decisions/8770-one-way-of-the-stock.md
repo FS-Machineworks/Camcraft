@@ -27,8 +27,19 @@ such documents stay.
 hold the part was not moved, so the cuts before it are in the stock. The rest
 reads that setup as uncut on purpose, which is the safe side for a path. It is
 the wrong side for a probe that states the work offset. So the setup probe
-reads what stands (`rest/standing.rs`), by the walk of the simulation: the exact
-face of the block, lowered to what the cuts left. The digest of those cuts is
+reads what stands (`rest/standing.rs`): the simulation cuts the stock, and the
+probe takes the exact face of the block, lowered to what the cuts left. One
+function says which cuts count, for the height and for the stamp:
+
+- A suppressed operation is not in the program, so its cut does not count. To
+  suppress it makes the probe Stale.
+- A setup on another machine starts on its own block, as the rest reads it
+  (#404). To hold the probe there was the other way: it would block two machines
+  that each have a block of their own.
+- A cut that only a refused carry can bring there holds the probe.
+
+After a turn the probe goes to the centre of what stands, as with a carried
+stock. The digest of those cuts is
 in its stamp, so such a probe reads Stale one time, and again when a cut before
 it changes.
 

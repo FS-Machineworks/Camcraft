@@ -28,7 +28,7 @@
 
 #[path = "standing.rs"]
 mod standing;
-pub use standing::{clipped_digest, standing_top};
+pub use standing::{clipped_digest, standing_stock};
 
 use super::ahead::{all_ahead, Ahead};
 use crate::stock_sim::carry::{self, Entry};
@@ -123,9 +123,13 @@ pub(super) fn chain_of(world: &World, name: &str, setup: Option<&str>, with_move
 /// passes; the last one is the consumer's. A setup with no operation has an
 /// empty segment.
 fn segments_of(world: &World, name: &str, setup: Option<&str>, with_moves: bool) -> Vec<Segment> {
-    let consumer = crate::setup::effective(world, setup);
+    passed(world, all_ahead(world, name, with_moves), crate::setup::effective(world, setup))
+}
+
+/// [`segments_of`] for the operations `ahead`, in program order.
+fn passed(world: &World, ahead: Vec<Ahead>, consumer: Option<String>) -> Vec<Segment> {
     let mut segments: Vec<Segment> = Vec::new();
-    for a in all_ahead(world, name, with_moves) {
+    for a in ahead {
         match segments.last_mut() {
             Some(s) if s.setup == a.setup => s.ops.push(a),
             _ => segments.push(Segment { setup: a.setup.clone(), turn: None, ops: vec![a] }),
@@ -259,7 +263,12 @@ pub(super) fn carried_body_bounds(
     block: (Point3, Point3),
 ) -> Result<Option<(Bounds, Dexel)>, String> {
     let body = carried_body(world, chain, min_r, false)?;
-    let dex = &body.dex;
+    Ok(bounds_in(&body.dex, block).map(|b| (b, body.dex.clone())))
+}
+
+/// The cells of `dex` that hold material, boxed and clamped to `block`.
+#[must_use]
+pub fn bounds_in(dex: &Dexel, block: Bounds) -> Option<Bounds> {
     // #586: the bounds read through the column seam (M7.3).
     let cols = crate::stock_sim::Columns::of_grid(dex);
     let h = cols.cell() * 0.5;
@@ -275,11 +284,11 @@ pub(super) fn carried_body_bounds(
             pts.push(Point3::new(c.x + h, c.y + h, t));
         }
     }
-    let Some((lo, hi)) = bounds_of(&pts) else { return Ok(None) };
+    let (lo, hi) = bounds_of(&pts)?;
     let (b0, b1) = block;
     let lo = Point3::new(lo.x.max(b0.x), lo.y.max(b0.y), b0.z);
     let hi = Point3::new(hi.x.min(b1.x), hi.y.min(b1.y), hi.z.min(b1.z));
-    Ok((lo.x <= hi.x && lo.y <= hi.y && lo.z <= hi.z).then_some(((lo, hi), dex.clone())))
+    (lo.x <= hi.x && lo.y <= hi.y && lo.z <= hi.z).then_some((lo, hi))
 }
 
 /// The axis-aligned bounds of finite points; `None` for none.
