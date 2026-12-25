@@ -223,14 +223,26 @@ fn plan(cp: ContourParams, extras: Extras<'_>) -> Result<(Region, crate::cl::Too
     // #8185: the side of a bull nose cuts the wall as the flat end mill
     // does; its corner leaves a round at the foot of the wall.
     if let Some(rc) = corner.filter(|rc| *rc > 0.0) {
-        path.notes.push(format!("the bull nose leaves a round of {rc:.3} mm at the foot of the wall: the wall is cut to its face down to Z{:.3}", cp.bottom_z + rc));
+        path.notes.push(bull_nose_note(rc, cp.bottom_z, cp.top_z));
     }
     Ok((walls, path))
 }
 
+/// The note of the round that a bull nose of corner `rc` leaves at the foot
+/// of the wall of a cut from `top_z` down to `bottom_z`. A corner as tall
+/// as the cut or taller gives no part of the wall its full face.
+fn bull_nose_note(rc: f64, bottom_z: f64, top_z: f64) -> String {
+    let round = format!("the bull nose leaves a round of {rc:.3} mm at the foot of the wall");
+    if bottom_z + rc >= top_z {
+        format!("{round}: the round covers the full depth of the cut, Z{bottom_z:.3} to Z{top_z:.3}, so no part of the wall is cut to its face")
+    } else {
+        format!("{round}: the wall is cut to its face down to Z{:.3}", bottom_z + rc)
+    }
+}
+
 #[cfg(test)]
 mod tests {
-    use super::{Extras, Side, walls};
+    use super::{Extras, Side, bull_nose_note, walls};
     use crate::geo2d::Point2;
     use crate::machining2d::AutoSide;
 
@@ -273,6 +285,18 @@ mod tests {
             let Err(err) = walls(e, Side::Inside) else { panic!("{what}: not refused") };
             let text = err.to_string();
             assert!(text.contains(what) && text.contains("DEBUGGING V2 PATHS"), "{what}: {text}");
+        }
+    }
+
+    /// #8185: a corner as tall as the cut or taller never names a Z at or
+    /// above the top of the cut; a lower corner names the foot of the face.
+    #[test]
+    fn the_bull_nose_note_never_names_a_face_above_the_cut() {
+        assert!(bull_nose_note(1.0, 3.0, 8.0).ends_with("the wall is cut to its face down to Z4.000"));
+        for top in [3.5, 4.0] {
+            let note = bull_nose_note(1.0, 3.0, top);
+            assert!(note.contains(&format!("covers the full depth of the cut, Z3.000 to Z{top:.3}")), "{note}");
+            assert!(!note.contains("down to Z"), "{note}");
         }
     }
 

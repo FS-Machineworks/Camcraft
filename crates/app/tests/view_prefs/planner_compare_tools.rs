@@ -14,7 +14,7 @@ use camcraft_app::machining3d::Entry3D;
 use camcraft_app::model;
 use camcraft_app::pathkernel::entry::HELIX_CORE;
 use camcraft_app::operation::planner_choice::{planner_env_override, set_planner_choice};
-use camcraft_app::operation::{self, ChainOverride, ChainSide, OpParams, tool_gate};
+use camcraft_app::operation::{self, ChainOverride, ChainSide, Height, OpParams, tool_gate};
 use camcraft_app::posting::verification_gate;
 use camcraft_app::schema::Operation;
 use camcraft_app::stock_sim::simulate_document;
@@ -93,6 +93,21 @@ fn a_bull_nose_contour_plans_on_v1_and_on_v2_and_passes_the_simulation_with_its_
     let held = verification_gate(&world);
     let hold = format!("{OP}: the path is experimental (DEBUGGING V2 PATHS) and cannot be posted - turn DEBUGGING V2 PATHS off and generate again");
     assert!(held.contains(&hold), "the post stays held: {held:?}");
+}
+
+/// #8185: a cut less deep than the corner radius. V2 plans it, and its note
+/// says the round covers the whole depth, never a face down to a Z above the top.
+#[test]
+fn a_bull_nose_cut_less_deep_than_its_corner_says_the_round_covers_the_cut() {
+    assert_eq!(planner_env_override(), None, "CAMCRAFT_PLANNER is set: unset it to run this pin");
+    let (world, _h, mut op) = on_tool(BULL);
+    if let OpParams::Contour { top_z, .. } = &mut op.params {
+        *top_z = Height::fixed(FLOOR + 0.5);
+    }
+    set_planner_choice(&world, true);
+    let (path, _) = operation::generate(&world, &op, OP).unwrap_or_else(|e| panic!("V2 plans the shallow bull-nose cut: {e}"));
+    let round = format!("the bull nose leaves a round of 1.000 mm at the foot of the wall: the round covers the full depth of the cut, Z{FLOOR:.3} to Z{:.3}, so no part of the wall is cut to its face", FLOOR + 0.5);
+    assert!(path.notes.contains(&round), "{:?}", path.notes);
 }
 
 #[test]
