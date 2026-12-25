@@ -161,6 +161,21 @@ fn post_refusal_reads_a_shank_enclosure_as_a_body_finding() {
     );
 }
 
+/// A contact whose cause has no remedy of its own (the enclosure and the
+/// sweep) keeps the flute fix of the notice: the way out is never empty.
+#[test]
+fn a_cause_without_a_remedy_keeps_the_flute_fix() {
+    let flute = Warning::FluteShort { at: 4, flute_mm: 15.0, depth_mm: 32.0 };
+    let enclosure = Warning::ShankEnclosure { at: 4, part: false, over_mm: 1.5 };
+    let sweep = Warning::SweepHit { at: 4, part: false };
+    for hit in [enclosure, sweep] {
+        let state = with_warnings(&[("Contour1", &[flute, hit])]);
+        let summary = from_refusal(&state.world, &mounted(found("Contour1", &[hit]))).expect("findings");
+        assert!(summary.cause.is_some(), "{hit:?} names a cause");
+        assert_eq!(summary.ways_out.as_deref(), Some(FLUTE_FIX), "{hit:?}");
+    }
+}
+
 #[test]
 fn post_refusal_keeps_compound_diagnostics_and_names_with_the_separator() {
     let chamfer = Warning::StockChamferGouge { at: 4 };

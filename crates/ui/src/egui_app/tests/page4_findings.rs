@@ -342,3 +342,38 @@ fn a_typed_edit_is_dropped_after_an_undo_of_the_same_operation() {
     assert!((plunge_feed(&st.op_ui.params) - before).abs() < 1e-9, "{}", plunge_feed(&st.op_ui.params));
     assert!(!st.op_ui.typed(), "no edit is left on the page");
 }
+
+/// The Issues row of a rest-pocket draft is about the page's own typing. A
+/// draft that mirrors an operation that has changed since (a command from
+/// outside, while a page that is not an operation page was open) gives none.
+#[test]
+fn an_old_rest_pocket_draft_gives_no_issues_row() {
+    use camcraft_app::commands::CreateOperation;
+    use camcraft_app::machining2d::{PocketStrategy, RestParams};
+    use camcraft_app::operation::{OpType, SrcRef, seed_params};
+    let mut shell = two_operations();
+    let st = &mut shell.state;
+    let tool = {
+        let e = model::find_by_name(&st.world, "Contour1").expect("op");
+        model::operation_of(&st.world, &e).expect("op").tool
+    };
+    st.history.execute(&st.world, CreateOperation::new(&st.world, "P1", &tool, SrcRef::Stock, seed_params(OpType::Pocket.ordinal())).expect("pocket"));
+    st.doc_version += 1;
+    open(st, UiTarget::Operation("P1".into()));
+    let rest = RestParams { source: Default::default(), previous_tool_diameter: 8.0, previous_corner_radius: 0.0, previous_stock_to_leave: 0.0, allowance: 0.0 };
+    if let OpParams::Pocket { strategy, rest: r, .. } = &mut st.op_ui.params {
+        (*strategy, *r) = (PocketStrategy::Adaptive, Some(rest));
+    }
+    let adaptive = |st: &crate::state::State| collect(st).iter().any(|r| r.cause == camcraft_app::operation::POCKET_ADAPTIVE_RETIRED);
+    assert!(adaptive(st), "the typed draft gives its row");
+    open(st, UiTarget::Stock);
+    let mut params = {
+        let e = model::find_by_name(&st.world, "P1").expect("op");
+        model::operation_of(&st.world, &e).expect("op").params
+    };
+    if let OpParams::Pocket { stock_to_leave, .. } = &mut params {
+        *stock_to_leave = 0.3;
+    }
+    step(st, CommandKind::EditOperationParams { name: "P1".into(), params });
+    assert!(!adaptive(st), "the draft is over an operation that changed");
+}

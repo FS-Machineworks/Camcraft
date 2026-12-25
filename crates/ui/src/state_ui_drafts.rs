@@ -202,10 +202,11 @@ pub struct OpUi {
     pub start_exit_pick: Option<crate::start_exit_pick::StartExitRole>,
     /// #6098 / #5319: the armed op-page picks (Pick holes, Pick tabs).
     pub picks: crate::op_picks::OpPicks,
-    /// The unapplied drafts of the pages that were left for this one, by
-    /// operation name, each with the stored parameters it was typed over (it
-    /// comes back with its page while the stored operation is the same).
-    pub parked: std::collections::HashMap<String, (Box<OpUi>, OpParams, AreaControls)>,
+    /// The drafts with typing that is not applied, of the pages that were
+    /// left for this one, by operation name. A draft comes back with its
+    /// page while the stored operation is still the one that it mirrored
+    /// (`OpUi::over`).
+    pub parked: std::collections::HashMap<String, Box<OpUi>>,
     /// What the page mirrored from the stored operation (`from_op`): the
     /// values that the draft was typed over. The draft is the user's own
     /// typing only where it differs from these, never where it differs from

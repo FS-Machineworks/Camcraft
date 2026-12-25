@@ -58,32 +58,34 @@ pub(crate) fn apply(state: &mut State, picked: Picked) {
     }
 }
 
-/// A landed hole (or tab, #5319) pick re-mirrors the same page; the
-/// picks stay armed there so the next click picks the next one.
+/// The page mirrors the stored operation again (a document or a page change,
+/// or a landed hole or tab pick, #5319, which keeps the picks armed).
+///
+/// A draft with typing that is not applied (it differs from the values that
+/// its page mirrored, `OpUi::typed`) is parked when the page mirrors again,
+/// also when it was left through a page that is not an operation page (the
+/// page does not mirror there, so the draft can be older than the document).
+/// It comes back with its page
+/// only while the stored operation still equals what it mirrored
+/// (`OpUi::over`); a document that moved meanwhile (an undo, a command from
+/// outside) shows the stored values. A draft without typing is never parked,
+/// whatever the document did.
 pub(crate) fn remirror(state: &mut State, name: &str, op: &camcraft_app::schema::Operation) {
-    // The drafts that were parked stay with the page; a draft that is left
-    // with edits that are not applied joins them, so that a button elsewhere
-    // never takes them away.
     let mut parked = std::mem::take(&mut state.op_ui.parked);
-    if state.op_ui.name != name && !state.op_ui.name.is_empty() {
-        let left = state.op_ui.name.clone();
-        if let Some(live) = model::find_by_name(&state.world, &left).and_then(|e| model::operation_of(&state.world, &e))
-            && (live.params != state.op_ui.params || live.area != state.op_ui.area)
-        {
-            parked.insert(left, (Box::new(state.op_ui.clone()), live.params, live.area));
-        }
-        let world = &state.world;
-        parked.retain(|n, _| model::find_by_name(world, n).is_some());
+    let left = state.op_ui.name.clone();
+    if !left.is_empty() && state.op_ui.typed() {
+        parked.insert(left, Box::new(state.op_ui.clone()));
     }
+    let world = &state.world;
+    parked.retain(|n, _| model::find_by_name(world, n).is_some());
     let armed = if state.op_ui.name == name { state.op_ui.picks } else { Default::default() };
     state.op_ui = OpUi::from_op(name, op);
     state.op_ui.picks = armed;
-    if let Some((draft, base_params, base_area)) = parked.remove(name)
-        && base_params == op.params
-        && base_area == op.area
+    if let Some(draft) = parked.remove(name)
+        && draft.over(op)
     {
-        state.op_ui = *draft;
-        state.op_ui.picks = Default::default();
+        state.op_ui.params = draft.params;
+        state.op_ui.area = draft.area;
     }
     state.op_ui.parked = parked;
 }

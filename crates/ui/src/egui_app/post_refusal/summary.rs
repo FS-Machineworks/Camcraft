@@ -61,7 +61,9 @@ pub(super) fn from_refusal(world: &World, refusal: &Refusal) -> Option<Summary> 
                 if let Some((group, sentence)) = crate::egui_app::issues_card::causes::lead(&groups) {
                     cause = Some(format!("{operation}: {sentence}."));
                     let mut out = group.remedy.chars();
-                    ways_out = out.next().map(|first| format!("{}{}.", first.to_uppercase(), out.as_str()));
+                    if let Some(first) = out.next() {
+                        ways_out = Some(format!("{}{}.", first.to_uppercase(), out.as_str()));
+                    }
                 }
             }
         }
