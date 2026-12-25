@@ -58,7 +58,7 @@ use crate::stock_follow;
 
 /// The part alignment of the setup that names `stock` as its stock, when
 /// that setup holds the part turned (#326).
-fn aligned_owner(world: &World, stock: &str) -> Option<Location> {
+pub(super) fn aligned_owner(world: &World, stock: &str) -> Option<Location> {
     crate::setup::names(world)
         .into_iter()
         .filter(|s| crate::setup::def_of(world, s).is_some_and(|d| d.stock == stock))
@@ -241,6 +241,12 @@ impl MoveModel {
             command.warning = crate::fixture_clash::after_part_move(world, name, next, &command.moved_stock(world));
         }
         Ok(command)
+    }
+
+    /// Several moves in one command agree on each operation, in any order of
+    /// the bodies (#8952).
+    pub(super) fn join(moves: &mut [Self]) -> Result<(), CommandError> {
+        super::turn_places::join(moves.iter_mut().map(|m| &mut m.places))
     }
 
     /// The placement this move stores, as validated (#4565: the
