@@ -135,6 +135,33 @@ fn clean_ahead(label: &str, world: &World, planned: Planned, j: &super::measure:
     r
 }
 
+/// Each band is read in its own reach: a block of 70 was lowered to 60 in a disc of R40 over the hole. The whole hole is at
+/// 60, and the holder (it starts 62 mm up) is free over it; but the holder reaches R42, where the block stands at 70.
+#[test]
+fn a_rib_in_the_reach_of_the_holder_alone_is_not_missed() {
+    let edit = |p: &mut OpParams| {
+        let OpParams::Circular { clearance_z, .. } = p else { return };
+        *clearance_z = Height::fixed(100.0);
+    };
+    let f = Fix { edit, ..Fix::seeded(EM10, 60.0, 70.0) };
+    let low = |r: f64| {
+        let ahead = |w: &World| {
+            let mut p = params(w, &f);
+            if let OpParams::Circular { radius, bottom_z, top_z, .. } = &mut p {
+                (*radius, *bottom_z, *top_z) = (r, Height::fixed(60.0), Height::fixed(70.0));
+            }
+            p
+        };
+        after(&f, SrcRef::Entity("part".into()), ahead)
+    };
+    let why = refusal(low(40.0).1, "a rib at R40");
+    assert!(why.contains("the holder (Ø44.0)") && why.contains("stands up to Z70.000"), "{why}");
+    // A disc over the whole block: the same job is planned.
+    let j = super::measure::Job { top: 60.0, clearance: 100.0, ..measure_job(&f) };
+    let (world, planned) = low(80.0);
+    clean("a block lowered all over", &world, planned, &j);
+}
+
 /// Job 18: an operation ahead lowered only a disc over the hole and left a rib beside it. The ladder starts low. The
 /// shank is read against all that stands in its own reach, and not farther: R26 is inside a disc of R40, and a disc of
 /// R28 leaves the corners of that box at the raw top.
