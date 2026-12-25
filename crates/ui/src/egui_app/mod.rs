@@ -42,10 +42,8 @@ mod gcode_highlight;
 mod gcode_view;
 mod debug_info;
 pub(crate) mod operation_graph; // #7534: the Operation graph dock panel (View > Panels).
-// #1696: the Report door - the new-issue form window and its screenshot.
-mod report;
-// #2744: the shared report names each path by its last component only.
-mod report_scrub;
+mod report; // #1696: the Report door - the new-issue form window and its screenshot.
+mod report_scrub; // #2744: the shared report names each path by its last component only.
 mod status_alert;
 mod stock_info;
 mod browser_open;
@@ -82,11 +80,11 @@ mod op_source;
 mod stock_axis_rows;
 // pub: M13.4's ColorVision layer - the viewport, the traced stock and
 // the overlay lines read the palette; `cvd` is its maths.
-pub mod colorvision;
+pub mod colorvision; mod colorvision_ground;
 pub mod ground_ink;
 pub mod window_chrome;
 pub(crate) mod post_dialog;
-mod post_dialog_tabs;
+pub(crate) mod post_dialog_tabs;
 pub(crate) mod post_process_window; // #6571: the Post process window.
 mod post_options;
 mod post_pick;
@@ -284,6 +282,8 @@ mod mill2d_page;
 mod contour_finish_rows;
 // #1815: 2D Pocket's "Rest machining" group on the Passes tab.
 mod rest_pocket_page;
+// #2884: 2D Adaptive's "Rest machining" group on the Passes tab.
+mod rest_adaptive_page;
 mod mill3d_page;
 mod multiaxis_page;
 mod multiaxis_deburr_page;
@@ -295,8 +295,8 @@ mod params_page;
 mod rotary_page;
 // #6463: Rotary Guided's fields (multiaxis_page.rs is at the line law).
 mod rotary_guided_page;
-// #7342: Rotary Flow's lean or shift, one or the other.
-mod rotary_flow_lean;
+// #8249: the rotary ball kinds' one "keep the cut off the tool's tip" choice.
+mod off_tip;
 mod turning_more_page;
 mod thread_infeed_page;
 mod turning_page;

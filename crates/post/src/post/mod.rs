@@ -68,10 +68,13 @@ mod program;
 mod tool_change;
 mod tool_number;
 mod manual_load;
+mod pallet;
 pub mod trunnion_config;
 mod trunnion_dogleg;
 mod trunnion_frame;
-mod trunnion_ik;
+// The fixture track (`kinematics::turning_chain`, #1973) reads the pass's
+// options and pose test, so the module is crate-visible.
+pub(crate) mod trunnion_ik;
 mod trunnion_opening;
 pub mod trunnion_mount;
 mod rotary_a; // #8076

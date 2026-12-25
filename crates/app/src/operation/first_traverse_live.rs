@@ -108,7 +108,7 @@ fn live_warnings(
     let posed_turn = if post_order.first {
         None
     } else {
-        super::first_traverse_posed::turn_of(&op.params, mill_order, rots, wcs_origin).ok()?
+        super::first_traverse_posed::turn_of_chain(world, setup, &op.params, mill_order, rots, wcs_origin).ok()?
     };
     let rides = if turned_axis.is_some() || posed_turn.is_some() {
         rides_of(stock_facets.as_deref(), stock_aabb, &material.facets)
@@ -340,10 +340,13 @@ fn cache_of(world: &World) -> crate::schema::FirstTraverseCache {
     observe_rev::<crate::schema::ToolDef>(world, rev);
     observe_rev::<crate::schema::Operation>(world, rev);
     observe_rev::<crate::schema::Toolpath>(world, rev);
+    display_revision_inputs::observe(world, rev);
     cache
 }
 
-pub(super) fn cache_revision(world: &World) -> u64 {
+/// World-input revision for derived display reads. The post still judges fresh.
+#[must_use]
+pub fn cache_revision(world: &World) -> u64 {
     use flecs_ecs::core::WorldGet;
     use std::sync::atomic::Ordering;
 
@@ -354,6 +357,9 @@ pub(super) fn cache_revision(world: &World) -> u64 {
 
 /// Revision-keyed cached [`entity_warnings`] for UI state and banners (#5886).
 /// Unchanged frames hit the cache without cloning meshes or re-evaluating `OpFrame::material_of`.
+/// The key also carries the digest of the mounted post script (#8490): the
+/// axis-top trust reads that text, and an edit outside the app moves no
+/// observed component, revision included.
 #[must_use]
 pub fn entity_warnings_cached(world: &World, entity: &Entity) -> std::sync::Arc<Vec<Warning>> {
     use flecs_ecs::core::EntityViewGet;
@@ -363,7 +369,8 @@ pub fn entity_warnings_cached(world: &World, entity: &Entity) -> std::sync::Arc<
         .entity_view(world)
         .try_get::<&crate::schema::Toolpath>(|tp| tp.path_sig())
         .unwrap_or(0);
-    let key = (entity.0, sig);
+    let setup = entity.entity_view(world).try_get::<&crate::schema::Operation>(|o| o.setup.clone()).flatten();
+    let key = (entity.0, sig, super::first_traverse_entry::mounted_script_digest(world, setup.as_deref()));
     {
         let slots = match cache.slots.lock() {
             Ok(g) => g,
@@ -387,3 +394,6 @@ pub fn entity_warnings_cached(world: &World, entity: &Entity) -> std::sync::Arc<
     slots.1.insert(key, std::sync::Arc::clone(&computed));
     computed
 }
+
+#[path = "display_revision_inputs.rs"]
+mod display_revision_inputs;

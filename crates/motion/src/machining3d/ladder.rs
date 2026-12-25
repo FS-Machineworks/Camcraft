@@ -5,9 +5,9 @@
 use camcraft_sim::verify::{AVOID_PAD, AvoidSpec};
 
 use super::descent::{self, Ask};
-use super::{developed_entry, level_exit};
+use super::{coarse_cross, developed_entry, level_exit};
 use super::hsm;
-use super::level_ctx::{LevelCtx, feed_leg, walk_pass};
+use super::level_ctx::{LevelCtx, feed_leg, rest_top, walk_pass};
 use super::params::{Entry3D, Pocket3DParams};
 use super::predrilled;
 use super::reentry;
@@ -21,12 +21,12 @@ use super::short_moves;
 use super::tool_fit;
 use super::troch;
 
-use crate::cl::{MoveKind, PathBuilder, Toolpath};
+use crate::cl::{Move, MoveKind, PathBuilder, Toolpath};
 use crate::entry::chord_hits_plan;
 use crate::geo2d::{Point2, Region};
 use crate::geometry::{Point3, Triangle};
 use crate::links::{Link, LinkTally, NOT_PROVED, TOO_LONG};
-use crate::machining2d::{chord_clears, in_air, AdaptiveMethod, GenError, PocketStrategy, PreHole};
+use crate::machining2d::{chord_clears, in_air, AdaptiveMethod, GenError, PocketStrategy, PlungeLaw, PreHole};
 use crate::stock_sim::Columns;
 
 /// Said once per path where a ring is entered from the side (#5445).
@@ -82,7 +82,7 @@ pub(super) fn ladder(
     footprint: &Region,
     p: &Pocket3DParams,
     (zs, step): (&[f64], Option<f64>),
-    rest: Option<(&Columns<'_>, &[f64])>,
+    rest: Option<(&Columns<'_>, &[f64], &[Move])>,
     mask: Option<&Columns<'_>>,
     start: Point3,
     shell: bool,
@@ -95,10 +95,10 @@ pub(super) fn ladder(
     holes: &[PreHole],
 ) -> Result<Toolpath, GenError> {
     let r = p.tool_diameter * 0.5;
-    // #5624: a rest leg brings its coarse leg's planes with its lattice.
-    let (rest, coarse_planes): (Option<&Columns<'_>>, &[f64]) = match rest {
-        Some((cols, planes)) => (Some(cols), planes),
-        None => (None, &[]),
+    // #5624, #7122: a rest leg brings its coarse leg's planes and moves.
+    let (rest, coarse_planes, coarse): (Option<&Columns<'_>>, &[f64], &[Move]) = match rest {
+        Some((cols, planes, moves)) => (Some(cols), planes, moves),
+        None => (None, &[], &[]),
     };
     let hop_z = p.retract_z.unwrap_or(p.clearance_z).min(p.clearance_z);
     // The shell's roof query boxes the model once per call; the plain
@@ -256,7 +256,7 @@ pub(super) fn ladder(
             lp.arcs = Some(runs);
         }
         let passes = &lp.passes;
-        let level_p = developed_entry::level_params(lp.params(p), seam, z); // #7479
+        let level_p = developed_entry::level_params(super::ring_feed3d::level_params(&lp, p, &mut b), seam, z); // #7479, ring law
         let Some(first_pass) = passes.first() else { continue };
         let Some(&entry) = first_pass.first() else { continue };
         // The plane an entry descends from: the previous cutting level's
@@ -354,7 +354,7 @@ pub(super) fn ladder(
                 };
                 match proof {
                     Ok(()) => {
-                        b.push(MoveKind::Feed, Point3::new(s.x, s.y, prev_z), Some(p.feed));
+                        b.push(MoveKind::Feed, Point3::new(s.x, s.y, prev_z), Some(level_p.feed));
                         lvl.tz = prev_z;
                         lvl.kept = true;
                     }
@@ -403,8 +403,34 @@ pub(super) fn ladder(
             };
             // The HSM plan's microlift return (M11.4): proved by the plan
             // over the stock it cleared, posted as feeds over the floor.
+            // Its fallback descends as the plain join below does (the
+            // review of #8527): the landing proved with the level's own
+            // stock top - the full tool disc at the lead against the
+            // moves posted - and the dive as the plain join's dive, at
+            // the plunge feed. The landing test precedes any post, so
+            // where the disc is proved `feed_down` alone is the plain
+            // join's descent; its substitute arms stand down there.
             if let Some(Some(ret)) = lp.joins.get(pi) {
-                hsm::microlift(&mut b, ret, z, hop_z, p.feed);
+                let micro_ask = |e: Point2| Ask {
+                    arm: Entry3D::Plunge,
+                    transition: false,
+                    rest: false,
+                    entry: e,
+                    first_pass: pass,
+                    prev_z: prev_state.as_ref().map_or(hop_z, |(q, _)| *q),
+                    prev_cut: prev_state.as_ref().map(|(q, _)| *q),
+                    air: false,
+                    restart: true,
+                };
+                let land = |pb: &PathBuilder, e: Point2| {
+                    let top = rest_top(&lvl, e, lvl.tip(e, 0.0), descent::mat_top(&lvl, &micro_ask(e)));
+                    crate::plunge_law::disc_into_solid(pb, e, lvl.tip(e, 0.0), top, p.tool_diameter * 0.5)
+                };
+                let descend = |pb: &mut PathBuilder, e: Point2| {
+                    descent::feed_down(pb, &lvl, &micro_ask(e), e, lvl.tip(e, 0.0), p.plunge_feed);
+                };
+                let law = PlungeLaw { land: &land, descend: &descend };
+                hsm::microlift(&mut b, ret, z, hop_z, p.feed, &law);
                 walk_pass(&mut b, pass, &lvl, pi, /*skip_first=*/ true);
                 continue;
             }
@@ -421,7 +447,7 @@ pub(super) fn ladder(
                     // crossing one is the Crossing `verify` reports. A shell
                     // leg hops each crossing chord itself (`feed_leg`).
                     let fed = lvl.field.is_none()
-                        && crate::machining2d::seg_crosses_prior(p2, next_entry, lvl.z, lvl.z, b.moves());
+                        && (crate::machining2d::seg_crosses_prior(p2, next_entry, lvl.z, lvl.z, b.moves()) || coarse_cross::link_crosses(&b, next_entry, lvl.z, coarse));
                     let proved = chord_clears(&center, p2, next_entry) && !chord_hits_plan(p2, next_entry, passes) && !fed;
                     if proved && p.links.within_stay_down((next_entry.x - p2.x).hypot(next_entry.y - p2.y)) {
                         None
@@ -471,7 +497,7 @@ pub(super) fn ladder(
                         restart: true,
                     };
                     lvl.tz = hz;
-                    let re = reentry::reenter(&mut b, &lvl, &again, p.entry);
+                    let re = reentry::reenter(&mut b, &lvl, &again, p.entry, coarse);
                     lvl.tz = p.clearance_z;
                     if let Some(dove) = re {
                         restarts.extend(dove.map(|d| vec![d, next_entry]));

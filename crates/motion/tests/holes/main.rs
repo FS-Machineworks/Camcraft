@@ -4,6 +4,7 @@
 
 mod bore_carried_ramp;
 mod bore_helix;
+mod bore_island_plunge;
 mod bore_pass_start;
 mod bore_ramp_angle;
 mod bore_rings;
@@ -13,6 +14,7 @@ mod center_cut_owed;
 mod center_cut_posed;
 mod circular_arcs;
 mod circular_helix_rings;
+mod circular_picks;
 mod circular_ramp_angle;
 mod circular_ring_grid;
 mod circular_ring_links;

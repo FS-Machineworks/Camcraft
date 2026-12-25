@@ -82,7 +82,7 @@ pub fn sim_clause(world: &World) -> SimClause {
 fn sim_clause_named(world: &World) -> (SimClause, Vec<String>) {
     let (mut clause, ops) = judge_clause(world);
     // #1168: a verdict the field engine judged says so, never silently.
-    // #874: and a verdict read on stock turned side-on.
+    // #874, #5435: and a verdict read on stock turned onto a new tool axis.
     let notes = [crate::stock_source::void_note(world), crate::stock_sim::carry_engine_note(), crate::stock_sim::carry::side_on_note(world)];
     for note in notes.into_iter().flatten() {
         clause.not_judged = Some(match clause.not_judged.take() {
@@ -192,6 +192,11 @@ fn judge_clause(world: &World) -> (SimClause, Vec<String>) {
             SimClause { problem: if uncovered(world).is_none() { kept_moved(world) } else { None }, not_judged: inherited, operation: None },
             Vec::new(),
         ),
+        // #7054: a stopped walk judged nothing. It blocks: read as a
+        // program that the sim cannot model, it would post with a note.
+        Err(_) if camcraft_post::watch::stopped() => {
+            (SimClause { problem: Some(camcraft_post::watch::STOPPED.to_owned()), ..SimClause::default() }, Vec::new())
+        }
         Err(reason) => {
             let line = format!("{NOT_JUDGED}: {reason}");
             (SimClause { problem: not_judged_problem(world, &line), not_judged: Some(line), operation: None }, Vec::new())
