@@ -365,3 +365,6 @@ fn the_plunge_in_place_of_a_ramp_cuts_one_stepdown_beside_a_box_at_any_place() {
         .collect();
     assert!(bad.is_empty(), "{} places\n{}", bad.len(), bad.join("\n"));
 }
+
+#[path = "contour_avoid_ring_start/stay_lead_out.rs"]
+mod stay_lead_out;
