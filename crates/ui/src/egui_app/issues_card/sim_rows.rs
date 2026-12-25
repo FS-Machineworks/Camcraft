@@ -85,7 +85,18 @@ fn rows_of(sim: &SimClause, taken: &[String]) -> Vec<IssueRow> {
     if let Some(line) = &sim.not_judged
         && !sim.problem.as_deref().is_some_and(|p| p.contains(line.as_str()))
     {
-        let line = line.strip_prefix(NOT_JUDGED).map_or(line.as_str(), |rest| rest.trim_start_matches(':').trim());
+        // #8772: the missing part is its own sentence, not "the sim did
+        // not judge every line" (the sim ran; it had no part).
+        let rest = if line.contains(posting::NO_PART) {
+            out.push(IssueRow { level: Level::Note, cause: posting::NO_PART.to_owned(), fix: Fix::ShowChecks, op: None });
+            line.split("; ").filter(|part| *part != posting::NO_PART && !part.is_empty()).collect::<Vec<_>>().join("; ")
+        } else {
+            line.clone()
+        };
+        if rest.is_empty() {
+            return out;
+        }
+        let line = rest.strip_prefix(NOT_JUDGED).map_or(rest.as_str(), |tail| tail.trim_start_matches(':').trim());
         let only_said_by_the_stock_row =
             taken.iter().any(|w| line.contains(w.as_str()) && !line.replace(w.as_str(), "").chars().any(char::is_alphanumeric));
         if !only_said_by_the_stock_row {
@@ -131,6 +142,18 @@ mod tests {
         assert_eq!(note[0].level, Level::Note);
         assert_eq!(note[0].cause, "The stock simulation did not judge every line: no stock.");
         assert!(rows_of(&SimClause::default(), &[]).is_empty());
+    }
+
+    /// #8772: the Issues row is the same sentence the post carries.
+    #[test]
+    fn a_program_with_no_part_names_that_line_in_issues() {
+        let note = rows_of(
+            &SimClause { not_judged: Some(posting::NO_PART.to_owned()), ..SimClause::default() },
+            &[],
+        );
+        assert_eq!(note.len(), 1, "{note:?}");
+        assert_eq!(note[0].level, Level::Note);
+        assert_eq!(note[0].cause, posting::NO_PART);
     }
 
     /// #6300: a refusal that the stock row of a setup says is not said twice;

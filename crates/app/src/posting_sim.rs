@@ -55,6 +55,11 @@ mod named;
 /// The prefix every not-judged line carries, said once.
 pub const NOT_JUDGED: &str = "stock sim did not judge this program";
 
+/// #8772: a program with no part. The gouge check did not run. The post
+/// still goes out (facing plain stock is normal); this line is the check
+/// that did not run.
+pub const NO_PART: &str = "No part to check against: the gouge check did not run";
+
 /// The stock-sim clause's two possible outputs: a blocking problem
 /// (a located gouge, or a not-judged program with an op no generator
 /// verdict covers), and a visible, non-blocking note or reason a
@@ -188,10 +193,20 @@ fn judge_clause(world: &World) -> (SimClause, Vec<String>) {
         // after generation under a stock-source chamfer, by 0.05 mm) reads
         // clean, so the kept parts are judged again live here too - once
         // every op is covered, as in the not-judged arm.
-        Ok((_, inherited, _, None)) => (
-            SimClause { problem: if uncovered(world).is_none() { kept_moved(world) } else { None }, not_judged: inherited, operation: None },
-            Vec::new(),
-        ),
+        Ok((_, inherited, _, None)) => {
+            // #8772: a clean reading with no part is not a gouge verdict.
+            // The check had nothing to compare with. The post still goes
+            // out; the line names the check that did not run.
+            let not_judged = if crate::stock_source::has_judged_part(world) {
+                inherited
+            } else {
+                joined(inherited, Some(NO_PART.to_owned()))
+            };
+            (
+                SimClause { problem: if uncovered(world).is_none() { kept_moved(world) } else { None }, not_judged, operation: None },
+                Vec::new(),
+            )
+        }
         // #7054: a stopped walk judged nothing. It blocks: read as a
         // program that the sim cannot model, it would post with a note.
         Err(_) if camcraft_post::watch::stopped() => {
