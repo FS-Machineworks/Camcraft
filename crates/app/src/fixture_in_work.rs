@@ -33,8 +33,9 @@
 //!   and closed on the true bar (`accessory::chuck::open_shells`), because
 //!   the flats that we draw are not steel in the work.
 //!   An overlap that only the allowance excuses is named as not judged.
-//! - **An open mesh cannot say.** Where its box overlaps the other box, the
-//!   gate names the pair as not judged. It is never read as clear.
+//! - **An open mesh cannot say,** and neither can a surface that is drawn in
+//!   the two windings. Where its box overlaps the other box, the gate names
+//!   the pair as not judged. It is never read as clear.
 //! - **Live, never in a stamp**, as every workholding law.
 
 use flecs_ecs::prelude::{Entity, World};
@@ -53,7 +54,8 @@ use crate::{active_program, fixture, model, model_fidelity, setup, setup_align, 
 pub const FIXTURE_IN_WORK: &str = "is drawn inside";
 /// How each line about the pairs that nobody can judge starts.
 pub const NOT_JUDGED: &str = "not checked for steel inside the work";
-const OPEN_MESH_WHY: &str = "one of the two is not a closed mesh; compare the model with the machine";
+const OPEN_MESH_WHY: &str = "one of the two is not a closed solid: its mesh has a gap, or a surface that is drawn on both sides; \
+                             compare the model with the machine";
 const COARSE_WHY: &str = "the two overlap by less than the known error of their facets; compare the model with the machine";
 /// Why steel in a block that an earlier setup of the hold cut is not judged.
 pub const CUT_STOCK_WHY: &str = "an earlier setup can have cut that stock, and the fixture is not compared with what is left; \

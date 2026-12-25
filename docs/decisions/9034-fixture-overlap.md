@@ -6,7 +6,10 @@
    facets, not only the centre of each facet. Where two facets cross, a
    point under both of them must be in both bodies and clear of each
    surface. The old test at the centres stays, so nothing that it found is
-   lost.
+   lost. The winding of the facets is not trusted: one imported fixture can
+   hold bodies that wind in different ways. The point is sought on each side
+   of the two facets. A sample at a centre counts only when it is in both
+   bodies, or when the two sides of its facet are in the other body.
 2. A move that puts steel in the work still warns and lands (#582). The
    post is refused, with the gate kind `fixture_in_work`.
 3. Only the program that posts counts: a suppressed operation cuts
@@ -41,6 +44,10 @@
    A known import error does not change that: the boxes are compared with
    the contact allowance of 0.05 mm only. This does not hold the post: an imported vise is often an open mesh, and
    each toolpath is still judged against its box.
+   A surface that is drawn on both sides (each facet a second time in the
+   other winding) pairs its edges but has nothing inside. It is named in the
+   same way. The shared face of two bodies that touch is not such a surface:
+   there is material on its two sides.
 
 **Why.** The Prime Directive says that a result that a check finds unsafe
 must block the post. #582 chose a warning because the gate still judges
@@ -60,12 +67,21 @@ whatever else carries the part.
   between them.
 - An allowance for the facets of a cylinder stock: 0.48 mm at a bar of
   200 mm, also for a strap on its flat end. The strap would then be missed.
+- One winding sign for each fixture, from its volume: a body that winds the
+  other way than the rest was missed in the work and refused on it. One sign
+  for each connected surface: the wall of a cavity winds the other way with
+  good reason.
+- To drop the second copy of a doubled facet and judge the rest: it would
+  open two bodies that share a face.
 - A refusal in a block that an earlier setup cut: each correct clamp on a
   machined face would hold the post.
 
 **Limits.**
 
 - An open mesh has no inside, so an overlap with it is named and not held.
+- Where two bodies of one fixture overlap each other and wind in different
+  ways, the space that they share reads as empty. Work that is wholly in that
+  space is missed.
 - Two curved faces that overlap by little more than 0.05 mm on a large
   radius can stay unseen.
 - The tip of a sharp wedge is found only from some more depth on: a tip of

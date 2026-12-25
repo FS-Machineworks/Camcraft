@@ -3,7 +3,8 @@
 //! for each number of facets; bodies that touch, or that share float
 //! dust, stay clear.
 //!
-//! Gate map (#9034): covers sim::fixture_mesh::overlap.
+//! Gate map (#9034): covers sim::fixture_mesh::overlap,
+//! sim::fixture_mesh::sheet.
 //! Provenance: our own geometry; the law is the Prime Directive's.
 
 use camcraft_sim::fixture_mesh::FixtureMesh;
@@ -164,6 +165,41 @@ fn an_overlap_counts_from_the_depth_on() {
     let strap = |deep: f64| cube([-10.0, -50.0, 10.0 - deep], [10.0, 50.0, 20.0]);
     assert_eq!(meet(&block, &strap(0.04)), None);
     assert!(meet(&block, &strap(0.06)).is_some());
+}
+
+fn flipped(tris: &[Triangle]) -> Vec<Triangle> {
+    tris.iter().map(|t| Triangle::new(t.a, t.c, t.b)).collect()
+}
+
+#[test]
+fn a_body_that_winds_the_other_way_than_its_neighbour_is_found() {
+    let block = cube([-52.0, -12.0, 0.0], [52.0, 12.0, 12.0]);
+    let plate = cube([-60.0, -60.0, -40.0], [60.0, 60.0, -10.0]);
+    for (z0, hit) in [(5.0, true), (11.0, true), (12.0, false)] {
+        let strap = cube([-7.0, -50.0, z0], [9.0, 50.0, z0 + 10.0]);
+        for deg in [0.0, 17.0, 45.0] {
+            for steel in [[plate.clone(), flipped(&strap)].concat(), [flipped(&plate), strap.clone()].concat()] {
+                assert_eq!(meet(&turned(&steel, 0.0, deg), &block).is_some(), hit, "from Z {z0}, turned {deg}");
+            }
+        }
+    }
+}
+
+#[test]
+fn only_a_surface_with_nothing_behind_it_is_a_sheet() {
+    let has = |t: &[Triangle]| FixtureMesh::build(t).unwrap().has_sheet();
+    let a = cube([0.0, 0.0, 0.0], [10.0, 10.0, 10.0]);
+    let twice = [a.clone(), flipped(&a)].concat();
+    assert!(has(&twice) && has(&turned(&twice, 13.0, 77.0)));
+    // A doubled body beside a sound one, and a fin on a sound one.
+    assert!(has(&[twice, moved(&a, [40.0, 0.0, 0.0])].concat()));
+    let fin = [Triangle::new(p(10.0, 0.0, 0.0), p(20.0, 0.0, 0.0), p(10.0, 0.0, 10.0))];
+    assert!(has(&[a.clone(), fin.to_vec(), flipped(&fin)].concat()));
+    // A wall between two bodies has steel on its two sides: the mirror of a
+    // box on its face X 0 has the facets of that face in the other winding.
+    let mirror = |q: Point3| p(-q.x, q.y, q.z);
+    let beside: Vec<_> = a.iter().map(|t| Triangle::new(mirror(t.a), mirror(t.c), mirror(t.b))).collect();
+    assert!(!has(&a) && !has(&flipped(&a)) && !has(&[a, beside].concat()));
 }
 
 #[test]

@@ -19,7 +19,12 @@
 //!   the two surfaces cross are read too (#9034).
 //! - **Touching is not interpenetrating.** An overlap counts only from
 //!   [`PENETRATION_MM`] on, so mated faces stay quiet.
-//! - **An open mesh cannot say.** It is logged and judged clear.
+//! - **The winding is not trusted.** A closed mesh can hold bodies that
+//!   wind in different ways. A sample counts when it is proven to stand in
+//!   the two bodies, or when the two sides of its facet are in the other one.
+//! - **An open mesh cannot say.** It is logged and judged clear. A surface
+//!   that is drawn in the two windings has no inside either: `unread` tells
+//!   the post gate of the two.
 //! - **The fixture's setup is the frame.** Fixtures and stock are setup
 //!   furniture read at their own `Location`; a part reads the setup's
 //!   alignment (#326) composed on its document placement.
@@ -68,11 +73,13 @@ pub(crate) struct Solid<'a> {
     tris: &'a [Triangle],
     bounds: Option<([f64; 3], [f64; 3])>,
     mesh: std::cell::OnceCell<Option<FixtureMesh>>,
+    /// Can the mesh say what is inside it?
+    sure: std::cell::OnceCell<bool>,
 }
 
 impl<'a> Solid<'a> {
     pub(crate) fn new(tris: &'a [Triangle]) -> Self {
-        Self { tris, bounds: bounds(tris), mesh: std::cell::OnceCell::new() }
+        Self { tris, bounds: bounds(tris), mesh: std::cell::OnceCell::new(), sure: std::cell::OnceCell::new() }
     }
 
     /// The closed solid; `None` for a mesh that cannot say, which is logged.
@@ -83,6 +90,12 @@ impl<'a> Solid<'a> {
                 .ok()
         };
         self.mesh.get_or_init(build).as_ref()
+    }
+
+    /// Is this a closed solid with an inside? A surface that is drawn in the
+    /// two windings pairs its edges, but nothing is inside it.
+    fn sure(&self) -> bool {
+        *self.sure.get_or_init(|| self.mesh().is_some_and(|m| !m.has_sheet()))
     }
 
     /// Are the boxes of the two apart? Then the bodies are.
@@ -98,7 +111,7 @@ impl<'a> Solid<'a> {
             (Some(a), Some(b)) => (0..3).all(|i| a.0[i] + depth < b.1[i] && b.0[i] + depth < a.1[i]),
             _ => !(self.tris.is_empty() || other.tris.is_empty()),
         };
-        near && (self.mesh().is_none() || other.mesh().is_none())
+        near && !(self.sure() && other.sure())
     }
 
     /// A point where the two interpenetrate deeper than `depth`, if any: a
@@ -109,14 +122,8 @@ impl<'a> Solid<'a> {
             return None;
         }
         let (a, b) = (self.mesh(), other.mesh());
-        // The facets of a body that is inside out wind inward, and an open
-        // mesh does not say which side of a facet is its own.
-        let under = |own: Option<&FixtureMesh>| match own {
-            Some(m) => [depth * m.outward(); 2],
-            None => [depth, -depth],
-        };
-        b.and_then(|b| sunk(self.tris, b, under(a)))
-            .or_else(|| a.and_then(|a| sunk(other.tris, a, under(b))))
+        b.and_then(|b| sunk(self.tris, a, b, depth))
+            .or_else(|| a.and_then(|a| sunk(other.tris, b, a, depth)))
             .or_else(|| a.zip(b).and_then(|(a, b)| a.overlap(b, depth)).map(|p| [p.x, p.y, p.z]))
     }
 }
@@ -276,9 +283,10 @@ fn bounds(tris: &[Triangle]) -> Option<([f64; 3], [f64; 3])> {
     (lo.iter().chain(hi.iter()).all(|v| v.is_finite())).then_some((lo, hi))
 }
 
-/// A sample of `body` inside the closed `mesh`, if any: a facet centre that
-/// is in the mesh at each of the two `depths` against the facet's winding.
-fn sunk(body: &[Triangle], mesh: &FixtureMesh, depths: [f64; 2]) -> Option<[f64; 3]> {
+/// A sample of `body` inside the closed `mesh`, if any: a point `depth` off
+/// a facet centre that stands in the mesh and in the body itself (`own`, its
+/// closed solid, if it has one), or a facet with its two sides in the mesh.
+fn sunk(body: &[Triangle], own: Option<&FixtureMesh>, mesh: &FixtureMesh, depth: f64) -> Option<[f64; 3]> {
     let stride = body.len().div_ceil(MAX_SAMPLES).max(1);
     body.iter().step_by(stride).find_map(|t| {
         let n = (t.b - t.a).cross(t.c - t.a);
@@ -286,15 +294,22 @@ fn sunk(body: &[Triangle], mesh: &FixtureMesh, depths: [f64; 2]) -> Option<[f64;
         if !(l.is_finite() && l > 1e-12) {
             return None;
         }
-        // Outward by winding: step against it, into the body.
-        let [c, far] = depths.map(|d| {
-            let s = -d / l;
+        // The two sides of the facet: against its winding, and along it.
+        let [back, front] = [-depth, depth].map(|d| {
+            let s = d / l;
             Point3::new(
                 (t.a.x + t.b.x + t.c.x) / 3.0 + n.x * s,
                 (t.a.y + t.b.y + t.c.y) / 3.0 + n.y * s,
                 (t.a.z + t.b.z + t.c.z) / 3.0 + n.z * s,
             )
         });
-        (mesh.contains(c) && (c == far || mesh.contains(far))).then_some([c.x, c.y, c.z])
+        let of_body = |q: Point3| own.is_some_and(|o| o.contains(q));
+        let hit = match (mesh.contains(back), mesh.contains(front)) {
+            (true, true) => back,
+            (true, false) if of_body(back) => back,
+            (false, true) if of_body(front) => front,
+            _ => return None,
+        };
+        Some([hit.x, hit.y, hit.z])
     })
 }

@@ -18,6 +18,10 @@
 //!   [`STEP`] of the depth under each of the two facets, and it keeps
 //!   [`CLEAR`] of the depth to every facet. The two add up to one, so an
 //!   overlap between two parallel faces counts from `depth` on.
+//! - **The winding is not trusted.** A closed mesh can hold bodies that
+//!   wind in different ways, so no one sign tells which side of a facet is
+//!   solid. The witness is sought on each side of the two facets. It is
+//!   proven by itself, so a wrong side gives no false hit.
 //! - **A body wholly inside the other has no crossing.** The caller asks
 //!   that question with a point of the body ([`FixtureMesh::contains`]).
 
@@ -35,6 +39,9 @@ const STEP: f64 = 0.6;
 const CLEAR: f64 = 0.4;
 /// Where along a crossing segment a witness is sought.
 const ALONG: [f64; 3] = [0.5, 0.25, 0.75];
+/// The sides of two crossing facets, as signs of their normals. First the
+/// one that is right for two solids that wind outward.
+const SIDES: [(f64, f64); 4] = [(1.0, 1.0), (1.0, -1.0), (-1.0, 1.0), (-1.0, -1.0)];
 
 /// The unit normal of `t`; None when it is collapsed.
 fn normal(t: &[V; 3]) -> Option<V> {
@@ -99,7 +106,6 @@ impl FixtureMesh {
         // The search runs over the smaller mesh and asks the larger one's tree.
         let (few, many) = if self.len() <= other.len() { (self, other) } else { (other, self) };
         let tol = few.pad.max(many.pad);
-        let (few_out, many_out) = (few.outward(), many.outward());
         let mut hit = None;
         for a in &few.tris {
             let Some(na) = normal(a) else { continue };
@@ -115,14 +121,16 @@ impl FixtureMesh {
                     let Some(nb) = normal(b) else { return false };
                     let Some((p, q)) = crossing(a, na, b, tol) else { return false };
                     // The point under the two facets by the same distance:
-                    // against the sum of the outward normals.
-                    let (oa, ob) = (scale(na, few_out), scale(nb, many_out));
-                    let open = 1.0 + dot(oa, ob);
-                    let back = scale(add(oa, ob), -STEP * depth / open);
-                    hit = ALONG.iter().find_map(|&s| {
-                        let w = add(add(p, scale(sub(q, p), s)), back);
-                        (w.iter().all(|c| c.is_finite()) && few.holds(w, CLEAR * depth) && many.holds(w, CLEAR * depth))
-                            .then(|| Point3::new(w[0], w[1], w[2]))
+                    // against the sum of the normals out of the two solids.
+                    hit = SIDES.iter().find_map(|&(sa, sb)| {
+                        let (oa, ob) = (scale(na, sa), scale(nb, sb));
+                        let open = 1.0 + dot(oa, ob);
+                        let back = scale(add(oa, ob), -STEP * depth / open);
+                        ALONG.iter().find_map(|&s| {
+                            let w = add(add(p, scale(sub(q, p), s)), back);
+                            (w.iter().all(|c| c.is_finite()) && few.holds(w, CLEAR * depth) && many.holds(w, CLEAR * depth))
+                                .then(|| Point3::new(w[0], w[1], w[2]))
+                        })
                     });
                     hit.is_some()
                 },
@@ -148,14 +156,5 @@ impl FixtureMesh {
             },
         );
         !near && super::ray::inside(self, p)
-    }
-
-    /// 1 when the facets wind outward, -1 for a solid that is inside out:
-    /// the sign of its volume.
-    #[must_use]
-    pub fn outward(&self) -> f64 {
-        let Some(o) = self.tris.first().map(|t| t[0]) else { return 1.0 };
-        let six: f64 = self.tris.iter().map(|t| dot(sub(t[0], o), cross(sub(t[1], o), sub(t[2], o)))).sum();
-        if six < 0.0 { -1.0 } else { 1.0 }
     }
 }
