@@ -16,7 +16,7 @@ use flecs_ecs::prelude::World;
 
 use super::across::{self, Bounds, Chain};
 use super::ahead::Ahead;
-use super::{Held, setup_sure, sweep};
+use super::{Held, atoms, nose_tips, setup_sure, simulate_ahead};
 use crate::stock_sim::{CarryTurn, Dexel, Stock};
 
 /// Containment slack: float noise of a carried corner, never material.
@@ -53,7 +53,7 @@ impl DeclaredOver {
     }
 
     /// The declared block on the lattice of `held` after `turns`, cut by
-    /// `own`, the cutting operations ahead in the consumer's setup. A column
+    /// those of `own`, the operations ahead in the consumer's setup, that cut. A column
     /// beside the declared block stands to the uncut carried top.
     ///
     /// # Errors
@@ -74,7 +74,11 @@ impl DeclaredOver {
             }
         }
         let mut held = Held::Plain(Stock::Column(dex));
-        sweep(&mut held, own)?;
+        // An operation that surely removed nothing (a probe, an undercut
+        // head) has no atom: its radius is 0, and the sweep refuses that.
+        let tips = nose_tips(own);
+        let ops: Vec<_> = own.iter().zip(atoms(own, &tips)).filter(|(a, _)| a.cut).map(|(_, op)| op).collect();
+        simulate_ahead(&mut held, &ops)?;
         held.into_tops()
     }
 }

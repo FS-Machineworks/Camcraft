@@ -17,7 +17,8 @@ use camcraft_app::geo2d::Point2;
 use camcraft_app::geometry::{Point3, cube};
 use camcraft_app::links::{Link, Links};
 use camcraft_app::machining3d::Entry3D;
-use camcraft_app::operation::{Height, OpParams, OpStatus, SrcRef, status_of};
+use camcraft_app::operation::{DECLARED_OVER_NOTED, Height, OpParams, OpStatus, SrcRef, status_of};
+use camcraft_app::probing::{ProbeDir, ProbeMode};
 use camcraft_app::setup_stock::StockSource;
 use camcraft_app::stock::StockShape;
 use camcraft_app::tools::{Tool, catalog};
@@ -81,6 +82,27 @@ fn channel() -> OpParams {
     }
 }
 
+fn probe() -> OpParams {
+    OpParams::Probe {
+        clearance_z: Height::fixed(55.0),
+        mode: ProbeMode::Face,
+        dir: ProbeDir::ZNeg,
+        dir_y: ProbeDir::YPos,
+        target: [40.0, 0.0, 30.0],
+        radius: 0.0,
+        size: [0.0, 0.0],
+        approach: 5.0,
+        overtravel: 2.0,
+        backoff: 1.0,
+        fast_feed: 300.0,
+        slow_feed: 30.0,
+        depth: 3.0,
+        inset: 5.0,
+        set_wcs: None,
+        tolerance: 0.5,
+    }
+}
+
 fn block(dx: f64, dz: f64) -> StockShape {
     StockShape::Box { dx, dy: 40.0, dz }
 }
@@ -114,6 +136,11 @@ impl Doc {
             d.declare(shape);
         }
         d
+    }
+
+    fn activate(&mut self, setup: &str) {
+        let w = &self.world;
+        self.history.execute(w, ActivateSetup::new(w, Some(setup)).expect("activate"));
     }
 
     fn declare(&mut self, shape: StockShape) {
@@ -248,6 +275,59 @@ fn raising_the_declared_block_over_the_carried_stock_reads_stale() {
         refused(&format!("{src:?}: 30 over 10"), &d);
         d.declare(block(100.0, 40.0));
         assert!(!d.fresh("Disc"), "{src:?}: a different taller block: stale");
+    }
+}
+
+/// An operation ahead that cuts nothing (a probe) has no atom. The rest mask
+/// of a 3D Pocket under a taller declared block leaves it out, as the carried
+/// grid does, and does not refuse the job.
+#[test]
+fn a_probe_ahead_does_not_refuse_the_rest_mask_of_the_declared_block() {
+    for declared in [10.0, 30.0] {
+        let mut d = Doc::new(10.0, Some(block(100.0, declared)));
+        let w = &d.world;
+        d.history.execute(w, AddTool::new(w, "PROBE-4", camcraft_app::tools::probe_tool(4.0, 30.0)).expect("probe"));
+        d.history.execute(w, CreateOperation::new(w, "Probe", "PROBE-4", SrcRef::Stock, probe()).expect("probe op"));
+        d.add("Channel", "Mill", SrcRef::Stock, channel());
+        d.add("Rough", "Mill", SrcRef::Entity("part".into()), super::pocket(6.0));
+        assert!(d.fresh("Rough"), "declared {declared}: the pocket generates");
+        let staged = rest::stage_prior(&d.world, "Rough", Some("Setup2"), 3.0).expect("staged");
+        let mask = staged.simulate().expect("cut").grid.expect("a mask");
+        assert_eq!(mask.stock_z, declared, "declared {declared}");
+        assert_eq!(mask.top_at(mask.col(Point2::new(0.0, 15.0)).expect("on the grid")), 10.0, "the channel still cuts");
+    }
+}
+
+/// The path says why a cut of an earlier setup is not air: with the block of
+/// Setup2 a hair taller than the carried one, the edge that Setup1 cut down
+/// holds the holder, and the note names the two setups and the height.
+#[test]
+fn a_taller_declared_block_is_named_on_the_path() {
+    let notes = |declared: Option<f64>| {
+        let mut d = Doc::new(30.0, None);
+        d.activate("Setup1");
+        d.add("Edge", "Mill", SrcRef::Stock, channel());
+        d.activate("Setup2");
+        if let Some(dz) = declared {
+            d.declare(block(100.0, dz));
+        }
+        d.add("Disc", "Short", SrcRef::Stock, disc(28.0));
+        let tp = model::toolpath_of(&d.world, &model::find_by_name(&d.world, "Disc").expect("op")).expect("path");
+        let said: Vec<String> = tp.path.notes.iter().filter(|n| n.starts_with(DECLARED_OVER_NOTED)).cloned().collect();
+        (said, d)
+    };
+    for same in [None, Some(30.0)] {
+        let (said, d) = notes(same);
+        assert_eq!(said, Vec::<String>::new(), "declared {same:?}");
+        posts(&format!("declared {same:?}"), &d);
+    }
+    for (dz, over) in [(30.0005, "0.0005 mm"), (31.0, "1.0000 mm")] {
+        let (said, d) = notes(Some(dz));
+        assert_eq!(said.len(), 1, "declared {dz}: {said:?}");
+        for text in ["'Setup1'", "'Setup2'", over] {
+            assert!(said[0].contains(text), "declared {dz}: {text}: {}", said[0]);
+        }
+        refused(&format!("declared {dz}"), &d);
     }
 }
 

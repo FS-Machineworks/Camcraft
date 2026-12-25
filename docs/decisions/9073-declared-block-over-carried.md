@@ -13,7 +13,19 @@ cut away, and a holder went through it with no finding. One change at the
 source of the grid covers each reader of `verify_prior`, so no reader needs
 its own test of the top.
 
+**The user reads the reason.** The path of each operation of such a setup has a
+note: the two setups, how much taller the declared block is, and that the cuts
+of the earlier setups do not count as air. A job with such cuts can be refused
+also for material below the carried top, and for a block that is taller by a
+rounding only. The slack stays at 1e-6 mm; the note says what to correct.
+
+An operation ahead that surely removed nothing (a probe, an undercut head) is
+left out of the grid, as in the carried grid.
+
 **Dropped.**
+
+- A larger slack for the height: it would let a real layer of declared
+  material pass with no word.
 
 - A Z term in `distrust_prior`: it removes the grid. Then the cuts of the same
   setup give no credit, and a job after a face or a drill in that setup is
