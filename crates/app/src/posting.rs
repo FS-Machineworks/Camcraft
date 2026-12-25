@@ -547,7 +547,7 @@ pub(crate) use wcs_rotation::{offset_frame, OffsetFrame};
 pub use wcs_rotation_bake::bake_yaw_setup_warning;
 pub(crate) use wcs_rotation_bake::bake_yaw_warnings_for_setups;
 pub use mounts::{
-    machine_checks, machine_value_for, machine_value_of, post_mounts,
+    machine_checks, machine_value_for, machine_value_of, post_mounts, verify_report,
     post_mounts_for_post_with_options, post_mounts_script, post_mounts_script_with_options,
     post_mounts_with_script_options, post_of_setup, PostedMount,
 };

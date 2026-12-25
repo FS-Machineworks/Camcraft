@@ -22,6 +22,9 @@
 
 use super::per_op::sanitise;
 use super::write::write_all;
+#[path = "posting_doors.rs"]
+mod doors;
+pub use doors::verify_report;
 use super::{
     file_stem, script_of, verification_report, viewer_map,
     wcs_slot, GateProblemKind, Posted, Refusal,
@@ -257,7 +260,13 @@ pub(super) fn post_mounts_with(
         Some((None, _)) => false,
         None => mounts.iter().any(|mount| super::agie::is_native(&mount.post)),
     } {
-        return Err("An Agie Wire EDM job requires a single mount and setup".into());
+        // #8829: the same ask before the one-mount law: the issue's two-punch
+        // job (the machine on one setup, a punch on a gone one) names the
+        // gone setup with the walk's finding instead of the law's text.
+        if let Some(why) = super::agie::missing_setup(world) {
+            return Err(Refusal::of_walk(world, why));
+        }
+        return Err(doors::AGIE_ONE_MOUNT.into());
     }
     if mounts.len() <= 1 {
         let posted = match explicit {
