@@ -203,3 +203,54 @@ fn each_cut_state_with_setup3_on_another_machine() {
 fn each_cut_state_with_only_setup2_on_another_machine() {
     table(true, false);
 }
+
+/// The column grid does not hold a tilted cut, so the height after one is
+/// refused by name.
+#[test]
+fn a_tilted_cut_in_the_same_hold_is_refused_by_name() {
+    let (world, mut h) = two(None, StockSource::Own);
+    let mut params = face(18.0, 45.0);
+    if let OpParams::Face { tilt, .. } = &mut params {
+        *tilt = Some(camcraft_app::operation::Tilt { basis_version: 1, a_deg: 15.0, b_deg: 0.0, origin: [0.0, 0.0, 0.0] });
+    }
+    h.execute(&world, ActivateSetup::new(&world, Some("Setup1")).expect("Setup1"));
+    h.execute(&world, CreateOperation::new(&world, "Face1", "EM-0400-2FL", SrcRef::Stock, params).expect("face"));
+    generate(&world, &mut h, "Face1").expect("a tilted face");
+    let why = generate(&world, &mut h, "ProbeWCS1").expect_err("no height is known");
+    assert!(why.contains("posed moves are not modelled"), "{why}");
+}
+
+/// Setup1 clears the block down to Z10. In a new block of Setup2 all of it
+/// stands, so the rest pocket of Setup3 cuts it again. In the same block
+/// nothing is left.
+#[test]
+fn a_rest_pocket_cuts_the_new_block_and_not_the_cleared_one() {
+    use camcraft_app::operation::{Entry3D, Links, PocketStrategy};
+    let pocket = |rest_rough| OpParams::Pocket3D {
+        pass_start: Default::default(), links: Links::ROUGH3D, stepover: 4.0, stock_to_leave: 0.0,
+        clearance_z: Height::fixed(45.0), retract_z: Some(Height::fixed(22.0)), top_z: Height::fixed(20.0), bottom_z: Height::fixed(10.0),
+        stepdown: 5.0, feed: 1200.0, plunge_feed: 300.0, climb: true, strategy: PocketStrategy::Zigzag, entry: Entry3D::Plunge,
+        helix_radius: 2.0, rest_rough, optimal_load: camcraft_app::load::DEFAULT_OPTIMAL_LOAD, feed_opt: false, shell: false,
+        method: camcraft_app::machining2d::AdaptiveMethod::Spiral, picks: Default::default(),
+    };
+    for new_block in [true, false] {
+        let (world, mut h) = two(None, StockSource::FromPrevious);
+        turned(&world, &mut h, if new_block { StockSource::Own } else { StockSource::FromPrevious });
+        next(&world, &mut h, "Setup2", "Setup3", Some(StockSource::FromPrevious));
+        for (name, setup, rest) in [("Pocket1", "Setup1", false), ("Pocket3", "Setup3", true)] {
+            h.execute(&world, ActivateSetup::new(&world, Some(setup)).expect("activate"));
+            h.execute(&world, CreateOperation::new(&world, name, "EM-0400-2FL", SrcRef::Stock, pocket(rest)).expect("pocket"));
+        }
+        generate(&world, &mut h, "Pocket1").expect("the first pocket");
+        let made = generate(&world, &mut h, "Pocket3");
+        if new_block {
+            made.expect("a solid block");
+            let path = model::find_by_name(&world, "Pocket3").and_then(|e| model::toolpath_of(&world, &e)).expect("a path");
+            let low = path.path.moves.iter().map(|m| m.to.z).fold(f64::INFINITY, f64::min);
+            assert!((low - 10.0).abs() < 1e-6, "down to {low}");
+        } else {
+            let why = made.expect_err("cleared by Setup1");
+            assert!(why.contains("nothing left to cut"), "{why}");
+        }
+    }
+}
