@@ -218,3 +218,25 @@ fn a_suppressed_operation_does_not_play() {
     assert!(played(&state).iter().any(|n| n == "Rough"), "the rest plays");
 }
 
+
+/// A waiting mode does not ask again for an operation whose path could not be
+/// made: it is left out and named, and the mode starts.
+#[test]
+fn a_waiting_mode_does_not_ask_again_for_an_operation_that_failed() {
+    let mut state = typed();
+    state.discard_page_edits();
+    let entity = model::find_by_name(&state.world, "Finish").expect("Finish");
+    let mut broken = live(&state, "Finish");
+    if let OpParams::Pocket { bottom_z, .. } = &mut broken.params {
+        bottom_z.offset = 30.0; // above the top, written past the door
+    }
+    broken.stamp = None;
+    entity.entity_view(&state.world).set(broken);
+    run(&mut state, CommandKind::GenerateOperation("Finish".into()));
+    state.settle();
+    assert!(camcraft_app::operation::failure_of(&state.world, &entity).is_some(), "Finish failed: {}", *state.status);
+    state.op_page.then = Some((Vec::new(), Mode::Simulate));
+    state.start_waiting_mode();
+    assert!(!state.pending.iter().any(|c| matches!(c, CommandKind::GenerateOperation(n) if n == "Finish")), "asked again");
+    assert!(state.sim.is_some() && state.status.contains("Finish is left out"), "{}", *state.status);
+}
