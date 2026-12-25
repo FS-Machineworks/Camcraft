@@ -181,7 +181,6 @@ mod tool_summary;
 mod tool_settings_grid;
 // #3892: the tool library window (U1 of #3663).
 pub(crate) mod tool_library_dialog;
-pub(crate) use tool_library_dialog::assembly_group::{clamp_result, clamp_text};
 pub(crate) mod tool_preview;
 // #890: the tool editor's per-material cutting data.
 mod tool_cutting_rows;

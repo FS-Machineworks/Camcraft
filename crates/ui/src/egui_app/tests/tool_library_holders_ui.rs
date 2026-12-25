@@ -14,9 +14,6 @@ use super::*;
 use crate::egui_app::tool_library_dialog::{HOLDERS_PAGE, holder_shelf, holder_view, holders, item_actions};
 use crate::state::LibraryPage;
 
-#[path = "tool_library_holder_kinds.rs"]
-mod tool_library_holder_kinds;
-
 /// Open the window on its Holders page.
 pub(super) fn open_holders(h: &mut H) {
     h.get_by_role_and_label(Role::Button, "Tools").click();
@@ -101,9 +98,14 @@ fn a_copy_of_a_shipped_holder_is_the_documents_and_can_be_removed() {
     open_holders(&mut h);
     filter_to_holder(&mut h);
     click_window_button(&mut h, HOLDER);
-    let off = |h: &H, l: &str| library_window(h).get_by_role_and_label(Role::Button, l).accesskit_node().is_disabled();
-    assert!(off(&h, item_actions::EDIT), "a shipped holder is read-only");
+    let shows = |h: &H, l: &str| library_window(h).query_by_role_and_label(Role::Button, l).is_some_and(|n| !n.accesskit_node().is_disabled());
+    assert!(shows(&h, item_actions::OPEN) && !shows(&h, item_actions::EDIT), "a shipped holder is read-only");
     let done = h.state().state.history.done_len();
+    h.key_press(Key::Delete);
+    h.run_steps(3);
+    let view = h.state().state.tool_library.as_ref().expect("library");
+    assert_eq!(view.shelf.note.as_deref(), Some(holder_shelf::READ_ONLY));
+    assert_eq!(h.state().state.history.done_len(), done);
     click_window_button(&mut h, item_actions::DUPLICATE);
     assert_eq!(h.state().state.history.done_len(), done + 1, "the copy is one undo step");
     click_window_button(&mut h, crate::egui_app::tool_library_dialog::frame::BACK);
@@ -115,13 +117,20 @@ fn a_copy_of_a_shipped_holder_is_the_documents_and_can_be_removed() {
     let view = h.state().state.tool_list.holders.view();
     assert_eq!(view.groups.first().map(|g| (g.label.as_str(), g.rows.len())), Some((holders::USER_HOLDERS, 1)));
     click_window_button(&mut h, HOLDER);
-    assert!(!off(&h, item_actions::EDIT));
+    assert!(shows(&h, item_actions::EDIT));
     library_window(&h).get_by_role_and_label(Role::ComboBox, item_actions::MORE).click();
     h.run_steps(3);
     h.get_by_role_and_label(Role::Button, holder_shelf::REMOVE).click();
     h.run_steps(3);
     assert_eq!(h.state().state.history.done_len(), done + 2, "status: {}", h.state().state.status);
     assert!(h.state().state.tool_list.holders.view().groups.is_empty(), "the document holds no holder");
+    crate::actions::undo(&mut h.state_mut().state);
+    h.run_steps(3);
+    click_window_button(&mut h, HOLDER);
+    h.key_press(Key::Backspace);
+    h.run_steps(3);
+    assert!(h.state().state.tool_list.holders.view().groups.is_empty());
+    assert_eq!(h.state().state.history.done_len(), done + 2);
 }
 
 /// #2238: a still frame builds no row of the Holders page.

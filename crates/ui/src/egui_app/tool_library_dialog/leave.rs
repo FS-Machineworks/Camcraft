@@ -172,10 +172,16 @@ pub(crate) fn apply_with(state: &mut State, extra: Vec<CommandKind>) {
     state.pending.push_back(CommandKind::ApplyLibraryTool { name, steps });
 }
 
+/// What the draft of a new tool says when no mounted machine takes its kind.
+pub(crate) const UNAVAILABLE_TYPE: &str = "This tool type is not available for the mounted machines. Choose a supported type or restore a compatible machine";
+
 /// Why the draft of a new tool cannot be added.
 pub(super) fn new_refusal(state: &State) -> Option<String> {
     let d = &state.tool_library.as_ref()?.editor.as_ref()?.draft;
-    super::super::tool_settings::new_name_refusal(state, &d.name).map(str::to_owned).or_else(|| tool_refusal(state))
+    // The machine can change while the draft is open: the kind stays, until the
+    // user chooses another one.
+    let kind = (!crate::machine_modes::tool_kind_offered(&state.world, d.tool_kind())).then(|| UNAVAILABLE_TYPE.to_owned());
+    super::super::tool_settings::new_name_refusal(state, &d.name).map(str::to_owned).or(kind).or_else(|| tool_refusal(state))
 }
 
 /// Add the drafted tool to the document, with its number when the user typed

@@ -16,8 +16,6 @@ use egui::{Rect, Ui, pos2};
 use solidcraft_theme::Tokens;
 use solidcraft_ui_kit::{Column, StatusTone, catalog_footer, checkbox, icon_label_button, scope, status_line};
 
-use camcraft_app::model;
-use camcraft_app::tools::Tool;
 use camcraft_app::units::{self, Unit};
 
 #[path = "list_holder.rs"]

@@ -19,8 +19,7 @@
 use crate::egui_app::layout::button;
 use egui::{RichText, Ui};
 
-use super::super::fields::int_range_row;
-use super::super::layout::{hint, prop_row_hint, text_row};
+use super::super::layout::{hint, text_row};
 use super::super::tool_settings_grid as grid;
 use crate::state::State;
 

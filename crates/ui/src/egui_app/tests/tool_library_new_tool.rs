@@ -1,0 +1,56 @@
+//! The checks of a new tool's draft that the guided builder had (D15): they
+//! stand in the tool library's editor now.
+//! Gate map: covers ui::egui_app::tool_library_dialog (leave).
+//! Provenance: our own tests; no vendor material.
+
+use camcraft_app::machine;
+use camcraft_app::tools::ToolKind;
+use egui_kittest::kittest::NodeT;
+
+use super::super::tool_library_editor::{click_window_button, draft, library_window};
+use super::super::*;
+use crate::egui_app::tool_library_dialog::leave::UNAVAILABLE_TYPE;
+
+type H = Harness<'static, ShellUi>;
+
+fn new_tool() -> H {
+    let mut h = shell_harness();
+    h.run_steps(2);
+    crate::actions::begin_new_tool(&mut h.state_mut().state);
+    h.run_steps(3);
+    assert!(h.state().state.library_draft_is_new());
+    h
+}
+
+fn add_is_shut(h: &H) -> bool {
+    library_window(h).get_by_label("Add tool").accesskit_node().is_disabled()
+}
+
+/// The machine goes while the draft of its nozzle is open: the draft stays as
+/// it is, Add is shut with the reason, and a kind that fits opens it again.
+#[test]
+fn a_draft_of_a_kind_that_no_machine_takes_stays_and_is_not_added() {
+    let mut h = new_tool();
+    let blank = machine::draft::MachineDraft::blank(machine::Kind::Waterjet);
+    let mounted = machine::parse_mch(&blank.value().to_string()).expect("a waterjet");
+    h.state_mut().state.run(CommandKind::EditMachineApply { path: "waterjet.mch".into(), machine: Box::new(mounted) });
+    h.run_steps(3);
+    let kind = |k: ToolKind| crate::state::ToolUi::from_tool("Nozzle", &camcraft_app::tools::Tool { kind: k, ..camcraft_app::tools::catalog()[0].1.clone() }, false).kind;
+    {
+        let editor = h.state_mut().state.tool_library.as_mut().and_then(|v| v.editor.as_mut()).expect("the editor");
+        (editor.draft.name, editor.draft.kind, editor.draft.diameter, editor.draft.rpm) = ("Nozzle".into(), kind(ToolKind::Waterjet), 1.25, 0.0);
+    }
+    h.run_steps(3);
+    assert!(!add_is_shut(&h), "the waterjet takes a nozzle");
+    let nozzle = draft(&mut h).clone();
+    h.state_mut().state.run(CommandKind::ClearMachine);
+    h.run_steps(3);
+    assert!(add_is_shut(&h) && library_window(&h).query_all_by_label_contains(UNAVAILABLE_TYPE).next().is_some(), "Add says why");
+    assert_eq!(*draft(&mut h), nozzle, "the draft is as it was");
+    let tools = h.state().state.tool_names().len();
+    click_window_button(&mut h, "Add tool");
+    assert_eq!(h.state().state.tool_names().len(), tools);
+    h.state_mut().state.tool_library.as_mut().and_then(|v| v.editor.as_mut()).expect("the editor").draft.kind = kind(ToolKind::EndMill);
+    h.run_steps(3);
+    assert!(!add_is_shut(&h));
+}

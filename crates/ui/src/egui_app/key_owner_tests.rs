@@ -104,7 +104,7 @@ fn ctrl_s_still_queues_save_with_the_tool_library_open() {
 type Opener = (&'static str, fn(&mut State));
 
 /// How each holder window opens in a test, by its title in `HOLDERS`.
-const OPENERS: [Opener; 14] = [
+const OPENERS: [Opener; 13] = [
     ("Tool library", |s| s.open_tool_library()),
     ("Tool shape", |s| s.tool_shape_editor = Some("Block".into())),
     ("Fixture library", |s| s.open_profile_fixture_dialog("Setup1".into())),

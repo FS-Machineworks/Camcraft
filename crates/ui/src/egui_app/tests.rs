@@ -242,7 +242,7 @@ mod tool_library_indexable;
 mod tool_library_holders_ui;
 // #4338 (U12 of #3663): the holder search and the holder form.
 mod tool_library_holder_form;
-mod tool_library_holder_rail;
+mod tool_library_whole;
 // #4455: the holder form's largest diameter and an Apply with no edit.
 mod tool_library_holder_largest;
 // #4389: the Holders page's holder files.
