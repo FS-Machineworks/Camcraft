@@ -20,8 +20,8 @@ tagged body only (#8605). A Drill posted its old holes, with no message.
   body with no tag is beside it. The box and the places leave the body that can be
   the part.
 - **The carried stock has the same rule** (#8878). A setup that takes a box which
-  names no part asks, also when it has an unused block of its own that is made
-  from the part.
+  names no part asks. When the setup has a block of its own that names the part,
+  that block says it, and the places go along with no question.
 
 **Cost.** One confirmation for each operation on such a box, for each move. A
 second body that has a share of the box asks too when it moves, also when it is

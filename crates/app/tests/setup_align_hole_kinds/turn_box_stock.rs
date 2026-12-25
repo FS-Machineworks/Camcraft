@@ -97,29 +97,40 @@ fn only_a_body_that_can_be_the_part_of_the_box_asks() {
     assert_eq!(notes(&world, "Cut"), [LOOSE], "no body was in the box");
 }
 
-/// Setup2 takes the box that Setup1 leaves, with a block of its own that is made
-/// from the part, or without one. The box names no part there too.
+/// The box that Setup1 leaves names no part in the next setups too. Setup2 has no
+/// block of its own, a box, or a block that is made from the part. Only that last
+/// one names the part, and only in Setup2: Setup3 has no block and asks.
 #[test]
-fn a_part_that_moves_on_a_carried_box_asks_in_the_next_setup() {
+fn a_part_that_moves_on_a_carried_box_asks_in_the_next_setups() {
     use camcraft_app::commands::{ActivateSetup, CreateSetup, SetSetupStockSource};
-    for own_block in [false, true] {
+    use camcraft_app::setup_stock::StockSource;
+    let own = [("none", None), ("box", Some(StockShape::Box { dx: 90.0, dy: 90.0, dz: 10.0 })), ("part", Some(StockShape::FromModel { source: "part".into() }))];
+    for ((what, shape), at) in own.into_iter().flat_map(|o| [(o.clone(), "Setup2"), (o, "Setup3")]) {
+        let row = format!("block of Setup2: {what}, operation in {at}");
         let (p, tool) = a_slot();
         let (world, mut h) = document(Case::Baked, tool);
         body_beside(&world, &mut h, 0);
-        h.execute(&world, CreateSetup::new(&world, None, None).expect("Setup2"));
-        if camcraft_app::setup::active(&world).as_deref() != Some("Setup2") {
-            h.execute(&world, ActivateSetup::new(&world, Some("Setup2")).expect("activate"));
+        let activate = |h: &mut History, name: &str| {
+            if camcraft_app::setup::active(&world).as_deref() != Some(name) {
+                h.execute(&world, ActivateSetup::new(&world, Some(name)).expect("activate"));
+            }
+        };
+        for name in ["Setup2", "Setup3"] {
+            h.execute(&world, CreateSetup::new(&world, None, None).expect("a setup"));
+            activate(&mut h, name);
+            if let Some(shape) = shape.clone().filter(|_| name == "Setup2") {
+                h.execute(&world, SetStock::new(&world, shape, Location::default()).expect("a block of its own"));
+            }
+            h.execute(&world, SetSetupStockSource::new(&world, name, StockSource::FromPrevious).expect("what is left"));
         }
-        if own_block {
-            let shape = StockShape::FromModel { source: "part".into() };
-            h.execute(&world, SetStock::new(&world, shape, Location::default()).expect("a block of its own"));
-        }
-        let carried = camcraft_app::setup_stock::StockSource::FromPrevious;
-        h.execute(&world, SetSetupStockSource::new(&world, "Setup2", carried).expect("what is left"));
+        activate(&mut h, at);
         h.execute(&world, CreateOperation::new(&world, "Cut", tool, SrcRef::Stock, p).expect("create"));
-        assert_eq!(cut(&world).setup.as_deref(), Some("Setup2"));
+        assert_eq!(cut(&world).setup.as_deref(), Some(at), "{row}");
+        let before = cut(&world);
         h.execute(&world, MoveModel::new(&world, "part", to(0.2)).expect("move the part"));
-        assert_eq!(notes(&world, "Cut"), [LOOSE], "own_block={own_block}");
+        let named = what == "part" && at == "Setup2";
+        assert_eq!(notes(&world, "Cut"), vec![LOOSE; usize::from(!named)], "{row}");
+        assert_eq!(cut(&world) != before, named, "{row}: only a known part takes its places along");
     }
 }
 
