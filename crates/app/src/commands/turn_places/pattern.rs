@@ -10,7 +10,6 @@
 //! now. Provenance: our own pattern folder and review note laws.
 
 use std::collections::HashSet;
-use std::hash::Hasher;
 
 use flecs_ecs::prelude::{Entity, World};
 
@@ -125,7 +124,10 @@ fn state(world: &World, setup: Option<&str>, def: &PatternDef) -> PatternReview 
 /// of it: the copies go with copy 1.
 fn sources(world: &World, op: &Operation) -> Vec<([f64; 4], u64)> {
     let mut names: Vec<String> = match &op.src {
-        SrcRef::Stock => vec![crate::setup::stock_entity_name(world, op.setup.as_deref())],
+        SrcRef::Stock => {
+            let (named, second) = super::bodies::standing_stocks(world, op.setup.as_deref());
+            std::iter::once(named).chain(second).collect()
+        }
         SrcRef::Entity(name) => vec![name.clone()],
         SrcRef::Selection(items) => items.iter().map(|i| i.entity.clone()).collect(),
     };
@@ -133,14 +135,7 @@ fn sources(world: &World, op: &Operation) -> Vec<([f64; 4], u64)> {
     names.dedup();
     let source = |name: &String| {
         let e = model::find_by_name(world, name)?;
-        let shape = crate::sketch::sketch_of(world, &e).map_or_else(
-            || model::geometry_signature(world, &e),
-            |sketch| {
-                let mut h = std::hash::DefaultHasher::new();
-                crate::operation::write_sketch_digest(&sketch, &mut h);
-                Some(h.finish())
-            },
-        );
+        let shape = super::shapes::shape(world, &e);
         Some((model::transform_of(world, &e).unwrap_or_default().rot, shape.unwrap_or_default()))
     };
     names.iter().filter_map(source).collect()
