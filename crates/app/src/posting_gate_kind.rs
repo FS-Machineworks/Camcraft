@@ -298,8 +298,7 @@ pub(super) fn posted_warnings(
     chip: Vec<String>,
     seat: Vec<String>,
     clearance: Vec<String>,
-    chucks: Vec<String>,
-    stated: Vec<String>,
+    [chucks, stated]: [Vec<String>; 2],
 ) -> (Vec<String>, Vec<PostWarningKind>) {
     let mut out = (Vec::new(), Vec::new());
     let parts = [

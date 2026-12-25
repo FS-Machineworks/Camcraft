@@ -82,8 +82,7 @@ fn posted_warnings_keep_their_order_and_get_their_kinds() {
         vec!["Face1: chip pair".into()],
         vec!["seat of V".into()],
         vec!["Drill1: cutter clears 'Parallels' by 0.200 mm".into()],
-        vec!["Face1: a drill chuck does not hold side load".into()],
-        vec!["ProbeWCS1: two heights".into()],
+        [vec!["Face1: a drill chuck does not hold side load".into()], vec!["ProbeWCS1: two heights".into()]],
     );
     assert_eq!(
         texts,
@@ -103,7 +102,7 @@ fn posted_warnings_keep_their_order_and_get_their_kinds() {
             PostWarningKind::StatedStock,
         ]
     );
-    let (texts, kinds) = posted_warnings(None, Vec::new(), Vec::new(), Vec::new(), Vec::new(), Vec::new(), Vec::new(), Vec::new());
+    let (texts, kinds) = posted_warnings(None, Vec::new(), Vec::new(), Vec::new(), Vec::new(), Vec::new(), [Vec::new(), Vec::new()]);
     assert!(texts.is_empty() && kinds.is_empty());
 }
 
