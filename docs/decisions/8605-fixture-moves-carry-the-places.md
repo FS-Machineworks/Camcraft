@@ -24,9 +24,12 @@ what cannot is refused by name.
   comment with the list of the fields is on the PR.
 - **An operation that goes to another setup** asks too when nothing names the
   part on one side: the stock there, or the stock that it comes from, is made
-  from a tagged body, or it is a box that does not hold the bodies of the old
-  one. Its places stay. With both parts known they go from one to
-  the other, as before.
+  from a tagged body. Its places stay. A paste asks in the same way when the
+  stock of its own setup is a different one now.
+- A box that does not hold the bodies of the old stock asks too. A place on a
+  known part goes on with that part, also when the setup turns it: the part is
+  where it was, and the user checks if the operation is still for it.
+- With both parts known the places go from one to the other, as before.
 - A paste of picks on DXF profiles goes along with the stock and asks: a profile
   rides the stock, which needs no part.
 - A fixture command moves no stock. So an operation on the stock is at a

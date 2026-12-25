@@ -167,37 +167,49 @@ pub(super) fn part_now(world: &World, op: &Operation, copied: &Part) -> Part {
 #[derive(Clone)]
 pub(super) struct Lay {
     bodies: Vec<(String, Option<Location>)>,
-    /// The stock that the setup gives the operation: another setup gives
-    /// another one.
-    stock: Option<String>,
-    /// The bodies that are in that stock; each one when none is.
+    /// The stocks that the operation cuts, as they were: another setup gives
+    /// another one, and a stock can change in its setup.
+    stocks: Vec<StockNow>,
+    /// The bodies that are in these stocks; each one when none is.
     held: Vec<String>,
+}
+
+/// A stock by its name, its shape and its place.
+type StockNow = (String, StockShape, Location);
+
+fn stock_at(world: &World, name: &str) -> Option<(StockShape, Location)> {
+    let e = model::find_by_name(world, name)?;
+    Some((model::stock_def_of(world, &e)?, model::transform_of(world, &e).unwrap_or_default()))
+}
+
+/// The bodies that an operation can cut: its sources, and for a stock the part
+/// in it. With several parts nothing shows which one, so each of them counts.
+pub(super) fn can_cut(world: &World, op: &Operation) -> Vec<String> {
+    let mut names = Vec::new();
+    for source in sources(world, op) {
+        if stock_at(world, &source).is_none() {
+            names.push(source);
+            continue;
+        }
+        match part_in(world, &source) {
+            Part::One(name) => names.push(name),
+            Part::Unknown(list) if list.is_empty() => {
+                let parts = model::model_entities(world).into_iter().filter(|(_, e)| !model::is_fixture(world, e));
+                names.extend(parts.map(|(name, _)| name));
+            }
+            Part::Unknown(list) => names.extend(list),
+        }
+    }
+    names
 }
 
 impl Lay {
     pub(super) fn of(world: &World, op: &Operation) -> Self {
-        let mut names = Vec::new();
-        for source in sources(world, op) {
-            let is_stock = model::find_by_name(world, &source).is_some_and(|e| model::stock_def_of(world, &e).is_some());
-            if !is_stock {
-                names.push(source);
-                continue;
-            }
-            match part_in(world, &source) {
-                Part::One(name) => names.push(name),
-                // Several parts, and nothing shows which one: each of them.
-                Part::Unknown(list) if list.is_empty() => {
-                    let parts = model::model_entities(world).into_iter().filter(|(_, e)| !model::is_fixture(world, e));
-                    names.extend(parts.map(|(name, _)| name));
-                }
-                Part::Unknown(list) => names.extend(list),
-            }
-        }
-        let stock = (op.src == SrcRef::Stock).then(|| crate::setup::stock_entity_name(world, op.setup.as_deref()));
-        let inside = |n: &&String| stock.as_ref().is_some_and(|s| in_stock(world, n, s));
-        let held: Vec<_> = names.iter().filter(inside).cloned().collect();
+        let names = can_cut(world, op);
+        let stocks: Vec<_> = sources(world, op).into_iter().filter_map(|n| { let (shape, at) = stock_at(world, &n)?; Some((n, shape, at)) }).collect();
+        let held: Vec<_> = names.iter().filter(|n| in_stocks(world, n, &stocks)).cloned().collect();
         let held = if held.is_empty() { names.clone() } else { held };
-        Self { bodies: names.into_iter().map(|n| { let at = lies(world, &n); (n, at) }).collect(), stock, held }
+        Self { bodies: names.into_iter().map(|n| { let at = lies(world, &n); (n, at) }).collect(), stocks, held }
     }
 
     pub(super) fn moved(&self, world: &World) -> bool {
@@ -206,10 +218,10 @@ impl Lay {
 
     /// Whether the operation can cut a different body where it goes, and no
     /// part says how its places get there: the part is known on one side only,
-    /// or on none, or it is not in the stock of the new setup.
+    /// or on none, or it is not in the stock that is there now.
     pub(super) fn differs(&self, world: &World, op: &Operation, copied: &Part, now: &Part) -> bool {
         let there = Self::of(world, op);
-        let left = there.stock != self.stock && there.stock.as_ref().is_some_and(|s| self.held.iter().any(|b| !in_stock(world, b, s)));
+        let left = there.stocks != self.stocks && !there.stocks.is_empty() && self.held.iter().any(|b| !in_stocks(world, b, &there.stocks));
         match (copied, now) {
             // The places went from the one part to the other.
             (Part::One(a), Part::One(b)) if a != b => false,
@@ -218,6 +230,10 @@ impl Lay {
             (Part::Unknown(_), _) => left || !self.bodies.iter().all(|(name, _)| there.bodies.iter().any(|(other, _)| name == other)),
         }
     }
+}
+
+fn in_stocks(world: &World, body: &str, stocks: &[StockNow]) -> bool {
+    stocks.iter().any(|(name, ..)| in_stock(world, body, name))
 }
 
 /// Whether the stock is made from the body, or the body lies in it.

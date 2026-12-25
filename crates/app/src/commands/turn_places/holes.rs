@@ -3,7 +3,7 @@
 
 use flecs_ecs::prelude::World;
 
-use super::bodies::{self, Part};
+use super::bodies;
 use super::{Location, OpParams, Operation, Point2, Point3, transform_point, vertical};
 use crate::drilling::{CrossHole, Hole};
 use crate::{model, operation, setup, setup_align};
@@ -156,13 +156,11 @@ fn in_turned_setup(world: &World, op: &Operation) -> bool {
 /// them does not lie as it was imported (#8605): an older version moved it and
 /// left the holes behind.
 fn on_moved_part(world: &World, op: &Operation) -> Vec<String> {
-    if !stated(&op.params) {
+    // The holes of a DXF profile are on the profile, which rides the stock.
+    if !stated(&op.params) || !super::source_profiles(world, &op.src).is_empty() {
         return Vec::new();
     }
-    let names = match bodies::part_of(world, op, op.setup.as_deref()) {
-        Part::One(n) => vec![n],
-        Part::Unknown(list) => list,
-    };
+    let names = bodies::can_cut(world, op);
     let moved = |n: &String| {
         let e = model::find_by_name(world, n).filter(|e| model::is_model(world, e));
         e.and_then(|e| model::transform_of(world, &e)).is_some_and(|at| at != Location::default())

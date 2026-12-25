@@ -32,6 +32,17 @@ fn x_of_body(world: &World, body: &str) -> f64 {
     shifted(world, body, 0.0).pos.x
 }
 
+/// The stock of the active setup.
+fn set_stock(world: &World, h: &mut History, body: &str) {
+    let block = |dx, x| (StockShape::Box { dx, dy: 200.0, dz: 40.0 }, Location { pos: Point3::new(x, 0.0, -20.0), ..Default::default() });
+    let (shape, at) = match body {
+        SEVERAL => block(400.0, 0.0),
+        BESIDE => block(40.0, -30.0),
+        _ => (StockShape::FromModel { source: body.into() }, Location::default()),
+    };
+    h.execute(world, SetStock::new(world, shape, at).expect("the stock"));
+}
+
 /// Four bodies, two setups, and a Slot on the stock of Setup1 that starts at
 /// X30. Setup1 has the stock `old`, Setup2 the stock `new`.
 fn pair(old: &str, new: &str, tilted: bool) -> (World, History) {
@@ -48,13 +59,7 @@ fn pair(old: &str, new: &str, tilted: bool) -> (World, History) {
         if camcraft_app::setup::active(&world).as_deref() != Some(setup) {
             h.execute(&world, ActivateSetup::new(&world, Some(setup)).expect("activate"));
         }
-        let block = |dx, x| (StockShape::Box { dx, dy: 200.0, dz: 40.0 }, Location { pos: Point3::new(x, 0.0, -20.0), ..Default::default() });
-        let (shape, at) = match body {
-            SEVERAL => block(400.0, 0.0),
-            BESIDE => block(40.0, -30.0),
-            _ => (StockShape::FromModel { source: body.into() }, Location::default()),
-        };
-        h.execute(&world, SetStock::new(&world, shape, at).expect("the stock"));
+        set_stock(&world, &mut h, body);
     }
     h.execute(&world, CreateOperation::new(&world, "Cut", tool, SrcRef::Stock, p).expect("create"));
     let mut op = cut(&world);
@@ -135,6 +140,58 @@ fn a_place_goes_from_part_to_part_or_stays_and_asks() {
     }
     assert_eq!(rows, 18 * 2 * 6);
     assert!(bad.is_empty(), "{} of {rows} rows\n{}", bad.len(), bad.join("\n"));
+}
+
+/// The stock of the setup changes between the copy and the paste: the name of
+/// the stock stays, and it holds another body. By a face of the stock too.
+#[test]
+fn a_paste_into_a_setup_with_a_new_stock_is_right_or_asks() {
+    let (mut bad, mut rows) = (Vec::new(), 0);
+    for (old, new) in [SEVERAL, "part", "jaw"].into_iter().flat_map(|o| [SEVERAL, BESIDE, "part", "other", "jaw", "clamp"].map(|n| (o, n))) {
+        for (tilted, by_face) in [(false, false), (true, false), (false, true), (true, true)] {
+            let (world, mut h) = pair(old, "part", tilted);
+            let mut op = cut(&world);
+            if by_face {
+                op.src = SrcRef::Selection(vec![top_of_stock(&world)]);
+            }
+            let (places, mut said) = (Places::copy(&world, &op), Vec::new());
+            set_stock(&world, &mut h, new);
+            places.place(&world, "Cut2", &mut op, &mut said).expect("a paste");
+            let place = if known(old) && known(new) { X + x_of_body(&world, new) - x_of_body(&world, old) } else { X };
+            rows += 1;
+            if (x_of(&op) - place).abs() > 1e-9 || said != vec![LOOSE; usize::from(is_open(old, new))] {
+                bad.push(format!("{old} to {new}, tilted={tilted}, by_face={by_face}: X{} for X{place}, {said:?}", x_of(&op)));
+            }
+        }
+    }
+    assert_eq!(rows, 72);
+    assert!(bad.is_empty(), "{} of {rows} rows\n{}", bad.len(), bad.join("\n"));
+}
+
+/// An older file with a second body beside the stock: nothing names the part,
+/// and the holes are on no hole of any body.
+#[test]
+fn an_older_file_with_two_bodies_asks_for_the_holes_beside_a_turned_part() {
+    use camcraft_app::commands::turn_places::{CHECK, DIRECTION};
+    use camcraft_app::project::{open, save_text};
+    let read = |w: &World| serde_json::from_str::<serde_json::Value>(&save_text(w).unwrap()).unwrap();
+    let row_of = |file: &serde_json::Value| file["entities"].as_array().unwrap().iter().position(|e| e["name"] == "part").expect("the part");
+    for (by_face, turned) in [(false, true), (true, true), (false, false), (true, false)] {
+        let (world, mut h) = on_the_stock_by(false, by_face);
+        body_beside(&world, &mut h, 0);
+        let mut file = read(&world);
+        if turned {
+            turn_part(&world, &mut h);
+            h.execute(&world, UntagFixture::new(&world, "part").expect("untag"));
+            let (at, after) = (row_of(&file), read(&world));
+            file["entities"][at] = after["entities"][row_of(&after)].clone();
+        }
+        let old = new_world();
+        open(&old, &file.to_string()).unwrap();
+        let asked = if turned { vec![CHECK, DIRECTION] } else { Vec::new() };
+        assert_eq!(notes(&old, "Cut"), asked, "by_face={by_face} turned={turned}");
+        assert_eq!(posts(&old, &mut History::default()).is_err_and(|why| why.contains("review")), turned, "by_face={by_face} turned={turned}");
+    }
 }
 
 /// The body moves while the operation stays in its setup.
