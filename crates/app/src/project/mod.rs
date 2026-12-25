@@ -121,6 +121,9 @@ pub use op_spindle_version::OP_SPINDLE_RPM_PROJECT_VERSION;
 // #7127: the manual-load tool step (v102).
 mod manual_load_version;
 pub use manual_load_version::MANUAL_LOAD_PROJECT_VERSION;
+// #5447: the ramp-limit step (v112).
+mod ramp_limit_version;
+pub use ramp_limit_version::RAMP_LIMIT_PROJECT_VERSION;
 mod max_chip_load_version;
 pub use max_chip_load_version::MAX_CHIP_LOAD_PROJECT_VERSION;
 // #7882: the contour tab position step (v104).
@@ -141,6 +144,8 @@ mod params;
 pub use params::*;
 mod pass_start_dto;
 pub use pass_start_dto::PassStartDto;
+mod rotary_lead_dto;
+pub use rotary_lead_dto::RotaryLeadDto;
 mod path_picks_dto;
 pub use path_picks_dto::{migrate_legacy_patch, PathPickDto, PathPicksDto};
 mod entity;
@@ -153,6 +158,9 @@ mod source_faces_dto;
 mod brep_faces_dto;
 // #6374: the modeled threads of a STEP model (no version step).
 mod modeled_threads_dto;
+// #6374: the threads that were replaced with a bore (v109).
+mod thread_callouts_dto;
+pub use thread_callouts_dto::THREAD_CALLOUT_PROJECT_VERSION;
 // #1339: who vouched for a mesh of unknown fidelity.
 mod vouch_dto;
 pub use vouch_dto::VouchDto;
@@ -182,9 +190,12 @@ pub use thread_dto::{
 mod touch_dto;
 pub use touch_dto::ProbeTouchDto;
 mod params_impl;
-// #6509: the Trace's edge-follow record and its v98 step.
+// #6509: the Trace's edge-follow record and its v100 step.
 mod edge_follow_dto;
 pub use edge_follow_dto::EDGE_FOLLOW_PROJECT_VERSION;
+// #6645: setup-managed Probe work offset conditional v110 step.
+mod setup_probe_wire;
+pub use setup_probe_wire::SETUP_PROBE_PROJECT_VERSION;
 // #108: the Probe operation's file mirror.
 mod probe_dto;
 pub use probe_dto::*;

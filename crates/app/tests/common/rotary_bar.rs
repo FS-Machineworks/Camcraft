@@ -95,6 +95,7 @@ impl Kind {
 pub fn params(kind: Kind) -> OpParams {
     match kind {
         Kind::Contour => OpParams::RotaryContour {
+            pass_lead: Default::default(),
             tolerance: 0.1,
             chord_tolerance: None,
             clearance_z: Height::fixed(25.0),
@@ -115,6 +116,7 @@ pub fn params(kind: Kind) -> OpParams {
             picks: Default::default(),
         },
         Kind::Parallel => OpParams::RotaryParallel {
+            pass_lead: Default::default(),
             tolerance: 0.1,
             chord_tolerance: None,
             stepover: Some(2.0),
@@ -141,7 +143,7 @@ pub fn params(kind: Kind) -> OpParams {
         Kind::Offset => OpParams::RotaryOffset {
             links: camcraft_app::links::Links::ROUGH3D,
             tolerance: 0.1,
-            stepover: 4.0,
+            stepover: 3.5,
             stock_to_leave: 0.5,
             clearance_z: Height::fixed(25.0),
             top_z: Height::fixed(16.0),
