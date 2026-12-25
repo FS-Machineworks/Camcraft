@@ -187,6 +187,11 @@ fn a_flat_run_takes_line_parts_that_join_its_arcs() {
     risen[pts.len() - 1] = PlanePoint::new(end.at(), 0.1).unwrap();
     let r = FinishRun::with_parts(risen, parts.clone()).map(|_| ()).map_err(|e| e.reason());
     assert_eq!(r.unwrap_err(), FINISH_LINE_NOT_FLAT);
+    // And so is a run whose last point is flat but one point inside rises (the check reads every point).
+    let mut inner = pts.clone();
+    inner[pts.len() / 2] = PlanePoint::new(inner[pts.len() / 2].at(), 0.1).unwrap();
+    let r = FinishRun::with_parts(inner, parts.clone()).map(|_| ()).map_err(|e| e.reason());
+    assert_eq!(r.unwrap_err(), FINISH_LINE_NOT_FLAT, "a point inside the run over the depth of the first");
     // A line that does not start where the arc ends, or that ends off the last point.
     let off = vec![FitPart::Arc(a[0]), FitPart::Line(Point2::new(0.0, 19.0), end.at())];
     assert_eq!(FinishRun::with_parts(pts.clone(), off).map(|_| ()).map_err(|e| e.reason()).unwrap_err(), BAD_FINISH_RUN);

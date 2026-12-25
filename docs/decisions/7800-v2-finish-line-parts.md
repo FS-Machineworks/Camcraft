@@ -28,8 +28,22 @@ PR changes no shared stage).
   the line's name (`FINISH_LINE_FIT`). Dropped: one
   check of the whole run against a polyline of the parts, which does not
   say which part a point belongs to.
+- The line check ignores the order of the points along the line; the arc
+  check does not. That is safe because each point is measured to the
+  **segment** of the part, not to the endless line, and the G1 runs from
+  the end of the part before to the end of this one. A retrace inside the
+  segment (chords 0, 8, 2, 10 along it) is one forward G1 over the same
+  segment, which cuts nothing the proved moves did not and leaves nothing
+  out. An excursion past either end is off the segment and refused
+  (`FINISH_LINE_FIT`). Stage 8 does make such a line: `fit_lap` tests only
+  that the points are straight, so chords 0, 12, 10 give one line from 0
+  to 10 that would drop the 2 mm out to 12.
+- The flat check reads every point of the run, not only its ends: the line
+  check is in the plane only, so it is the one guard of depth inside a line
+  part (`fit_lap` makes one line of a wall with a raised point).
 
-**Laws.** pathkernel `plan_finish::a_flat_run_takes_line_parts_that_join_its_arcs`;
+**Laws.** pathkernel `plan_finish::a_flat_run_takes_line_parts_that_join_its_arcs`
+(a last point and a point inside the run over the depth);
 motion `kernel_emit::finish_tests::a_finish_lap_with_straight_walls_becomes_one_g1_move_for_each_line_part`,
 `a_line_part_off_its_proved_points_is_refused_by_name`,
 `a_part_that_ends_on_no_proved_point_is_refused_by_name`,
@@ -38,7 +52,11 @@ motion `kernel_emit::finish_tests::a_finish_lap_with_straight_walls_becomes_one_
 `proved_points_after_the_last_part_are_refused_by_name`,
 `proved_points_after_a_last_arc_part_are_refused_by_its_name`,
 `a_line_part_within_the_fit_tolerance_of_its_points_is_written` and
-`the_line_moves_of_a_lap_over_the_floor_are_at_its_depth`. The laws of
+`the_line_moves_of_a_lap_over_the_floor_are_at_its_depth`; on the parts
+`fit_lap` makes, motion `kernel_emit::finish_line_tests::a_line_part_that_does_not_cover_its_proved_points_is_refused_by_name`
+(chords out 2 mm past the end of the line, or 3 mm before its start) and
+`a_line_part_over_a_raised_proved_point_is_refused_by_name`. The refusal
+row of the line check is at 0.006, just over the tolerance. The laws of
 #7613 run unchanged on round laps, and assert that a round lap has no line
 part.
 
