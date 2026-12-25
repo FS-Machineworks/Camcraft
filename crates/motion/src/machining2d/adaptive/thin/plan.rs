@@ -39,7 +39,7 @@ pub(crate) const THIN_PLAN_NOTE_PREFIX: &str = "adaptive: thin-wall aware plan";
 /// `D / GRID_PER_D` raster exceeds the cell budget decline by name before
 /// allocating the planner raster (clean low-vertex slices get a 5M-cell cap,
 /// denser faceted slices use a 2.5M-cell cap).
-const MAX_PART_VERTS: usize = 1_200;
+pub(super) const MAX_PART_VERTS: usize = 1_200;
 const MAX_EST_CELLS_SIMPLE: usize = 5_000_000;
 const MAX_EST_CELLS_DENSE: usize = 2_500_000;
 const SIMPLE_VERT_LIMIT: usize = 250;
