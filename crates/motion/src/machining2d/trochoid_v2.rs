@@ -337,7 +337,7 @@ pub fn trochoid_v2(a: Point2, b: Point2, p: &TrochoidParams) -> Result<Toolpath,
         }
         step *= STEP_SHRINK;
     }
-    let Some((deg, strokes)) = found else {
+    let Some((first_deg, strokes)) = found else {
         return Err(last.unwrap_or_else(|| refuse("is refused: no forward step was tried")));
     };
     let mut path = Toolpath::new(Vec::new());
@@ -353,6 +353,13 @@ pub fn trochoid_v2(a: Point2, b: Point2, p: &TrochoidParams) -> Result<Toolpath,
         }
         path.moves.extend(one.moves);
     }
+    // The limit is read once more on the whole path: each level on the stock
+    // that the levels above it left. One level is the path that was read.
+    let deg = if zs.len() == 1 {
+        first_deg
+    } else {
+        check::load(&slot, &wall, &path, (top, p.bottom_z), p.max_engagement)?
+    };
     let mut stock = check::stock(&slot, &wall, top, p.bottom_z)?;
     if let Some(at) = geometry(lifted_cut(&path, &mut stock, slot.r))? {
         return Err(refuse(&format!("is refused: a lifted return at X{:.3} Y{:.3} would cut stock", at.x, at.y)));
@@ -361,7 +368,7 @@ pub fn trochoid_v2(a: Point2, b: Point2, p: &TrochoidParams) -> Result<Toolpath,
         return Err(refuse("is refused: the levels do not make one path"));
     }
     path.notes.push(format!(
-        "{V2_TROCHOIDAL_SLOT}: {strokes} strokes a level at a {step:.3} mm step, measured {deg:.1} deg engagement (limit {:.1} deg)",
+        "{V2_TROCHOIDAL_SLOT}: {strokes} strokes a level at a {step:.3} mm step, measured {deg:.1} deg engagement after the helix entry (limit {:.1} deg)",
         p.max_engagement
     ));
     if step < p.step {

@@ -18,9 +18,15 @@
   returns on the floor. `lifted_cut` proves that each lifted return is in air.
 - **The moves are the judge.** The kernel calls its plan incomplete, because
   it proves no floor. So the module reads its own moves: the largest contact
-  angle on a stock (`quality::measure`), no move past the walls, and nothing
-  left of the slot after the area that the moves sweep (0.005 mm of
-  tolerance). A plan that fails one of them is refused.
+  angle on a stock (`quality::measure`), no move past the walls, no plunge
+  into material, and nothing left of the slot after the area that the feeds
+  sweep (0.005 mm of tolerance). A plan that fails one of them is refused.
+- **The engagement limit holds for each cut after the entry**, read on the
+  whole path with all levels (pre-read of #8805). The entry is the helix and
+  the flat circle that closes it: they cut into solid material, where no
+  limit of the side contact can hold. The meter also counts each later cut
+  inside the circle of the helix as entry, and that circle is nearly as wide
+  as a narrow slot, so the module reads those cuts itself.
 - **The forward step is the most that the planner may use**, as on the old
   planner. It is made 0.8 times smaller, at most 8 plans, until the angle is
   at most the engagement limit. A note names the smaller step.
@@ -34,9 +40,10 @@
   turn-back (a slot not much wider than the tool).
 
 **Known limits (measured, tool 6 mm, limit 90 degrees, release build, six jobs
-at the same time).** V2 took 4.1 to 22.9 s for slots of 20 to 200 mm, 1.1 to
-3.3 times the old planner, because the whole level is measured at each step
-that is tried. The move from the opening to the first stroke has the largest
+at the same time).** V2 took 4 to 23 s for slots of 20 to 200 mm with one
+level, 1.1 to 3.3 times the old planner, because the whole level is measured at
+each step that is tried. A slot with more levels is measured one more time as a
+whole: 32 s for 100 mm and three levels, 5 times the old planner. The move from the opening to the first stroke has the largest
 angle, so it sets the step of the whole slot: 0.77 mm where the user allows
 1.2 mm on a 12 mm slot.
 

@@ -129,3 +129,77 @@ fn what_v2_does_not_plan_is_refused_by_name() {
     }
     assert!(text(trochoid_v2(A, A, &ok)).contains("two distinct"));
 }
+
+/// #8805 pre-read: a cut inside the circle of the helix counts too.
+#[test]
+fn a_deep_cut_inside_the_circle_of_the_helix_is_refused() {
+    let s = Slot::new(A, B, 3.0, 3.0).expect("slot");
+    let wall = s.wall(64).expect("wall");
+    let at = |along: f64, z: f64| {
+        let q = s.place(along, 0.0);
+        Point3::new(q.x, q.y, z)
+    };
+    // One turn down to the floor, no flat circle, then straight across it.
+    let mut b = PathBuilder::new(at(2.9, 0.0));
+    b.push_arc(MoveKind::Feed, at(-2.9, -1.0), Some(200.0), A, true);
+    b.push_arc(MoveKind::Feed, at(2.9, -2.0), Some(200.0), A, true);
+    b.push(MoveKind::Feed, at(-2.9, -2.0), Some(600.0));
+    let path = b.finish();
+    let q = measure(&path, &mut check::stock(&s, &wall, 0.0, -2.0).expect("stock"), &QualitySpec::new(6.0)).expect("measure");
+    assert_eq!(q.max_deg, 0.0, "the meter itself counts the cut as entry");
+    let e = check::load(&s, &wall, &path, (0.0, -2.0), 90.0).expect_err("over the limit").to_string();
+    assert!(e.contains("above the limit 90.0 deg"), "{e}");
+}
+
+/// #8805 pre-read: a rapid on the floor clears nothing, and a plunge into
+/// material is refused.
+#[test]
+fn a_rapid_on_the_floor_is_no_cut_and_a_plunge_needs_cleared_material() {
+    let p = params(12.0, 0.6);
+    let s = Slot::new(A, B, 3.0, 3.0).expect("slot");
+    let (whole, _) = level(&s, &p, -2.0, 0.0, 0.6).expect("level");
+    check::covers(&s, &whole, -2.0).expect("the feeds clear the level");
+    let mut rapid = whole.clone();
+    for m in rapid.moves.iter_mut().filter(|m| m.kind == MoveKind::Feed && m.from.z == m.to.z) {
+        m.kind = MoveKind::Rapid;
+    }
+    let e = check::covers(&s, &rapid, -2.0).expect_err("rapids").to_string();
+    assert!(e.contains("material"), "{e}");
+    let mut b = PathBuilder::new(Point3::new(B.x, B.y, 1.0));
+    b.push(MoveKind::Feed, Point3::new(B.x, B.y, -2.0), Some(200.0));
+    let e = check::covers(&s, &b.finish(), -2.0).expect_err("solid").to_string();
+    assert!(e.contains("would go into material"), "{e}");
+}
+
+/// #8805 pre-read: the whole path of a slot with a short last level, on a
+/// stock that this test builds itself: nothing stands in the slot at each
+/// depth, and the material beside it, with the allowance, is not cut.
+#[test]
+fn a_stock_of_its_own_shows_the_slot_cleared_at_each_depth_and_the_walls_whole() {
+    std::thread::scope(|t| {
+        for leave in [0.0, 0.3] {
+            t.spawn(move || {
+                let p = TrochoidParams { stock_to_leave: leave, bottom_z: -5.0, ..params(12.0, 0.6) };
+                let path = trochoid_v2(A, B, &p).expect("plans");
+                let half = 6.0 - leave;
+                let spec = QualitySpec::new(6.0);
+                let grid = 1.5 * spec.cell;
+                let line = [vec![A, B]];
+                let slot = |w: f64| Region::sweep(&line, w).expect("slot");
+                let block = slot(half + 2.0);
+                let beside = block.difference(&slot(half + grid)).expect("beside");
+                for floor in [-2.0, -4.0, -5.0] {
+                    // The levels down to `floor` only.
+                    let end = path.moves.iter().rposition(|m| (m.to.z - floor).abs() < 1e-9).expect("the level");
+                    let part = Toolpath::new(path.moves[..=end].to_vec());
+                    let mut st = crate::quality::stock_for(&block, 0.0, -5.0, 6.0, &spec).expect("stock");
+                    measure(&part, &mut st, &spec).expect("cut");
+                    let rest = crate::quality::rest_area(&st, &slot(half - grid), floor).expect("rest");
+                    assert_eq!(rest, 0.0, "leave {leave}, Z{floor}: {rest} mm2 stand in the slot");
+                    let whole = crate::quality::rest_area(&st, &beside, -1e-3 - 1e-6).expect("beside");
+                    assert!((whole - beside.area()).abs() < 0.02 * beside.area(), "leave {leave}, Z{floor}: {whole} of {} mm2 beside the slot", beside.area());
+                }
+            });
+        }
+    });
+}
