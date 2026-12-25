@@ -65,7 +65,9 @@ fn the_old_planner_reads_the_jobs_of_the_review_through_the_whole_road() {
     use camcraft_app::geometry::{Point3, cube};
     use camcraft_app::operation::planner_choice::set_planner_choice;
     use camcraft_app::posting;
-    let jobs: Vec<(&str, Fix, Option<([f64; 3], [f64; 3])>)> = vec![
+    type Clamp = ([f64; 3], [f64; 3]);
+    type Probe = (&'static str, Fix, Option<Clamp>);
+    let jobs: Vec<Probe> = vec![
         ("B1", Fix { cut: Some(5.0), clear: Some(20.0), step: Some(24.0), one_level: true, diameter: Some(50.0), ..Fix::new(80.0, 47.0, 10.0, Cutter::FaceMill) }, None),
         ("B2", Fix { cut: Some(10.0), clear: Some(80.0), step: Some(3.0), one_level: true, ..Fix::new(40.0, 40.0, 70.0, EM6) }, None),
         ("B4", Fix { part_top: Some(20.0), ..Fix::new(40.0, 40.0, 22.0, EM6) }, Some(([-4.0, -19.0, 22.0], [4.0, -15.0, 28.0]))),
@@ -87,6 +89,11 @@ fn the_old_planner_reads_the_jobs_of_the_review_through_the_whole_road() {
                 let gate = posting::verification_gate(&world);
                 let out = std::env::temp_dir().join(format!("camcraft-4885-inh-{label}-{}.nc", std::process::id()));
                 let post = posting::post_setup(&world, &out).map(|_| "POSTED".to_string()).unwrap_or_else(|e| format!("post refused: {e}"));
+                // B2 and B4 are stopped by the shared tail. B1 and B5 are posted in silence TODAY (#8826, #8825): this
+                // pins that reading, and goes red when the old planner is fixed (then it pins the refusal instead).
+                let silent = tp.warnings.is_empty() && gate.is_empty() && post == "POSTED";
+                assert_eq!(silent, matches!(label, "B1" | "B5"), "{label}: the old planner on the road of the read: {post}");
+                assert!(label == "B1" || label == "B5" || post.starts_with("post refused"), "{label}: {post}");
                 let _ = std::fs::remove_file(&out);
                 let line = measure::measure(&camcraft_app::model::toolpath_of(&world, &e).expect("path").path.moves, &f.measure_job());
                 eprintln!("INHERITED-MEASURE {label} | {}", line.line(&f.measure_job()));
