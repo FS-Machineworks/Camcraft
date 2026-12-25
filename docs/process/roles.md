@@ -209,8 +209,7 @@ on the council issue; a result is on the PR or the issue that it is about.
   writes that comment in the same turn (**Council switch**). A different
   issue with the same title changes nothing. The issue holds only the
   member record, the `Maintainer:` lines about the group, the `Lead:`,
-  `Council wait:`, `Council checked:`, `Council stop:` and `Council go:`
-  lines, the results about the group itself and the digest. No comment
+  `Council wait:`, `Council stop:` and `Council go:` lines, the results about the group itself and the digest. No comment
   there has an example or a quote of a record line at the start of a line.
   - An agent that needs the state reads all comments of that issue, each
     page (`gh api graphql --paginate`; the skill has the command), and each
@@ -219,6 +218,12 @@ on the council issue; a result is on the PR or the issue that it is about.
     or a page of one of the two issues cannot be read, the group is off. A
     reader in doubt about a line takes the stricter reading: off, or
     stopped.
+  - A comment on the council issue that was deleted, or edited so that it
+    has no record line, after the start line, can be a stop that is gone.
+    The reader takes the stricter reading: the group is off, and each
+    decision in its waiting time is stopped, until the main session of an
+    owner writes there `Council go: all` with the link of that comment or
+    the time of the deletion. The skill has the query.
 - **Coordinator group.** The group has one coordinator for each account
   that the member record names, and at least three accounts. Each account
   has one member and one vote.
@@ -399,7 +404,10 @@ on the council issue; a result is on the PR or the issue that it is about.
     it.
   - The same question gets a new call only with a new fact: a later head
     of class DELTA or NEW CODE, or evidence that the first call did not
-    have. The new call names the fact.
+    have. The new call names the fact. One more reason permits a new call
+    of the same question: a `yes` whose `Council checked:` comment was not
+    made in time, so that its votes can no longer be shown (**Council
+    record**).
 - **Council waiting time.** A decision of a row with "24 hours" in the
   table has no effect before 24 hours pass. The time is a brake. It is not
   a question: nobody is asked, and nobody has to answer.
@@ -409,12 +417,8 @@ on the council issue; a result is on the PR or the issue that it is about.
     counts the 24 hours from `createdAt` of that comment at GitHub. The
     written time is for people only. The digest lists it (**Council
     digest**).
-  - The broker does not keep the messages of a council for 24 hours on a
-    busy channel. So a member of a different account than the caller makes
-    the check against `coor` (**Council record**, check 3) while the
-    messages are there, and posts under the `Council wait:` comment:
-    `Council checked: <call id> · <result of the count> · <its agent id>`.
-    Without that comment, the decision has no effect.
+  - Without the `Council checked:` comment of **Council record**, the
+    decision has no effect.
   - In that time, each owner can stop the decision: `Council stop: <call
     id>` on the council issue, from its member account (**Council
     switch** says how an owner gives it). It needs no reason. A
@@ -432,6 +436,11 @@ on the council issue; a result is on the PR or the issue that it is about.
   the `Council:` line counts in its place (**Council stands in**): for that
   head, and for a later head that follows it in class SAME or MECHANICAL. A
   head of class DELTA or NEW CODE needs a new call.
+  - The broker shows a council only in its last 2000 messages. So for
+    each `yes`, of each row, a member of a different account than the
+    caller makes check 3 against `coor` in the first hour, and posts under
+    the `Council:` line: `Council checked: <call id> · <result of the
+    count> · <its agent id>`.
   - The agent that acts on the line checks it first, at `coor` and at
     GitHub. The line counts only when each of these is true:
     1. For a line of the class "switch", "lead change" or "members": the
@@ -447,10 +456,10 @@ on the council issue; a result is on the PR or the issue that it is about.
        PR or issue, head and class. For each vote of the line, the
        messages of the broker have the reply or the `ACK vote` line with
        the `from` id of that member, the same answer and the same head.
-       When the broker is down or no longer has the messages, the line
-       does not count; for a row with 24 hours, a `Council checked:`
-       comment that agrees with the line counts in their place (**Council
-       waiting time**).
+       When the broker is down or no longer has the messages, a `Council
+       checked:` comment that agrees with the line counts in their place.
+       Without the two, the line does not count (**Council never
+       blocks** says when a new call is permitted).
     4. Each member id of the line is in the member record that counts
        (**Coordinator group**), one for each account.
     5. The line, the member record, the `Council wait:` comment and the

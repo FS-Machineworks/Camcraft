@@ -8,7 +8,8 @@
 #
 # Run it from the clone of the coordinator, by its path. It works on Linux and on macOS.
 # Settings (environment):
-#   COOR_HOME          the settings folder of this coordinator (default: ~/.coor-camcraft-coordinator)
+#   COORDINATOR_HOME   the settings folder of this coordinator (default: ~/.coor-camcraft-coordinator).
+#                      An inherited COOR_HOME is not used: it can be the folder of a different agent.
 #   COORDINATOR_TOOL   the agent tool that coor wrap starts (default: claude)
 #   COORDINATOR_MODEL  the model for the tool (default: the default of the tool)
 #   COORDINATOR_ARGS   more options for the tool, divided by spaces (default: none)
@@ -30,7 +31,13 @@ limit() {
 mode="${1:-}"
 case "$mode" in ""|--new|--check) ;; *) die "unknown option '$mode' (use --new or --check)";; esac
 
-export COOR_HOME="${COOR_HOME:-$HOME/.coor-camcraft-coordinator}"
+home="${COORDINATOR_HOME:-$HOME/.coor-camcraft-coordinator}"
+home="${home%/}"
+if [ -n "${COOR_HOME:-}" ] && [ "$COOR_HOME" != "$home" ]; then
+  echo "run-coordinator.sh: the inherited COOR_HOME is not used; the folder is $home" >&2
+fi
+export COOR_HOME="$home"
+unset COOR_AGENT_ID
 tool="${COORDINATOR_TOOL:-claude}"
 model="${COORDINATOR_MODEL:-}"
 
@@ -53,9 +60,11 @@ case "$push_url" in
   *github.com*|git@*) die "this clone can push to $push_url; run: git remote set-url --push origin no-push.invalid";;
 esac
 
-# Never two on one login: they would fight over the messages.
-if running="$(pgrep -f "coor wrap --home $COOR_HOME( |\$)")"; then
-  die "$name already runs (process $(echo $running)). End that session first."
+# Never two on one login: they would fight over the messages. This finds a wrap, a monitor or an
+# agent run that has the folder in its command line or in its environment (COOR_HOME).
+running="$(ps axeww -o pid=,command= 2>/dev/null | awk -v h="$COOR_HOME" '$2 ~ /(^|\/)coor$/ && index($0, h) { printf "%s ", $1 }')"
+if [ -n "$running" ]; then
+  die "a coor process already uses $COOR_HOME (process $running). End it first."
 fi
 
 # The broker must know the login, with a role that can hold leases.
@@ -83,8 +92,13 @@ if [ "$tool" = claude ]; then
   args+=(-n "$name")
   [ -z "$model" ] || args+=(--model "$model")
   slug="$(printf '%s' "$root" | sed 's/[^A-Za-z0-9]/-/g')"
-  if [ "$mode" != --new ] && ls "$HOME/.claude/projects/$slug"/*.jsonl >/dev/null 2>&1; then
-    args+=(--continue)
+  projects="${CLAUDE_CONFIG_DIR:-$HOME/.claude}/projects/$slug"
+  if [ "$mode" != --new ]; then
+    if ls "$projects"/*.jsonl >/dev/null 2>&1; then
+      args+=(--continue)
+    else
+      echo "run-coordinator.sh: no earlier conversation in $projects; starting an empty one" >&2
+    fi
   fi
 fi
 # shellcheck disable=SC2206  # the setting is a list of options, divided by spaces

@@ -193,19 +193,24 @@ Start it with the start script of this skill, by its path in the clone:
 
 ```sh
 cd camcraft-coordinator
-.claude/skills/coordinator-group/run-coordinator.sh --check   # checks only
-.claude/skills/coordinator-group/run-coordinator.sh           # start; continues the last conversation
-.claude/skills/coordinator-group/run-coordinator.sh --new     # start with an empty conversation
+COORDINATOR_HOME=~/.coor-camcraft-coordinator .claude/skills/coordinator-group/run-coordinator.sh --check   # checks only
+COORDINATOR_HOME=~/.coor-camcraft-coordinator .claude/skills/coordinator-group/run-coordinator.sh           # start; continues the last conversation
+COORDINATOR_HOME=~/.coor-camcraft-coordinator .claude/skills/coordinator-group/run-coordinator.sh --new     # start with an empty conversation
 ```
+
+The script does not use a `COOR_HOME` that it inherits: that can be the
+folder of a different agent. It reads `COORDINATOR_HOME`, else the default
+folder, and sets `COOR_HOME` from it for `coor`. In each `coor` command
+that you type yourself, put `COOR_HOME=<folder>` first.
 
 The script is a general form of the one that started the tested
 coordinator here; this general form ran only as `--check` and for its
 refusals. It does these things, on Linux and on macOS:
 
 - It refuses to start when `coor` or the tool is missing, when the folder
-  has no login, when the clone can push to GitHub, when a wrap of this
-  folder already runs, or when the role of the login is not `coordinator`
-  or `worker`.
+  has no login, when the clone can push to GitHub, when a `coor` process
+  (a wrap, a monitor or an agent run) already uses this folder, or when
+  the role of the login is not `coordinator` or `worker`.
 - It updates the rules (`git fetch` and a fast-forward of `main`).
 - It starts `coor wrap --home <folder> --tool <tool> -- <tool> ...`, on
   macOS under `caffeinate -i`, so that the Mac stays awake. Connect the
@@ -215,7 +220,7 @@ Settings of the script, as environment variables:
 
 | Variable | Meaning | Default |
 |---|---|---|
-| `COOR_HOME` | the settings folder | `~/.coor-camcraft-coordinator` |
+| `COORDINATOR_HOME` | the settings folder (an inherited `COOR_HOME` is not used) | `~/.coor-camcraft-coordinator` |
 | `COORDINATOR_TOOL` | the agent tool | `claude` |
 | `COORDINATOR_MODEL` | the model | the default of the tool |
 | `COORDINATOR_ARGS` | more options for the tool | none |
@@ -376,7 +381,7 @@ what the rule puts on top:
 | A reply goes to the seeker only | The other members and the agent that acts must see the votes | Each member also sends `ACK vote ...` to `all` |
 | A round is 10 minutes; `settle` moves it | A call has 60 minutes (20 for the fix of a red main) | `--rounds 1`; the caller leaves the round open until the end, then runs `settle` one time. From the help text; not tested |
 | One open council for each seeker, two on the channel | Many questions can wait | The lead calls them one by one: the fix of a red main first, then the oldest. A question that waits has the strict answer |
-| `status` reads the last 2000 messages of the channel (tested: an older council is "not found") | A row with 24 hours is checked a day later | A member of a different account checks in the first hour and posts `Council checked:` |
+| `status` reads the last 2000 messages of the channel (tested: an older council is "not found") | A `yes` must still count hours or a day later | For each `yes`, of each row, a member of a different account checks in the first hour and posts `Council checked:` under the `Council:` line |
 | `close` is of the maintainer session | Each owner can stop | An owner stops with the line on the council issue and a `HOLD council` line (step 12) |
 
 ### The read command
@@ -390,10 +395,21 @@ council_read() {
   gh api graphql --paginate -F o=NeoTech -F r=Camcraft -F n="$1" -f query='query($o:String!,$r:String!,$n:Int!,$endCursor:String){repository(owner:$o,name:$r){issueOrPullRequest(number:$n){... on Issue{comments(first:100,after:$endCursor){pageInfo{hasNextPage endCursor} nodes{url author{login} editor{login} createdAt lastEditedAt body}}} ... on PullRequest{comments(first:100,after:$endCursor){pageInfo{hasNextPage endCursor} nodes{url author{login} editor{login} createdAt lastEditedAt body}}}}}}' \
     --jq '.data.repository.issueOrPullRequest.comments.nodes[] | . as $c | ($c.body | split("\n")[] | select(test("^(Council|Maintainer:|Lead:)"))) as $l | [$c.url, $c.author.login, ($c.editor.login // "-"), $c.createdAt, ($c.lastEditedAt // "-"), $l] | join(" | ")'
 }
+council_gaps() {
+  gh api graphql --paginate -F o=NeoTech -F r=Camcraft -F n="$1" -f query='query($o:String!,$r:String!,$n:Int!,$endCursor:String){repository(owner:$o,name:$r){issue(number:$n){timelineItems(itemTypes:[COMMENT_DELETED_EVENT,ISSUE_COMMENT],first:100,after:$endCursor){pageInfo{hasNextPage endCursor} nodes{__typename ... on CommentDeletedEvent{createdAt actor{login}} ... on IssueComment{url createdAt lastEditedAt editor{login} body}}}}}}' \
+    --jq '.data.repository.issue.timelineItems.nodes[] | if .__typename == "CommentDeletedEvent" then "DELETED | \(.createdAt) | \(.actor.login // "-")" elif (.lastEditedAt != null and ([.body | split("\n")[] | select(test("^(Council|Maintainer:|Lead:)"))] | length) == 0) then "EDITED, NO RECORD LINE | \(.lastEditedAt) | \(.editor.login // "-") | \(.url)" else empty end'
+}
 council_read 681               # the newest "Council issue: #<number>" of the account NeoTech; a council off
-council_read <council issue>   # the start line, the member record, the switch, each wait, checked, stop and go
-council_read <PR or issue>     # the Council: line
+council_read <council issue>   # the start line, the member record, the switch, each wait, stop and go
+council_gaps <council issue>   # each deleted comment, and each edited comment that has no record line
+council_read <PR or issue>     # the Council: line and its Council checked: comment
 ```
+
+- `council_gaps` (tested on #681, 2 seconds) shows what `council_read`
+  cannot: a stop that was deleted or edited away. A line of it that is
+  newer than the start line, without a later `Council go: all` of the main
+  session of an owner that names it, means: the group is off, and each
+  decision in its waiting time is stopped (**Council issue**).
 
 - It finds a record line at each line of a comment, not only at the first
   one.
@@ -415,7 +431,9 @@ Then, in this order:
 2. A `Maintainer:` line with `council off`, on one of the two issues,
    that is newer than the newest start line: **off**.
 3. A `Council stop: all` of a member account without a later `Council go:
-   all` of the same account: **off**.
+   all` of the same account: **off**. The same for a line of
+   `council_gaps` that is newer than the start line and has no later
+   `Council go: all` that names it.
 4. Fewer than three member accounts in the member record that counts:
    **off**.
 5. A `Council:` line of the class "switch" that counts, newer than the
@@ -436,8 +454,12 @@ Then, in this order:
    gh pr view <N> -R NeoTech/Camcraft --json author,commits --jq '.author.login, (.commits[].authors[].login)' | sort -u
    ```
 
-   Only the member accounts of the list count. A name from a co-author
-   line (for example `claude`) is not a member account. An empty line or
+   The command also prints the co-authors. A co-author line alone makes
+   no conflict (**Council conflict of interest**): a member account is in
+   conflict when it opened the PR or is the author of a commit. If you
+   cannot tell the author from a co-author, read the commit at GitHub. A
+   name that is not a member account (for example `claude`) does not
+   count. An empty line or
    `null` is a commit without a known account: find the account before
    the call. A merge of `main` of class SAME or MECHANICAL makes no
    conflict. Also read the review and audit records of the head. With two
@@ -487,7 +509,9 @@ Then, in this order:
    coor send --to all "ACK council <call id> <decision> <URL of the line>"
    ```
 
-8. For a row with 24 hours, post in the same step on the council issue:
+8. For each `yes`, send `coor send --to <member id> "REQ check <URL of
+   the Council: line>"` to a member of a different account. For a row with
+   24 hours, also post in the same step on the council issue:
 
    ```text
    Council wait: <call id> · #<N> · <decision> · effect at <UTC time, 24 hours later> · <URL of the Council: line>
@@ -495,9 +519,7 @@ Then, in this order:
    Agent: <agent id> · <account>
    ```
 
-   Send `coor send --to <member id> "REQ check <URL of the wait
-   comment>"` to a member of a different account. Nothing happens before
-   the 24 hours end. A stop (step 12) ends the decision: post one comment
+   Nothing happens before the 24 hours end. A stop (step 12) ends the decision: post one comment
    "stopped" under the `Council:` line. It is a brake, not a question:
    send no reminder and ask nobody.
 9. You do not act on your own line. A different agent does the checks and
@@ -530,11 +552,11 @@ Then, in this order:
    vote` line with `abstain` or `no`: the stricter answer counts.
 4. Post no vote on GitHub.
 
-### The member that checks a row with 24 hours (a `REQ check` line reaches you)
+### The member that checks a `yes` (a `REQ check` line reaches you)
 
-In the first hour after the `Council wait:` comment, do check 3 below
-against `coor`. If it passes, post under the `Council wait:` comment, from
-your member account:
+In the first hour after the `Council:` line, of each row, do check 3
+below against `coor`. If it passes, post under the `Council:` line, on the
+same PR or issue, from your member account:
 
 ```text
 Council checked: <call id> · <the count: member id yes, member id yes, ...> · <your agent id>
@@ -567,10 +589,10 @@ Do the nine checks of **Council record**:
    that member, the same answer and the same head: the reply in the
    status, or the `ACK vote` line that your monitor printed. If the
    broker is down, or the status says that it has no such council, the
-   line does not count: do not act. The one other way is for a row with 24
-   hours: a `Council checked:` comment under the `Council wait:` comment,
-   from a member account that is not the account of the caller, with the
-   same count as the line.
+   one other way is the `Council checked:` comment under the `Council:`
+   line, from a member account that is not the account of the caller, with
+   the same count as the line. Without the two, the line does not count:
+   do not act.
 4. Each member id of the line is in the member record that counts: the
    one that the start line names, or a later one whose basis is a line of
    the class "members" that counts. One vote for each account.
@@ -605,7 +627,8 @@ At each tick of the session (30 minutes at the most):
 3. `council_read <council issue>` and `council_read 681`: the state did
    not change, and no `Council stop:` names a call in its waiting time.
 4. No call is open after its end time without a result line, and each
-   `Council wait:` comment of the last hour has its `Council checked:`.
+   `yes` of the last hour has its `Council checked:`. `council_gaps
+   <council issue>` shows no new line.
 5. The next question of your list is called, when no call of yours is
    open.
 
@@ -754,7 +777,8 @@ after the decision, an agent does them. A merge is done by the merger
 | An agent that is not a member replies to a call | Its reply is advice. It is not counted |
 | The function sends `SETTLED` after one `AGREE`, or `UNSETTLED` after an objection of the fleet | That line is not the decision. The count of the member votes is, in the `Council:` line |
 | Two councils are open on the channel, or yours is open | The question waits in the list of the lead, with the strict answer. The fix of a red main is called first |
-| `coor council status` no longer has the council | The line does not count, except for a row with 24 hours that has its `Council checked:` comment. Else: a new call |
+| `coor council status` no longer has the council | The `Council checked:` comment counts in its place. Without it the line does not count; this is the one case in which the same question gets a new call without a new fact (**Council never blocks**) |
+| A comment on the council issue was deleted, or edited so that no record line is left | The group is off and each waiting decision is stopped, until the main session of an owner writes `Council go: all` that names it |
 | The head moved after the `Council:` line | Class SAME or MECHANICAL: the line still counts. Class DELTA or NEW CODE: a new call that names the new head |
 | The same question comes again | Call again only with a new fact. Else answer with the link of the first result |
 | A member thinks that a line counted in error | It sends `HOLD #<N>: <reason>` and posts the failed check on the PR and on the council issue. The lead opens a new call with that fact |
