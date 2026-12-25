@@ -3,8 +3,8 @@
 //! turn, with a "Do not touch" item and without one, and beside an item
 //! its link to the lead-in fed across the uncut core at depth.
 //!
-//! The plunge height is 0 where an item moves the orbit: over it, the
-//! sloped floor of an extra pass is #8658.
+//! The sweep over all places has plunge height 0. The two pins of the review
+//! of #8859 have a plunge height too.
 //!
 //! Provenance: the input of issue #8835, our own test; no vendor material.
 
@@ -18,7 +18,7 @@ use super::{STEP, assert_safe, fault, item, params, places, square};
 const LINEAR: Lead = Lead::Linear { length: 3.0 };
 const LEADS: [Lead; 3] = [Lead::None, LINEAR, Lead::Arc { radius: 2.0 }];
 /// The first entries that do not open the helix's column.
-const FIRST: [Entry3D; 2] = [Entry3D::Ramp, Entry3D::Plunge];
+const FIRST: [Entry3D; 3] = [Entry3D::Ramp, Entry3D::Plunge, Entry3D::Arc];
 
 fn helix_after(entry: Entry3D, lead: Lead, level: Link, radius: f64) -> ContourParams {
     let mut p = params(entry, lead, level);
@@ -91,6 +91,52 @@ fn the_link_from_a_new_orbit_to_the_lead_in_cuts_one_stepdown() {
         let p = helix_after(Entry3D::Ramp, LINEAR, Link::Clearance, radius);
         let t = contour_avoid(&square(20.0), &p, &item(-2.0, -13.0, -5.0)).expect("a small orbit beside the box");
         assert_safe(&t, STEP, &format!("radius {radius}"));
+    }
+}
+
+/// The review of #8859: with the box at these places the plain helix leaves
+/// its link within one stepdown. Extra passes there cut deeper than `main`
+/// (4.625 and 4.800 mm, the sloped floor of #8658) or only added moves
+/// beside the box.
+#[test]
+fn a_helix_transition_with_a_shallow_link_gets_no_extra_pass() {
+    let arc = Lead::Arc { radius: 2.0 };
+    for entry in FIRST {
+        for level in [Link::Clearance, Link::Retract] {
+            for (lead, plunge_height, bottom, top, x, y) in
+                [(arc, 1.0, -8.0, -5.0, -5.0, -7.0), (arc, 1.0, -8.0, -5.0, -2.0, -7.0), (LINEAR, 0.0, -12.0, -9.0, -8.0, -19.0)]
+            {
+                let mut p = helix_after(entry, lead, level, 3.0);
+                p.bottom_z = bottom;
+                p.links.approach.plunge_height = plunge_height;
+                let t = contour_avoid(&square(20.0), &p, &item(x, y, top)).expect("a small orbit beside the box");
+                let what = format!("{entry:?}, {level:?}, box ({x}, {y})");
+                assert_safe(&t, STEP, &what);
+                assert!(!t.notes.iter().any(|n| n.contains("the helix onto Z -8.000")), "{what}: {:?}", t.notes);
+            }
+        }
+    }
+}
+
+/// An extra pass dropped up to 7 mm in one turn with a plunge height, and the
+/// next turn cut over its steep floor: 5.3 mm on the second level, where the
+/// link is deep, and 5.8 mm on the third, where the ring starts at a new
+/// place.
+#[test]
+fn an_extra_pass_of_a_helix_transition_leaves_no_steep_floor() {
+    for entry in FIRST {
+        for (climb, bottom, top, level) in [(false, -8.0, -2.0, "Z -8.000"), (true, -12.0, -9.0, "Z -12.000")] {
+            let mut p = helix_after(entry, Lead::Arc { radius: 2.0 }, Link::Clearance, 10.0);
+            p.climb = climb;
+            p.bottom_z = bottom;
+            p.links.approach.plunge_height = 2.0;
+            p.links.approach.lead_height = 2.0;
+            p.links.helix_pitch = 7.0;
+            let t = contour_avoid(&square(20.0), &p, &item(-8.0, -13.0, top)).expect("a moved orbit");
+            assert_safe(&t, STEP, &format!("{entry:?}, bottom {bottom}"));
+            let stepped = t.notes.iter().any(|n| n.contains(level) && n.contains("one stepdown at a time"));
+            assert!(stepped, "{entry:?}: extra passes onto {level}: {:?}", t.notes);
+        }
     }
 }
 

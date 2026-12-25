@@ -50,6 +50,8 @@ pub(super) struct BoreStep {
     pub uncut: Option<f64>,
     /// #8267: ring level index for unopened `Arc` transition pre-stepping.
     pub rzi: usize,
+    /// #8835: hold each turn of the helix to one stepdown here too.
+    pub shallow: bool,
 }
 
 /// The bore side (`Side::Inside`, untabbed): the eroded region states
@@ -239,10 +241,11 @@ pub(super) fn bore_entry(
                 return opened;
             }
             // #8835: in a column that no level opened, each turn meets the
-            // whole core under it, so a turn drops at most one stepdown.
+            // whole core under it, so a turn drops at most one stepdown. An
+            // extra pass of such a helix leaves the floor for the next one.
             let pitch_of = |r: f64| {
                 let asked = if s.pitch > 0.0 { s.pitch } else { a.entry_pitch(r) };
-                if !fresh {
+                if !(fresh || s.shallow) {
                     return asked;
                 }
                 (if asked > 0.0 { asked } else { 2.0 * r }).min(p.stepdown)
