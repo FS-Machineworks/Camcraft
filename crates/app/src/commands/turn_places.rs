@@ -20,6 +20,7 @@ use bodies::Part;
 mod holes;
 pub use holes::{CHECK, REPICK};
 mod pattern;
+mod tag;
 pub use pattern::{DIRECTION, review_notes};
 pub(crate) use pattern::{Folders, checked, folders as turned_folders, reviewed, waits, write as write_folders};
 pub(crate) use holes::{Review, check_loaded, follows, generation_refusal, held};
@@ -75,7 +76,7 @@ impl Frame {
 fn pose(world: &World, op: &Operation, setup: Option<&str>, part: &Part) -> Option<Location> {
     match Frame::of(world, op) {
         Frame::Document => Some(part_pose(world, part, Location::default())),
-        Frame::Setup => Some(part_pose(world, part, alignment(world, setup).unwrap_or_default())),
+        Frame::Setup => Some(part_pose(world, part, bodies::turn_of(world, part, setup))),
         Frame::Stock => {
             let profiles = source_profiles(world, &op.src);
             sketch::find(world, profiles.first()?).and_then(|(e, _)| sketch::world_pose(world, &e))
@@ -101,7 +102,7 @@ impl Places {
         let part = bodies::part_now(world, op, &self.part);
         // A body moved since the copy, or the operation goes to another one
         // that nothing names: no list of fields says what went along.
-        let asks = self.lay.moved(world) || self.lay.differs(world, op, &self.part, &part);
+        let asks = self.lay.moved(world, op) || self.lay.differs(world, op, &self.part, &part);
         // A profile rides its stock: that needs no part.
         if asks && matches!(part, Part::Unknown(_)) && Frame::of(world, op) != Frame::Stock {
             bodies::ask(notes);
@@ -167,18 +168,19 @@ impl Changes {
     pub(super) fn setup(world: &World, name: &str, old: Option<Location>, new: Option<Location>, profile: Option<Ride>) -> Result<Self, CommandError> {
         let delta = compose(new.unwrap_or_default(), inverse(old.unwrap_or_default()));
         let folders = pattern::folders(world, Some(name), delta);
+        let here = |op: &Operation| setup::belongs(world, op.setup.as_deref(), name);
         Self::collect(world, folders, |op| {
-            if !setup::belongs(world, op.setup.as_deref(), name) {
+            if !here(op) {
                 return Ok(None);
             }
             match Frame::of(world, op) {
                 // A tilted plane stays while its part turns.
                 Frame::Document => Ok(None),
-                Frame::Setup => Ok(Some(delta)),
+                Frame::Setup => Ok(bodies::turn_with_setup(world, op).0.then_some(delta)),
                 // A turn can put the stock at another place.
                 Frame::Stock => ridden(op, profile),
             }
-        }, |_| false, false)
+        }, |op| here(op) && Frame::of(world, op) == Frame::Setup && bodies::turn_with_setup(world, op) == (true, true), false)
     }
 
     pub(super) fn model(world: &World, name: &str, old: Location, new: Location, ride: impl Fn(&str) -> Option<Ride>) -> Result<Self, CommandError> {

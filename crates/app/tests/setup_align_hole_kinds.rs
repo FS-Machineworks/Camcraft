@@ -302,3 +302,5 @@ mod turn_review;
 mod turn_fixture;
 #[path = "setup_align_hole_kinds/turn_fixture_aligned.rs"]
 mod turn_fixture_aligned;
+#[path = "setup_align_hole_kinds/turn_fixture_tag.rs"]
+mod turn_fixture_tag;

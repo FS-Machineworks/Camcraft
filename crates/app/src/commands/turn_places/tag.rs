@@ -1,0 +1,53 @@
+//! #8877: a tag or an untag moves the body in a setup that holds the part
+//! turned: an alignment turns a part and no fixture (`setup_align::pose_in`).
+//! So the tag commands carry the places of its operations and ask for a check,
+//! as a move of the body does.
+//! Provenance: our own fixture and setup frame laws.
+
+use std::collections::HashSet;
+
+use flecs_ecs::prelude::World;
+
+use super::{Changes, CommandError, Folders, Frame, bodies, pattern};
+use crate::schema::{Location, Operation};
+use crate::setup_align::{alignment, inverse};
+use crate::{model, setup};
+
+impl Changes {
+    /// What the tag (`tags`) or the untag of `name` does. Nothing, when the
+    /// body has that state already.
+    pub(in crate::commands) fn tag(world: &World, name: &str, tags: bool) -> Result<Self, CommandError> {
+        if !setup_turns(world) || model::find_by_name(world, name).is_none_or(|e| model::is_fixture(world, &e) == tags) {
+            return Ok(Self(Vec::new(), Vec::new()));
+        }
+        // How the body moves in the setup of the operation. A tilted plane is a
+        // place of the document, where the body stands still.
+        let step = |op: &Operation| -> Option<Location> {
+            let a = alignment(world, op.setup.as_deref()).filter(|_| Frame::of(world, op) != Frame::Document)?;
+            bodies::can_be_cut(world, op, name).then(|| if tags { inverse(a) } else { a })
+        };
+        let folders = folders(world, |op| step(op).is_some());
+        // The stock stands still, and picks on several bodies have no one move:
+        // their places stay, and the user is asked.
+        let change = |op: &Operation| Ok(step(op).filter(|_| Frame::of(world, op) == Frame::Setup && bodies::is_source(world, op, name)));
+        Self::collect(world, folders, change, |op| step(op).is_some(), false)
+    }
+
+    pub(in crate::commands) fn is_empty(&self) -> bool {
+        self.0.is_empty() && self.1.is_empty()
+    }
+}
+
+fn setup_turns(world: &World) -> bool {
+    crate::setup_align::any_aligned(world)
+}
+
+/// The folders of the turned setups with a member that the tag moves. Not each
+/// folder, as for a turn of the body: a clamp gets its tag in most documents,
+/// and it is no part there.
+fn folders(world: &World, moved: impl Fn(&Operation) -> bool) -> Folders {
+    let ops = setup::operation_order(world).into_iter();
+    let names: HashSet<String> = ops.filter(|(_, e)| model::operation_of(world, e).is_some_and(|op| moved(&op))).map(|(name, _)| name).collect();
+    let turned = setup::names(world).into_iter().filter_map(|s| alignment(world, Some(&s)).map(|a| (s, a)));
+    turned.flat_map(|(s, a)| pattern::folders(world, Some(&s), a)).filter(|(_, def, _)| def.members.iter().any(|m| names.contains(m))).collect()
+}

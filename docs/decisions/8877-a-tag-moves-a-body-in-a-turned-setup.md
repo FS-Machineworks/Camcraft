@@ -1,0 +1,49 @@
+## #8877 - A tag moves a body in a turned setup, and a turn moves no fixture
+
+**Decided.** An alignment of a setup turns a part and no fixture
+(`setup_align::pose_in`). The places of an operation now follow the same rule.
+
+- **A turn of the setup** leaves the places on a body with a tag where they are.
+  Where an operation can cut bodies of the two kinds, its places go along as
+  before, and the user is asked (`LOOSE`).
+- **A tag or an untag** moves the body in a setup that holds the part turned. The
+  places of an operation on that body go along, in the same undo step, and the
+  user is asked. What cannot go along is refused by name, as for a move.
+- An operation on the stock, or with picks on several bodies, keeps its places
+  and asks: nothing says that they go with the one body.
+- **A paste and a change of the setup** read a body with a tag without the turn.
+  A paste asks when the tag changed since the copy and one of the two setups is
+  turned.
+- In a setup that holds the part as modelled a tag moves nothing and asks
+  nothing.
+
+**Why.** The body moved and the places did not, or the places moved and the body
+did not. The program was posted beside the body with no message.
+
+**A clamp asks nothing.** The user gives a tag to a clamp in most documents. So
+the tag of a body that no operation names, and that lies outside of a stock with
+a part in it, asks nothing. A question at each clamp would be confirmed unread.
+
+**The folders.** A tag marks the pattern folders of the turned setups with a
+member that the tag moves, and not each folder as a turn of the body does, for
+the same reason.
+
+**An import as a fixture over a model** gives the tag and new geometry in one
+step, and the update writes picks of its own. Two writers of one operation in one
+step can lose a value. So it is refused by name when an operation cuts the model
+in a turned setup: the user marks the model first, then imports it again.
+
+**Dropped.**
+- To refuse the tag in a turned setup: a soft jaw is cut in one setup and holds
+  the part in the next.
+- To hold the post with no carry: the move of the body is known exactly.
+
+**Not covered.**
+- An operation that is on the clipboard while its body gets the tag asks for its
+  places at the paste. Its folder does not ask for the direction of the copies.
+- A file of an older version in which the places are already beside the body.
+- A tilted plane is a place of the document and stays. An operation with one is
+  refused in a turned setup.
+
+**Cost to change later.** Small: one file (`turn_places/tag.rs`) and one lookup
+(`bodies::turn_of`).

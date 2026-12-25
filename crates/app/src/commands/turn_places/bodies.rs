@@ -21,7 +21,7 @@ use crate::model;
 use crate::operation::SrcRef;
 use crate::plate::RiderMove;
 use crate::schema::{Location, Operation};
-use crate::setup_align::compose;
+use crate::setup_align::{alignment, compose};
 use crate::stock::StockShape;
 
 /// The bodies that a fixture command moves, with what goes with them.
@@ -172,6 +172,9 @@ pub(super) struct Lay {
     stocks: Vec<StockNow>,
     /// The bodies that are in these stocks.
     held: Vec<String>,
+    /// The bodies with a tag, and whether the setup held the part turned.
+    tagged: Vec<String>,
+    turned: bool,
 }
 
 /// A stock by its name, its shape and its place.
@@ -208,11 +211,15 @@ impl Lay {
         let names = can_cut(world, op);
         let stocks: Vec<_> = sources(world, op).into_iter().filter_map(|n| { let (shape, at) = stock_at(world, &n)?; Some((n, shape, at)) }).collect();
         let held = names.iter().filter(|n| in_stocks(world, n, &stocks)).cloned().collect();
-        Self { bodies: names.into_iter().map(|n| { let at = lies(world, &n); (n, at) }).collect(), stocks, held }
+        let tagged = names.iter().filter(|n| tagged_now(world, n)).cloned().collect();
+        let turned = alignment(world, op.setup.as_deref()).is_some();
+        Self { bodies: names.into_iter().map(|n| { let at = lies(world, &n); (n, at) }).collect(), stocks, held, tagged, turned }
     }
 
-    pub(super) fn moved(&self, world: &World) -> bool {
-        self.bodies.iter().any(|(name, at)| lies(world, name) != *at)
+    /// A tag moves a body too, in a setup that holds the part turned (#8877).
+    pub(super) fn moved(&self, world: &World, op: &Operation) -> bool {
+        let turned = self.turned || alignment(world, op.setup.as_deref()).is_some();
+        self.bodies.iter().any(|(name, at)| lies(world, name) != *at || turned && self.tagged.contains(name) != tagged_now(world, name))
     }
 
     /// Whether the operation can cut a different body where it goes, and no
@@ -280,6 +287,43 @@ pub(super) fn stocks_of(world: &World, body: &str) -> Vec<String> {
     let can_be = |name: &str| matches!(part_in(world, name), Part::Unknown(list) if list.iter().any(|n| n == body));
     let stocks = model::named_entities(world).into_iter().filter(|(_, e)| model::stock_def_of(world, e).is_some());
     stocks.map(|(name, _)| name).filter(|name| can_be(name)).collect()
+}
+
+/// The alignment that turns the part of an operation: none for a fixture
+/// (`setup_align::pose_in`).
+pub(super) fn turn_of(world: &World, part: &Part, setup: Option<&str>) -> Location {
+    let fixture = matches!(part, Part::One(name) if tagged_now(world, name));
+    alignment(world, setup).filter(|_| !fixture).unwrap_or_default()
+}
+
+/// Whether a turn of its setup moves a body that the operation can cut, and
+/// whether one stays: a fixture. With both, the places go along and ask.
+pub(super) fn turn_with_setup(world: &World, op: &Operation) -> (bool, bool) {
+    let names = can_cut(world, op);
+    let fixtures = names.iter().filter(|n| tagged_now(world, n)).count();
+    (fixtures == 0 || fixtures < names.len(), fixtures > 0)
+}
+
+/// Whether the body is the one source of the operation, by itself or by picks.
+pub(super) fn is_source(world: &World, op: &Operation, body: &str) -> bool {
+    source_of(world, op, op.setup.as_deref()).as_deref() == Some(body)
+}
+
+/// Whether the operation can cut `body`, for a tag or an untag of it. Of several
+/// bodies without a tag, those in the stock can be its part. A clamp beside a
+/// stock that holds a part is not, so its tag asks nothing.
+pub(super) fn can_be_cut(world: &World, op: &Operation, body: &str) -> bool {
+    let several = |stock: &str| {
+        let parts = || model::model_entities(world).into_iter().filter(|(_, e)| !model::is_fixture(world, e));
+        !tagged_now(world, body) && (in_stock(world, body, stock) || !parts().any(|(n, _)| in_stock(world, &n, stock)))
+    };
+    sources(world, op).iter().any(|source| {
+        source == body || stock_at(world, source).is_some() && match part_in(world, source) {
+            Part::One(name) => name == body,
+            Part::Unknown(list) if list.is_empty() => several(source),
+            Part::Unknown(list) => list.iter().any(|n| n == body),
+        }
+    })
 }
 
 fn tagged_now(world: &World, body: &str) -> bool {
