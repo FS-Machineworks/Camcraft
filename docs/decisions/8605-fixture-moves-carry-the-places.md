@@ -28,7 +28,10 @@ what cannot is refused by name.
   stock of its own setup is a different one now.
   Cost: where a stock is made from a tagged body, the user picks the places
   again. Before, they were shifted with no message.
-- A box that does not hold the bodies of the old stock asks too. A place on a
+- A box that does not hold the bodies of the old stock asks too, also when the
+  document has one part only. Where no body is in the old stock (a document with
+  a stock only, a part beside its stock), each other block asks. An equal block at
+  the same place asks nothing: that is the setup that was just copied. A place on a
   known part goes on with that part, also when the setup turns it: the part is
   where it was, and the user checks if the operation is still for it.
 - With both parts known the places go from one to the other, as before.

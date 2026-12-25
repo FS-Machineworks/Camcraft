@@ -170,7 +170,7 @@ pub(super) struct Lay {
     /// The stocks that the operation cuts, as they were: another setup gives
     /// another one, and a stock can change in its setup.
     stocks: Vec<StockNow>,
-    /// The bodies that are in these stocks; each one when none is.
+    /// The bodies that are in these stocks.
     held: Vec<String>,
 }
 
@@ -207,8 +207,7 @@ impl Lay {
     pub(super) fn of(world: &World, op: &Operation) -> Self {
         let names = can_cut(world, op);
         let stocks: Vec<_> = sources(world, op).into_iter().filter_map(|n| { let (shape, at) = stock_at(world, &n)?; Some((n, shape, at)) }).collect();
-        let held: Vec<_> = names.iter().filter(|n| in_stocks(world, n, &stocks)).cloned().collect();
-        let held = if held.is_empty() { names.clone() } else { held };
+        let held = names.iter().filter(|n| in_stocks(world, n, &stocks)).cloned().collect();
         Self { bodies: names.into_iter().map(|n| { let at = lies(world, &n); (n, at) }).collect(), stocks, held }
     }
 
@@ -221,11 +220,14 @@ impl Lay {
     /// or on none, or it is not in the stock that is there now.
     pub(super) fn differs(&self, world: &World, op: &Operation, copied: &Part, now: &Part) -> bool {
         let there = Self::of(world, op);
-        let left = there.stocks != self.stocks && !there.stocks.is_empty() && self.held.iter().any(|b| !in_stocks(world, b, &there.stocks));
+        // An equal block at the same place is the same one, also in another
+        // setup. With no body in the old one, nothing says what the new one is.
+        let same = there.stocks.iter().map(|s| (&s.1, &s.2)).eq(self.stocks.iter().map(|s| (&s.1, &s.2)));
+        let left = !same && !there.stocks.is_empty() && (self.held.is_empty() || self.held.iter().any(|b| !in_stocks(world, b, &there.stocks)));
         match (copied, now) {
             // The places went from the one part to the other.
             (Part::One(a), Part::One(b)) if a != b => false,
-            (Part::One(_), Part::One(_)) => left && part_of(world, op, op.setup.as_deref()) != *now,
+            (Part::One(_), Part::One(_)) => left,
             (Part::One(_), Part::Unknown(_)) => true,
             (Part::Unknown(_), _) => left || !self.bodies.iter().all(|(name, _)| there.bodies.iter().any(|(other, _)| name == other)),
         }

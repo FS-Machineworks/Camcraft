@@ -3,7 +3,7 @@
 //! then how its places go along. Provenance: a pre-read of #8726.
 use super::*;
 use camcraft_app::commands::turn_places::Places;
-use camcraft_app::commands::{ActivateSetup, CreateSetup, ImportDxf, SetOperationSetup};
+use camcraft_app::commands::{ActivateSetup, CreateSetup, DeleteEntity, ImportDxf, SetOperationSetup};
 use camcraft_app::operation::{FeatureSel, GeoSel, Tilt};
 use camcraft_app::schema::Operation;
 
@@ -43,17 +43,41 @@ fn set_stock(world: &World, h: &mut History, body: &str) {
     h.execute(world, SetStock::new(world, shape, at).expect("the stock"));
 }
 
+/// The bodies of a document.
+#[derive(Clone, Copy, Debug, PartialEq)]
+enum Bodies {
+    Four,
+    Part,
+    /// The part, and a plate that CamCraft made.
+    PartAndPlate,
+    /// A stock only.
+    None,
+}
+
 /// Four bodies, two setups, and a Slot on the stock of Setup1 that starts at
 /// X30. Setup1 has the stock `old`, Setup2 the stock `new`.
 fn pair(old: &str, new: &str, tilted: bool) -> (World, History) {
+    pair_of(Bodies::Four, old, new, tilted)
+}
+
+fn pair_of(bodies: Bodies, old: &str, new: &str, tilted: bool) -> (World, History) {
     let (p, tool) = a_slot();
     let (world, mut h) = document(Case::Baked, tool);
-    for (name, x) in [("other", -30.0), ("jaw", -90.0), ("clamp", 90.0)] {
+    let four = bodies == Bodies::Four;
+    for (name, x) in [("other", -30.0), ("jaw", -90.0), ("clamp", 90.0)].into_iter().filter(|_| four) {
         let cube = camcraft_app::geometry::cube(Point3::new(-10.0, -10.0, -5.0), Point3::new(10.0, 10.0, 5.0));
         h.execute(&world, ImportModel::from_mesh(name, cube));
         h.execute(&world, MoveModel::new(&world, name, shifted(&world, name, x)).expect("move"));
     }
     h.execute(&world, MoveModel::new(&world, "part", shifted(&world, "part", 30.0)).expect("move"));
+    if bodies == Bodies::None {
+        h.execute(&world, DeleteEntity::new(&world, "part").expect("a stock only"));
+    }
+    if bodies == Bodies::PartAndPlate {
+        let plate = plate::preset("300 x 300 mm").map(plate::PlatePreset::params).expect("preset");
+        let at = Location { pos: Point3::new(0.0, 0.0, -80.0), ..Default::default() };
+        h.execute(&world, InsertPlate::new(&world, &plate, None, PlatePlacement::At(at)).expect("a plate"));
+    }
     h.execute(&world, CreateSetup::new(&world, None, None).expect("Setup2"));
     for (setup, body) in [("Setup2", new), ("Setup1", old)] {
         if camcraft_app::setup::active(&world).as_deref() != Some(setup) {
@@ -69,7 +93,7 @@ fn pair(old: &str, new: &str, tilted: bool) -> (World, History) {
         *op.params.tilt_slot().expect("a slot takes a tilt") = Some(Tilt { a_deg: 90.0, b_deg: 0.0, origin: [X, 4.0, 5.0], basis_version: 1 });
     }
     set_cut(&world, op);
-    for body in TAGGED {
+    for body in TAGGED.into_iter().filter(|_| four) {
         h.execute(&world, TagFixture::new(&world, body, Some("Setup1")).expect("tag"));
     }
     assert!(notes(&world, "Cut").is_empty());
@@ -165,6 +189,44 @@ fn a_paste_into_a_setup_with_a_new_stock_is_right_or_asks() {
         }
     }
     assert_eq!(rows, 72);
+    assert!(bad.is_empty(), "{} of {rows} rows\n{}", bad.len(), bad.join("\n"));
+}
+
+/// One part or none in the document, by each way to a new stock. The part is
+/// the only one, also beside the stock, so the place stays where it is: right
+/// when the part is in both stocks, and else the user is asked. With no part an
+/// equal block asks nothing.
+#[test]
+fn an_operation_with_one_part_or_none_asks_when_its_stock_is_another_one() {
+    let (mut bad, mut rows) = (Vec::new(), 0);
+    for (bodies, stocks) in [(Bodies::Part, vec![SEVERAL, BESIDE, "part"]), (Bodies::PartAndPlate, vec![SEVERAL, BESIDE, "part"]), (Bodies::None, vec![SEVERAL, BESIDE])] {
+        for (old, new) in stocks.iter().flat_map(|o| stocks.iter().map(move |n| (*o, *n))) {
+            let open = old != new && (bodies == Bodies::None || old == BESIDE || new == BESIDE);
+            for (tilted, way) in [false, true].into_iter().flat_map(|t| ["setup", "paste", "stock", "stock, by a face"].map(|w| (t, w))) {
+                let (world, mut h) = pair_of(bodies, old, new, tilted);
+                let mut op = cut(&world);
+                if way == "stock, by a face" {
+                    op.src = SrcRef::Selection(vec![top_of_stock(&world)]);
+                }
+                let (places, mut said) = (Places::copy(&world, &op), Vec::new());
+                if way == "setup" {
+                    h.execute(&world, SetOperationSetup::new(&world, "Cut", Some("Setup2")).expect("the operation goes there"));
+                    (op, said) = (cut(&world), notes(&world, "Cut"));
+                } else {
+                    if way == "paste" { op.setup = Some("Setup2".into()) } else { set_stock(&world, &mut h, new) }
+                    places.place(&world, "Cut2", &mut op, &mut said).expect("a paste");
+                }
+                rows += 1;
+                if (x_of(&op) - X).abs() > 1e-9 || said != vec![LOOSE; usize::from(open)] {
+                    bad.push(format!("{bodies:?}, {old} to {new}, tilted={tilted}, {way}: X{}, {said:?}, question={open}", x_of(&op)));
+                }
+                if way == "setup" && open && !tilted {
+                    assert!(posts(&world, &mut h).is_err_and(|why| why.contains(LOOSE)), "{bodies:?}, {old} to {new}: held");
+                }
+            }
+        }
+    }
+    assert_eq!(rows, (9 + 9 + 4) * 8);
     assert!(bad.is_empty(), "{} of {rows} rows\n{}", bad.len(), bad.join("\n"));
 }
 
