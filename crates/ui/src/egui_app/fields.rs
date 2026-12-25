@@ -147,7 +147,7 @@ fn num_lens(ui: &mut Ui, u: Unit, v: &mut f64, prec: usize, suffix: &str, width:
         })
         .inner
     } else {
-        origin::kept(ui, v, 0, |v| format!("{:.prec$}", units::to_display(v, u)), |ui, v| {
+        origin::kept(ui, v, origin::Slot::Field, 0, |v| format!("{:.prec$}", units::to_display(v, u)), |ui, v| {
             let mut d = units::to_display(*v, u);
             let resp = ui.allocate_ui_with_layout([width, h].into(), layout, |ui| {
                 let field = numeric::Field { suffix, decimals: Some(prec), ..numeric::Field::new(0.1 / 25.4) };
