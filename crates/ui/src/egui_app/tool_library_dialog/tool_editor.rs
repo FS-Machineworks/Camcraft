@@ -69,6 +69,9 @@ pub(super) fn page(ui: &mut Ui, state: &mut State) -> bool {
         if let Some(note) = state.tool_library.as_ref().and_then(|v| v.shelf.note.as_deref()) {
             status_line(ui, note, StatusTone::Dim);
         }
+        if let Some(why) = super::leave::unavailable(state) {
+            check_status_line(ui, "tool-editor-kind", why, CheckStatus::Warning);
+        }
         draw(ui, state, jump);
     });
     back

@@ -175,12 +175,18 @@ pub(crate) fn apply_with(state: &mut State, extra: Vec<CommandKind>) {
 /// What the draft of a new tool says when no mounted machine takes its kind.
 pub(crate) const UNAVAILABLE_TYPE: &str = "This tool type is not available for the mounted machines. Choose a supported type or restore a compatible machine";
 
+/// No mounted machine takes the kind of the new tool. The machine can change
+/// while the draft is open: the kind stays, until the user chooses another one.
+/// The page says it, because the footer has no room for the sentence.
+pub(super) fn unavailable(state: &State) -> Option<&'static str> {
+    let d = &state.tool_library.as_ref()?.editor.as_ref()?.draft;
+    (state.library_draft_is_new() && !crate::machine_modes::tool_kind_offered(&state.world, d.tool_kind())).then_some(UNAVAILABLE_TYPE)
+}
+
 /// Why the draft of a new tool cannot be added.
 pub(super) fn new_refusal(state: &State) -> Option<String> {
     let d = &state.tool_library.as_ref()?.editor.as_ref()?.draft;
-    // The machine can change while the draft is open: the kind stays, until the
-    // user chooses another one.
-    let kind = (!crate::machine_modes::tool_kind_offered(&state.world, d.tool_kind())).then(|| UNAVAILABLE_TYPE.to_owned());
+    let kind = unavailable(state).map(str::to_owned);
     super::super::tool_settings::new_name_refusal(state, &d.name).map(str::to_owned).or(kind).or_else(|| tool_refusal(state))
 }
 

@@ -2303,21 +2303,12 @@ fn tool_settings_edit_live_and_the_shape_editor_follows_its_tool() {
         harness.state().state.tool_shape_editor.as_deref(),
         Some("EM-0600-4FL")
     );
-    assert!(library_window(&harness).query_by_label("Apply holder").is_some(), "the tool library window holds the holder library");
-    assert!(harness.query_all_by_label("Apply holder").count() == 1, "the shape window has none");
+    let holder = |n: &egui_kittest::Node<'_>| ["Holder gauge length", "Stick-out (tip to holder)"].iter().any(|l| n.query_by_label(l).is_some());
+    assert!(holder(&library_window(&harness)), "the tool library window holds the holder library");
     assert!(harness.query_all_by_label("Diameter").next().is_some(), "the settings stay in view");
     // Ghost law: deleting the tool from the library closes the shape window.
-    let pane_top = harness
-        .state()
-        .dock
-        .body_of(&Tab::Properties)
-        .map(|r| r.top())
-        .expect("the properties leaf");
-    harness
-        .get_all_by_role_and_label(egui::accesskit::Role::Button, "Delete")
-        .find(|n| n.rect().center().y >= pane_top)
-        .expect("Tools page Delete button")
-        .click();
+    click_window_button(&mut harness, crate::egui_app::tool_library_dialog::item_actions::REMOVE);
+    harness.get_by_label("Delete EM-0600-4FL").click();
     harness.run();
     harness.run();
     assert!(
