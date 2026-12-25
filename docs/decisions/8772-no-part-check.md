@@ -39,3 +39,13 @@ deletes and on `delete_model`, which are the three deletes above.
 arm of `judge_clause` that can run with no part, the Collision and
 Issues readings of that sentence, and `last_part_loss` on the three
 deletes.
+
+**Also decided, after the pre-read of head `5e7b67f1af`.** The Issues
+row peels `NO_PART` before it asks whether the refusal already says the
+rest. The refusal is the sim line alone, so a contains of the joined
+line was always false and the reason was a second note. The tilted
+plain-stock face uses a clearance above the stock (local Z 45, cut at
+29.5 on a B90 face of the 60 mm box) and the test requires the post to
+go out. Left as a note: a housing gap still appends ` Note:` after a
+sim line that has no full stop. The other open notes of that pre-read
+(a raw-stock-only delete, the MCP wording, the guide page) stay open.

@@ -1,15 +1,8 @@
-//! The verification gate's stock-sim clause, made visible: a program
-//! the material sim refuses to judge (a rotary cut, posed 3+2 moves,
-//! no stock) posts on its generator-time verdicts WITH a named
-//! "stock sim did not judge this program" line on the post result,
-//! and blocks when no generator verdict covers it. A program the sim
-//! judges against a part posts with no line. A program with no part
-//! still posts (#8772: facing plain stock is normal) and names the
-//! gouge check that did not run.
-//! Provenance: our own fixtures (the operations suite's turned bar,
-//! the tilt suite's parked pocket, the posting suite's contour); the
-//! law is the Prime Directive's "correct, or visibly refused".
-//!
+//! Stock-sim clause of the post gate: a program the sim cannot judge
+//! posts with a named line, and blocks when no generator verdict covers
+//! it. A program with no part still posts and names that the gouge
+//! check did not run (#8772).
+//! Provenance: our own fixtures; the law is "correct, or visibly refused".
 //! Gate map (M4.4): covers app::posting, app::stock_sim, sim::stock_sim, app::script.
 
 use flecs_ecs::prelude::World;
@@ -323,7 +316,7 @@ fn a_face_of_plain_stock_posts_and_names_the_missing_part_check() {
     let _ = std::fs::remove_file(&path);
 }
 
-/// #8772: a tilted face the column engine does not judge, with no part, names both lines.
+/// #8772: a B90 face of plain stock, clearance 45 and cut 29.5, still posts and names both lines.
 #[test]
 fn a_tilted_face_of_plain_stock_names_the_missing_part() {
     let world = new_world();
@@ -331,14 +324,22 @@ fn a_tilted_face_of_plain_stock_names_the_missing_part() {
     stock_at(&world, &mut history, StockShape::Box { dx: 60.0, dy: 60.0, dz: 20.0 }, Point3::ZERO);
     add_tool(&world, &mut history, "EM-0400-2FL");
     let mut params = face_params();
-    if let OpParams::Face { tilt, .. } = &mut params {
+    if let OpParams::Face { tilt, clearance_z, cut_z, .. } = &mut params {
         *tilt = Some(Tilt { basis_version: 1, a_deg: 0.0, b_deg: 90.0, origin: [0.0, 0.0, 0.0] });
+        *clearance_z = Height::fixed(45.0);
+        *cut_z = Height::fixed(29.5);
     }
     history.execute(&world, CreateOperation::new(&world, "Face1", "EM-0400-2FL", SrcRef::Stock, params).expect("create"));
     history.execute(&world, GenerateOperation::new(&world, "Face1").expect("generate"));
     mount(&world, &mut history, "tilthead.mch");
-    let line = posting::verification_report(&world).not_judged.expect("named");
+    let report = posting::verification_report(&world);
+    assert!(report.problems.is_empty(), "{:?}", report.problems);
+    let line = report.not_judged.expect("named");
     assert!(line.contains(posting::NOT_JUDGED) && line.contains(posting::NO_PART), "{line}");
+    let path = tmp_nc("tilted-plain");
+    let posted = posting::post_setup(&world, &path).expect("the tilted face posts");
+    assert!(posted.not_judged.as_deref().is_some_and(|l| l.contains(posting::NO_PART)), "{:?}", posted.not_judged);
+    let _ = std::fs::remove_file(&path);
 }
 
 /// #8772: a face 1 mm into an imported part is refused. Deleting that
