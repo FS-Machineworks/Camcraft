@@ -50,7 +50,7 @@ pub(super) fn open_band_start(
         return Ok(None);
     }
     opened.read(b.moves());
-    let paths = [flatten(c.e2, c.lead), flatten(end, c.out), arc_lane(eng, c, hop_z, &said.arcs)];
+    let paths = [flatten(c.e2, c.lead), flatten(end, c.out), arc_lane(eng, c, first, hop_z, &said.arcs)];
     let paths: Vec<&[Point2]> = paths.iter().filter(|l| !l.is_empty()).map(Vec::as_slice).collect();
     let mut planes = stock_planes(opened, p.entry_top(), p.stepdown, p.tool_diameter * 0.5, &paths, c.z);
     planes.pop();
@@ -122,13 +122,14 @@ pub(super) fn band_arm(p: &ContourParams, first: bool, after_ring: bool) -> Entr
 /// asked or none fits, and where an arc of a band above opened the lane one
 /// stepdown higher: this one then takes one stepdown off all along, though
 /// the stock at its high end stands more than a stepdown over the level.
-fn arc_lane(eng: &Engage, c: &RingCut, hop_z: f64, arcs: &[OpenedArc]) -> Vec<Point2> {
-    if c.arm != Entry3D::Arc {
-        return Vec::new();
+fn arc_lane(eng: &Engage, c: &RingCut, first: bool, hop_z: f64, arcs: &[OpenedArc]) -> Vec<Point2> {
+    let p = eng.p;
+    if band_arm(p, first, false) != Entry3D::Arc {
+        return Vec::new(); // after another ring, only a transition Arc posts one
     }
-    let step = eng.p.stepdown;
-    let first = c.lead.first().or(c.walk.first());
-    match wall_arc_fit(eng, c.e2, c.z, wall_arc_top(eng.p, &[c.z], 0, hop_z), first) {
+    let step = p.stepdown;
+    let cut = c.lead.first().or(c.walk.first());
+    match wall_arc_fit(eng, c.e2, c.z, wall_arc_top(p, &[c.z], 0, hop_z), cut) {
         Ok(arc) if !arcs.iter().any(|o| o.z - c.z <= step + 1e-6 && o.covers_wall(c.e2, &arc, c.z, step)) => vec![c.e2, arc.start],
         _ => Vec::new(),
     }
