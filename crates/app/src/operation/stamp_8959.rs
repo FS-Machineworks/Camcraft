@@ -37,12 +37,17 @@ fn applies(world: &World, setup: Option<&str>, src: &SrcRef, params: &OpParams) 
 /// The top under which the rapid law reads a lateral rapid (`stock_top_z` in
 /// `generate`), or a height over it: the highest of the op's own material, the
 /// stock that its setup starts from, and a block that the setup declares beside
-/// a carried stock (`carried_stock::judged` encloses the two). `None`: one of
-/// them has no known top.
+/// a carried stock (`carried_stock::judged` encloses the two). A setup that has
+/// no stock and takes none is read at the op's own material alone, as the law
+/// reads it. `None`: one of them has no known top, or there is none of them.
 fn judged_top(world: &World, setup: Option<&str>, src: &SrcRef) -> Option<f64> {
     use crate::setup_stock::{effective_stock_aabb, has_declared_stock, uses_carried_stock};
-    let mut tops = vec![effective_stock_aabb(world, setup)?.max.z];
-    if uses_carried_stock(world, setup) && has_declared_stock(world, setup) {
+    let carried = uses_carried_stock(world, setup);
+    let mut tops = Vec::new();
+    if carried || crate::setup::stock_entity(world, setup).is_some() {
+        tops.push(effective_stock_aabb(world, setup)?.max.z);
+    }
+    if carried && has_declared_stock(world, setup) {
         tops.push(crate::model::stock_world_aabb_for(world, setup)?.max.z);
     }
     match src {
@@ -54,7 +59,7 @@ fn judged_top(world: &World, setup: Option<&str>, src: &SrcRef) -> Option<f64> {
             }
         }
     }
-    tops.iter().all(|z| z.is_finite()).then(|| tops.into_iter().fold(f64::NEG_INFINITY, f64::max))
+    tops.iter().all(|z| z.is_finite()).then(|| tops.into_iter().reduce(f64::max)).flatten()
 }
 
 /// The top of one source entity, as `material::named_material` reads it.
@@ -162,7 +167,8 @@ mod tests {
         add_mill(&world, &mut h);
         h.execute(&world, ImportModel::from_mesh("boss", cube(Point3::new(-5.0, -5.0, 0.0), Point3::new(5.0, 5.0, 20.0))));
         let boss = SrcRef::Entity("boss".into());
-        assert!(salted_on(&world, None, &boss, &drill(30.0, Some(25.0))), "no stock, so no known top: stale");
+        assert!(salted_on(&world, None, &boss, &drill(30.0, Some(12.0))), "no stock, under the part: stale");
+        assert!(!salted_on(&world, None, &boss, &drill(30.0, Some(25.0))), "no stock, over the part: kept");
         set_block(&world, &mut h, 10.0);
         assert!(salted_on(&world, None, &boss, &drill(30.0, Some(12.0))), "over the stock, under the part: stale");
         assert!(!salted_on(&world, None, &boss, &drill(30.0, Some(20.0))), "at the part top: kept");
