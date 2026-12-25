@@ -85,13 +85,13 @@ fn save(path: &Path, tools: Vec<LibraryTool>) -> Result<(), String> {
 }
 
 /// `name`, or the first "name (2)", "name (3)"... that `tools` does not hold.
-#[must_use]
-pub fn free_name(tools: &[LibraryTool], name: &str) -> String {
+pub fn free_name(tools: &[LibraryTool], name: &str) -> Result<String, String> {
     let taken = |n: &str| tools.iter().any(|t| t.name == n);
     if !taken(name) {
-        return name.to_owned();
+        return Ok(name.to_owned());
     }
-    (2..10_000).map(|k| format!("{name} ({k})")).find(|n| !taken(n)).unwrap_or_else(|| name.to_owned())
+    // A name twice would make the whole file unreadable.
+    (2..10_000).map(|k| format!("{name} ({k})")).find(|n| !taken(n)).ok_or_else(|| format!("My tools has no free name for another '{name}'"))
 }
 
 /// Put a copy of the document's tool `name` into the file. A name that the
@@ -111,7 +111,7 @@ pub fn add_tool(name: &str, tool: Tool, path: &Path) -> Result<String, String> {
 /// Put `tool` into the file under a free name, as [`add_from`] does.
 pub fn add(mut tool: LibraryTool, path: &Path) -> Result<String, String> {
     let mut tools = load(path)?;
-    tool.name = free_name(&tools, &tool.name);
+    tool.name = free_name(&tools, &tool.name)?;
     let name = tool.name.clone();
     tools.push(tool);
     save(path, tools)?;
@@ -188,5 +188,15 @@ mod tests {
         assert!(add_tool("BN-0600", shipped("BN-0600"), &path).is_err_and(|why| why.contains("my-tools")));
         assert_eq!(std::fs::read_to_string(&path).ok().as_deref(), Some("{ not a library"));
         let _ = std::fs::remove_dir_all(&folder);
+    }
+
+    #[test]
+    fn a_name_without_a_free_number_is_refused_not_given_twice() {
+        let one = shipped("EM-0600-4FL");
+        let names = std::iter::once("X".to_owned()).chain((2..10_000).map(|k| format!("X ({k})")));
+        let mut tools: Vec<LibraryTool> = names.map(|n| LibraryTool::bare(&n, one.clone())).collect();
+        assert!(free_name(&tools, "X").is_err_and(|why| why.contains("'X'")));
+        tools.pop();
+        assert_eq!(free_name(&tools, "X").as_deref(), Ok("X (9999)"));
     }
 }
