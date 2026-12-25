@@ -5,11 +5,12 @@ most 0.1 mm is judged by the carried-fixture gate with its real faces instead of
 the box round it, on a stock with continuous history. The recorded error only
 chooses the judge: at or below the limit the mesh judgement reads; above it,
 unknown, or on a stock without continuous history (#8467's second review) the
-box verdict stands, and the refusal then says that the box was judged, the
-recorded error or the stock, and what helps: a larger facet budget and a new
-import, or a finer export from the CAD system. The limit is the constant
+box verdict stands, and the refusal then says that the box was judged - the
+recorded error, the stock, or a mesh that refuses to run to its end - and what
+helps: a larger facet budget and a new import, or a finer export from the CAD
+system. The limit is the constant
 `MESH_JUDGE_MAX_CHORD` (0.1) in
-`crates/app/src/fixture_carried.rs`. Every line of the mesh judgement and every
+`crates/app/src/fixture_carried/mod.rs`. Every line of the mesh judgement and every
 rectangle trim keeps `CARRIED_CONTACT_TOL` (0.01 mm): the error never widens a
 contact allowance.
 
@@ -60,7 +61,7 @@ judge, and a wall that reaches no column line is not seen - the gate was empty
 at a 0.1 mm recorded error, while `main` refuses it (its code keeps the box for
 each recorded error). One rule closes the class: a fixture with a recorded
 error keeps the box on a stock without continuous history (`has_continuous_history`
-false inside the box branch of `fixture_depth`). A stock with history still
+false inside the box branch of `fixture_judge`). A stock with history still
 judges the real faces at the recorded error - the review's flipped-hat probe
 refuses a wall from 0.025 mm. The no-error column of the review's table is the
 same hole on `main` today (#8503, its own issue); this PR did not change it - the port below closes it.
@@ -115,12 +116,12 @@ fixes them in one commit.
   ends at its size on `main` again, and the new tests moved out of
   `carried_fixture_shape.rs` into three files of their own, each wired
   through the `files_c` test root: `carried_fixture_mesh_error.rs` (the
-  flipped-hat verdicts and the refusal advice, 312 lines),
+  flipped-hat verdicts and the refusal advice, 337 lines),
   `carried_fixture_mesh_judged_warning.rs` (the warning and its two
   channels, 305 lines) and `carried_fixture_mesh_open_stock.rs` (the
-  source-only stock world, 335 lines). The three files hold the 10 tests
+  source-only stock world, 361 lines). The three files hold the 11 tests
   together, and each is rustfmt-clean. The new module is 58 lines and
-  `posting.rs` ends at exactly 1508 lines again (4 lines added and 4
+  `posting.rs` ends at exactly 1561 lines again (4 lines added and 4
   removed against `main`: no growth). Each file sits at or under the
   "about 400" range - 110 of the 1580 app test files on `main` are already
   over 400 lines, and the law bars growth, not a first file at the seam.
