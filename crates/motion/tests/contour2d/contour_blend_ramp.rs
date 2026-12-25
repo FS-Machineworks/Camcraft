@@ -124,6 +124,11 @@ pub(super) fn assert_one_stepdown(t: &Toolpath, case: &str) {
     assert_one_stepdown_under(t, 0.0, case);
 }
 
+/// The depth of [`deepest_feed`] alone, for another stepdown.
+pub(super) fn deepest_under(t: &Toolpath, carried: f64) -> f64 {
+    deepest_feed(t, carried).0
+}
+
 /// [`assert_one_stepdown`] with stock carried `carried` mm over Top Z.
 pub(super) fn assert_one_stepdown_under(t: &Toolpath, carried: f64, case: &str) {
     let (deep, m) = deepest_feed(t, carried);

@@ -74,6 +74,20 @@ fn under_carried_stock_the_first_level_is_top_z() {
     assert!(way_cut(&p, &[], a, e, 32.5));
 }
 
+/// Raw stock that is at most one stepdown over the feed needs no earlier cut,
+/// on each level (PR #9064): each value that states the stock counts.
+#[test]
+fn raw_stock_of_one_stepdown_needs_no_earlier_cut() {
+    let (a, e) = (Point2::new(0.0, 0.0), Point2::new(5.0, 0.0));
+    for (stock, material) in [(0.5, 0.5), (0.5, 0.0), (0.2, 0.5)] {
+        let mut p = params();
+        p.links.approach.stock_top = Some(p.top_z + stock);
+        p.links.approach.material_top = Some(p.top_z + material);
+        assert!(way_cut(&p, &[], a, e, 33.0), "{stock}, {material}: 4 mm of stock at Z 33");
+        assert!(!way_cut(&p, &[], a, e, 32.9), "{stock}, {material}: 4.1 mm of stock at Z 32.9");
+    }
+}
+
 /// The path's first level is never under the level that the law lets pass.
 #[test]
 fn the_first_level_agrees_with_the_cut_levels() {
