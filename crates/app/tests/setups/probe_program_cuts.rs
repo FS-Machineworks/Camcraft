@@ -224,7 +224,7 @@ fn a_tilted_cut_in_the_same_hold_is_refused_by_name() {
 /// nothing is left.
 #[test]
 fn a_rest_pocket_cuts_the_new_block_and_not_the_cleared_one() {
-    use camcraft_app::operation::{Entry3D, Links, PocketStrategy};
+    use camcraft_app::{links::Links, machining2d::PocketStrategy, machining3d::Entry3D};
     let pocket = |rest_rough| OpParams::Pocket3D {
         pass_start: Default::default(), links: Links::ROUGH3D, stepover: 4.0, stock_to_leave: 0.0,
         clearance_z: Height::fixed(45.0), retract_z: Some(Height::fixed(22.0)), top_z: Height::fixed(20.0), bottom_z: Height::fixed(10.0),
