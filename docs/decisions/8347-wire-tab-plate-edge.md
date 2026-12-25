@@ -27,6 +27,15 @@ counts as plate of the cut, and a separate piece of material is not part of
 the comparison: an island beside the cut holds nothing and refuses nothing.
 The rule guards the steel that is counted and the piece that is judged.
 
+The reach a piece grows to be read as standing against the kerf is ten
+units of the grid of `geo2d` (its `SCALE` is 1e6). One grid unit was the
+first choice and it failed: on a turned edge the rounding of the boolean
+can remove the overlap, and the split then goes unseen (the BLOCKER of the
+review of #8968 at head `580b9711`). A reach that is too large is on the
+safe side: it can only refuse an island that stands nearer than the reach
+to the kerf. The pins of #8968 record both sides: the turned split bars
+are refused at every angle, and a turned separate island holds.
+
 A second check stays from the first version of this fix (worker-6): the
 punch must hang on some steel that is more than one kerf width (`2 x` the
 widest pass's kerf offset) from the stock's edge and from the whole kerf. It
@@ -85,6 +94,21 @@ counts.
 - The cut-off's later moves change the verdict only through the hull. A
   generated cut-off crosses the tab inside the main cut's hull, so the law
   reads the same with the main cut's kerf alone.
+- *A die-opening model wider than the stock.* Its edge then lies exactly on
+  the outer edge of the kerf, and on a turned part the grid rounding can
+  leave a strip of about one grid unit that joins the cut-off end to the
+  rest. The law reads one piece, and the split is not refused (#9035). The
+  probe of the review of #8968: opening 10 x 10 mm, bar 9.4 to 9.98 mm
+  wide, 45 turned angles - 316 of 1080 cuts held at head `580b9711`, 310
+  with the reach of `1e-5`, and 0 with the opening clipped to the stock.
+  The cause is the join of model and stock, not the touch test, and the
+  probe was not repeated on `main`.
+- *A model with several bodies puts every body in `part`*, also one that an
+  earlier cut already freed. Such a body that stands exactly one kerf
+  width from the new cut touches the kerf, carries product, and is judged
+  itself: `HeldByCutOffSteel` can then refuse a good cut. It fails safe,
+  and the fix is a `part` that holds one body. This line is from the
+  review pre-read of #8968 (tank-tnancy); it was not run.
 
 **Considered and dropped.** (1) Treat only the largest piece as the clamped
 plate: wrong where the kerf splits the plate frame in two clamped halves.

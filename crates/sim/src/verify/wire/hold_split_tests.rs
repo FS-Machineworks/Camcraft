@@ -151,3 +151,54 @@ fn a_separate_island_beside_the_cut_is_not_plate_steel_of_the_cut() {
     let bar = rect(-6.25, -5.2, 20.0, 5.2).union(&rect(30.0, -15.0, 50.0, 15.0)).expect("bar and island");
     assert_split(&tab_on_the_left(&bar), "a true split beside an island");
 }
+
+/// rock-mk's BLOCKER on `580b9711` (review 6509197255): with a reach of
+/// one grid unit of the polygon library, `stands_at_kerf` reads "no" for
+/// the cut-off part of a turned bar - the rounding removes the kerf
+/// overlap, `apart` stays 0 and the split goes unseen. The whole fixture
+/// of `tab_on_the_left` turns by the same angle: start, path, tab, part
+/// and stock, on the bar of #8347. Every angle is refused; with a reach
+/// of one grid unit the turned angles are not. One turned island row
+/// keeps the other side: a separate island is not steel of this cut,
+/// turned or not, and it holds.
+#[test]
+fn a_turned_split_bar_is_refused_and_a_turned_island_holds() {
+    fn turn(x: f64, y: f64, deg: f64) -> Point2 {
+        let a = deg.to_radians();
+        Point2::new(x * a.cos() - y * a.sin(), x * a.sin() + y * a.cos())
+    }
+    fn turn_pts(pts: &[(f64, f64)], deg: f64) -> Vec<(f64, f64)> {
+        pts.iter().map(|&(x, y)| { let p = turn(x, y, deg); (p.x, p.y) }).collect()
+    }
+    fn turned(r: &Region, deg: f64) -> Region {
+        let loops = r.loops().iter()
+            .map(|l| Loop::new(l.points().iter().map(|p| turn(p.x, p.y, deg)).collect()).expect("loop"))
+            .collect();
+        Region::new(loops).expect("region")
+    }
+    let stock = rect(-15.0, -5.1, 20.0, 5.1);
+    let main = [(-P, 3.0), (-P, 1.0), (-P, 3.0), (-P, P), (P, P), (P, -P), (-P, -P), (-P, -1.0)];
+    for &deg in &[0.0, 7.0, 21.0, 159.0, 173.0] {
+        let start = turn(-8.0, 3.0, deg);
+        let v = tabbed_punch(
+            (start.x, start.y),
+            &turn_pts(&main, deg),
+            &turn_pts(&[(-P, 1.0)], deg),
+            &turned(&square(5.0), deg),
+            &turned(&stock, deg),
+        );
+        assert_split(&v, &format!("the bar of #8347 turned by {deg} degrees"));
+    }
+    let island = rect(20.0, -15.0, 24.0, 15.0);
+    let two = square(15.0).union(&island).expect("two islands");
+    let main = [(-P, 0.0), (-P, P), (P, P), (P, 1.0), (P, P), (-P, P), (-P, -P), (P, -P), (P, -1.0)];
+    let start = turn(-8.0, 0.0, 7.0);
+    let v = tabbed_punch(
+        (start.x, start.y),
+        &turn_pts(&main, 7.0),
+        &turn_pts(&[(P, 1.0)], 7.0),
+        &turned(&square(5.0), 7.0),
+        &turned(&two, 7.0),
+    );
+    assert_held(&v, "a small island beside a tabbed punch cut, turned by 7 degrees");
+}

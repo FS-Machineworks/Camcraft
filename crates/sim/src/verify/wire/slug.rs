@@ -98,19 +98,13 @@ enum Weak {
     Thin,
 }
 
-/// Judge the plate steel `held` that a product-carrying piece hangs on
-/// (#8347). The law cannot see the clamps. Only the plate steel the kerf
-/// touches is judged (#8968): the piece the main cut splits off stands
-/// against the kerf ([`stands_at_kerf`]), and a separate island beside
-/// the cut never touches it, so it is not steel of this cut. The touched
-/// steel apart from
-/// `held` must be greater by more than the kerf itself takes: at less,
-/// the side of the lead-in would decide it.
-///
 /// `TOUCH` is the reach a piece grows to be read as standing against the
-/// kerf; it is far below any real steel width and above the boolean's
-/// rounding.
-const TOUCH: f64 = 1e-6;
+/// kerf. It is ten units of the grid of `geo2d` (its `SCALE` is 1e6), and
+/// far below any real steel width. With one grid unit the rounding of a
+/// boolean on a turned edge could remove the overlap, and the split went
+/// unseen (#8968). A reach that is too large is on the safe side: it can
+/// only refuse an island that stands nearer than the reach to the kerf.
+const TOUCH: f64 = 1e-5;
 
 /// A piece stands against the kerf when the piece grown by `TOUCH`
 /// overlaps the kerf (#8968): only steel that stands against the kerf is
@@ -121,6 +115,14 @@ fn stands_at_kerf(piece: &Region, kerf: &Region) -> Result<bool, String> {
     Ok(piece.offset(TOUCH).map_err(e)?.intersect(kerf).map_err(e)?.area() > 0.0)
 }
 
+/// Judge the plate steel `held` that a product-carrying piece hangs on
+/// (#8347). The law cannot see the clamps. Only the plate steel the kerf
+/// touches is judged (#8968): the piece the main cut splits off stands
+/// against the kerf ([`stands_at_kerf`]), and a separate island beside
+/// the cut never touches it, so it is not steel of this cut. The steel
+/// `held` must be greater than the touched steel apart from it, by more
+/// than the kerf itself takes: at less, the side of the lead-in would
+/// decide it.
 fn weak(held: &Region, plate: &Region, kerf: &Region, taken: f64, firm: Option<&Region>) -> Result<Option<Weak>, String> {
     let e = |e: crate::geo2d::GeoError| e.to_string();
     let mut apart = 0.0;
