@@ -58,36 +58,12 @@ pub(crate) fn apply(state: &mut State, picked: Picked) {
     }
 }
 
-/// The page mirrors the stored operation again (a document or a page change,
-/// or a landed hole or tab pick, #5319, which keeps the picks armed).
-///
-/// A draft with typing that is not applied (it differs from the values that
-/// its page mirrored, `OpUi::typed`) is parked when the page mirrors again,
-/// also when it was left through a page that is not an operation page (the
-/// page does not mirror there, so the draft can be older than the document).
-/// It comes back with its page
-/// only while the stored operation still equals what it mirrored
-/// (`OpUi::over`); a document that moved meanwhile (an undo, a command from
-/// outside) shows the stored values. A draft without typing is never parked,
-/// whatever the document did.
+/// A landed hole (or tab, #5319) pick re-mirrors the same page; the
+/// picks stay armed there so the next click picks the next one.
 pub(crate) fn remirror(state: &mut State, name: &str, op: &camcraft_app::schema::Operation) {
-    let mut parked = std::mem::take(&mut state.op_ui.parked);
-    let left = state.op_ui.name.clone();
-    if !left.is_empty() && state.op_ui.typed() {
-        parked.insert(left, Box::new(state.op_ui.clone()));
-    }
-    let world = &state.world;
-    parked.retain(|n, _| model::find_by_name(world, n).is_some());
     let armed = if state.op_ui.name == name { state.op_ui.picks } else { Default::default() };
     state.op_ui = OpUi::from_op(name, op);
     state.op_ui.picks = armed;
-    if let Some(draft) = parked.remove(name)
-        && draft.over(op)
-    {
-        state.op_ui.params = draft.params;
-        state.op_ui.area = draft.area;
-    }
-    state.op_ui.parked = parked;
 }
 
 /// Does this draft keep a hole list that a pick can edit?

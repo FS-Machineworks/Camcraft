@@ -202,11 +202,6 @@ pub struct OpUi {
     pub start_exit_pick: Option<crate::start_exit_pick::StartExitRole>,
     /// #6098 / #5319: the armed op-page picks (Pick holes, Pick tabs).
     pub picks: crate::op_picks::OpPicks,
-    /// The drafts with typing that is not applied, of the pages that were
-    /// left for this one, by operation name. A draft comes back with its
-    /// page while the stored operation is still the one that it mirrored
-    /// (`OpUi::over`).
-    pub parked: std::collections::HashMap<String, Box<OpUi>>,
     /// What the page mirrored from the stored operation (`from_op`): the
     /// values that the draft was typed over. The draft is the user's own
     /// typing only where it differs from these, never where it differs from
@@ -226,7 +221,6 @@ impl Default for OpUi {
             area: AreaControls::default(),
             start_exit_pick: None,
             picks: Default::default(),
-            parked: Default::default(),
             mirrored: (operation::seed_params(operation::OpType::Face.ordinal()), AreaControls::default()),
             // #6887: the draft is the app seed itself, never a copy of it.
             // The hand-kept facing literal that stood here drifted from
@@ -264,7 +258,6 @@ impl OpUi {
             area: op.area.clone(),
             start_exit_pick: None,
             picks: Default::default(),
-            parked: Default::default(),
             mirrored: (op.params.clone(), op.area.clone()),
         }
     }

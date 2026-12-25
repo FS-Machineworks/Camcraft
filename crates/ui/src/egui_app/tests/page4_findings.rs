@@ -1,9 +1,9 @@
 //! Issues rows and their buttons, each with the road that it walks: a button
-//! elsewhere takes away no edit that is not applied; Show move in a view that
+//! that opens another operation says that it drops the edits that are not applied; Show move in a view that
 //! does not draw the path; a chip load refusal beside an advisory finding;
 //! what the simulation leaves out; a dependency row for an operation that
 //! never generated.
-//! Gate map: covers ui::hole_pick (remirror), ui::egui_app::issues_card (apply,
+//! Gate map: covers ui::state_sync (generate_operation), ui::egui_app::issues_card (apply, rows,
 //! op_rows, suppressed_rows) and ui::play_precalc (skipped_note).
 //! Provenance: our own tests; no HSMWorks material involved.
 
@@ -33,53 +33,6 @@ fn type_a_plunge_feed(state: &mut crate::state::State, feed: f64) {
 
 fn plunge_feed(params: &OpParams) -> f64 {
     if let OpParams::Contour { plunge_feed, .. } = params { *plunge_feed } else { f64::NAN }
-}
-
-/// A button in Issues that opens another operation does not take
-/// away the edit that the page of this one holds. Any door that moves the
-/// page does the same: the draft is parked, and comes back with the page.
-#[test]
-fn show_move_on_another_operation_keeps_the_edit_that_is_not_applied() {
-    let mut shell = two_operations();
-    let st = &mut shell.state;
-    type_a_plunge_feed(st, 777.0);
-    let stored = {
-        let e = model::find_by_name(&st.world, "Contour1").expect("op");
-        plunge_feed(&model::operation_of(&st.world, &e).expect("op").params)
-    };
-    assert!((stored - 777.0).abs() > 1e-9, "the edit is not applied");
-    crate::egui_app::issues_card::apply(st, Fix::ShowMove("Contour1 Copy".into(), 0));
-    st.drain_actions();
-    st.sync_ops_ui();
-    assert_eq!(st.op_ui.name, "Contour1 Copy", "the page moved");
-    crate::actions::target(st, UiTarget::Operation("Contour1".into()));
-    st.sync_ops_ui();
-    assert_eq!(st.op_ui.name, "Contour1");
-    assert!((plunge_feed(&st.op_ui.params) - 777.0).abs() < 1e-9, "the edit is still there: {}", plunge_feed(&st.op_ui.params));
-}
-
-/// The parked edit is only given back over the operation that it was typed
-/// over: when the stored operation changed meanwhile, the page shows what is
-/// stored.
-#[test]
-fn a_parked_edit_is_dropped_when_the_stored_operation_changed() {
-    let mut shell = two_operations();
-    let st = &mut shell.state;
-    type_a_plunge_feed(st, 777.0);
-    crate::actions::target(st, UiTarget::Operation("Contour1 Copy".into()));
-    st.sync_ops_ui();
-    let mut params = {
-        let e = model::find_by_name(&st.world, "Contour1").expect("op");
-        model::operation_of(&st.world, &e).expect("op").params
-    };
-    if let OpParams::Contour { plunge_feed, .. } = &mut params {
-        *plunge_feed = 123.0;
-    }
-    st.pending.push_back(CommandKind::EditOperationParams { name: "Contour1".into(), params });
-    st.drain_actions();
-    crate::actions::target(st, UiTarget::Operation("Contour1".into()));
-    st.sync_ops_ui();
-    assert!((plunge_feed(&st.op_ui.params) - 123.0).abs() < 1e-9, "{}", plunge_feed(&st.op_ui.params));
 }
 
 /// Show move turns on the eye of the path and of its setup, so
@@ -293,40 +246,6 @@ fn an_undo_in_another_tab_leaves_the_page_of_this_tab_alone() {
     assert!((plunge_feed(&st.op_ui.params) - 123.0).abs() < 1e-9 && (before - 123.0).abs() > 1e-9);
 }
 
-/// A typed edit that is left through a page that is not an operation page
-/// comes back with its page, also when another operation was undone.
-#[test]
-fn a_typed_edit_comes_back_after_an_undo_of_another_operation() {
-    let mut shell = two_operations();
-    let st = &mut shell.state;
-    let copy_before = feed_of(st, "Contour1 Copy");
-    let mut params = {
-        let e = model::find_by_name(&st.world, "Contour1 Copy").expect("op");
-        model::operation_of(&st.world, &e).expect("op").params
-    };
-    if let OpParams::Contour { plunge_feed, .. } = &mut params {
-        *plunge_feed = 44.0;
-    }
-    step(st, CommandKind::EditOperationParams { name: "Contour1 Copy".into(), params });
-    type_a_plunge_feed(st, 777.0);
-    open(st, UiTarget::Stock);
-    step(st, CommandKind::Undo);
-    assert!((feed_of(st, "Contour1 Copy") - copy_before).abs() < 1e-9, "the other operation was undone");
-    open(st, UiTarget::Operation("Contour1".into()));
-    assert!((plunge_feed(&st.op_ui.params) - 777.0).abs() < 1e-9, "{}", plunge_feed(&st.op_ui.params));
-}
-
-/// The same for the Boundary group (the area of the draft).
-#[test]
-fn a_typed_boundary_edit_comes_back_the_same_way() {
-    let mut shell = two_operations();
-    let st = &mut shell.state;
-    st.op_ui.area.offset = 2.5;
-    open(st, UiTarget::Stock);
-    open(st, UiTarget::Operation("Contour1".into()));
-    assert!((st.op_ui.area.offset - 2.5).abs() < 1e-9, "{}", st.op_ui.area.offset);
-}
-
 /// A typed edit over an operation that was then undone is dropped: the page
 /// shows what is stored.
 #[test]
@@ -376,4 +295,19 @@ fn an_old_rest_pocket_draft_gives_no_issues_row() {
     }
     step(st, CommandKind::EditOperationParams { name: "P1".into(), params });
     assert!(!adaptive(st), "the draft is over an operation that changed");
+}
+
+/// A button in Issues that opens another operation drops the edits of this
+/// page that are not applied (as a tree click does), and the line says so.
+#[test]
+fn a_button_that_opens_another_operation_says_that_it_drops_the_edits() {
+    let mut shell = two_operations();
+    let st = &mut shell.state;
+    type_a_plunge_feed(st, 777.0);
+    crate::egui_app::issues_card::apply(st, Fix::Open("Contour1 Copy".into()));
+    assert_eq!(*st.status, "Contour1: the edits that were not applied are dropped");
+    let mut shell = two_operations();
+    let st = &mut shell.state;
+    crate::egui_app::issues_card::apply(st, Fix::Open("Contour1 Copy".into()));
+    assert!(!st.status.contains("dropped"), "nothing was typed: {}", st.status);
 }
