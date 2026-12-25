@@ -145,5 +145,7 @@ fn a_helix_clears_the_floor_by_its_flat_circle_only() {
         largest(&walls, &b.finish(), R).0
     };
     assert!(read(false) > 170.0, "{}", read(false));
-    assert_eq!(read(true), 0.0);
+    // At its end the tool rubs the wall of the hole: 2 * 4.7 degrees, by the
+    // law of cosines for circles of 2.9 + 3.005 and 3.01 mm.
+    assert!(read(true) < 10.0, "{}", read(true));
 }

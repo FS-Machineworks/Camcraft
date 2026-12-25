@@ -19,7 +19,8 @@ use crate::geometry::Point3;
 
 /// How far (mm) outside the rim the points stand: thinner material than this
 /// is rounding and no cut. A wall that the tool only rubs reads a few degrees
-/// (3.3 for a radius of 3 mm), so the reading errs to the high side.
+/// (3.3 on a straight wall for a radius of 3 mm, more in a tight inside
+/// arc), so the reading errs to the high side.
 const OUT: f64 = 0.01;
 /// The points on the front half of the rim: half a degree each.
 const RIM: usize = 360;
@@ -116,7 +117,9 @@ pub(crate) fn largest(walls: &Region, path: &Toolpath, r: f64) -> (f64, Point2) 
             bore = Some((a.center, (m.from.x - a.center.x).hypot(m.from.y - a.center.y)));
         } else if planar && !bore.is_some_and(|b| closes(m, b)) {
             bore = None;
-            let near: Vec<Track> = cleared.iter().filter(|c| c.0 <= z + SAME_Z).map(|c| c.1).collect();
+            // Only a cut that comes near to some part of this move matters.
+            let (mid, wide) = (track.at(0.5).0, 0.5 * track.len() + reach(r));
+            let near: Vec<Track> = cleared.iter().filter(|c| c.0 <= z + SAME_Z && c.1.distance(mid) < wide).map(|c| c.1).collect();
             let (deg, at) = one(walls, &near, &track, r);
             if deg > worst.0 {
                 worst = (deg, at);
@@ -136,6 +139,12 @@ fn closes(m: &Move, (c, rad): (Point2, f64)) -> bool {
     m.segments3(0.001).iter().all(|(a, b): &(Point3, Point3)| on(a.x, a.y) && on(0.5 * (a.x + b.x), 0.5 * (a.y + b.y)) && on(b.x, b.y))
 }
 
+/// The distance from the tool centre within which a cut can clear a point of
+/// the rim.
+fn reach(r: f64) -> f64 {
+    2.0 * r + 2.0 * OUT
+}
+
 /// The largest contact angle of one move after the cuts `before`.
 fn one(walls: &Region, before: &[Track], track: &Track, r: f64) -> (f64, Point2) {
     let len = track.len();
@@ -148,9 +157,9 @@ fn one(walls: &Region, before: &[Track], track: &Track, r: f64) -> (f64, Point2)
     let ends = ENDS.iter().filter(|e| **e < len).flat_map(|e| [e / len, 1.0 - e / len]);
     for t in even.chain(ends) {
         let (p, ahead) = track.at(t);
-        let reach = 2.0 * r + 2.0 * OUT;
-        let mut near: Vec<Track> = before.iter().filter(|b| b.distance(p) < reach).copied().collect();
-        near.push(track.until(t));
+        // The newest cut first: it clears the most points.
+        let mut near = vec![track.until(t)];
+        near.extend(before.iter().rev().filter(|b| b.distance(p) < reach(r)));
         let (mut run, mut most) = (0usize, 0usize);
         for k in 0..RIM {
             let a = ahead - FRAC_PI_2 + PI * (k as f64 + 0.5) / RIM as f64;
