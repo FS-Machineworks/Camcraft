@@ -7,9 +7,10 @@
    body. The block names the part only when that body has a share of the carried
    box: it lies in it, or it stands out of it. Else the carried box is read, and it
    names no part when the document has several bodies.
-2. **Each other body in the carried box asks.** The block can name the wrong one of
-   two bodies in the box. The places go along with the named one. The move of the
-   other one takes nothing along, and asks for a check (`LOOSE`).
+2. **Each body in the carried box asks when there are two or more.** The block can
+   name the wrong one of them. The places go along with the named one, and its move
+   asks for a check too (`LOOSE`). The move of another one takes nothing along, and
+   asks. A paste asks after a move of the same bodies.
 3. **A tagged body whose solid is in a box stock asks**, also when a body with no
    tag lies in that box. A paste reads the same bodies.
 
@@ -35,9 +36,17 @@ the block or against it.
 - **A block made from a tagged body stays unknown**, wherever that body stands.
 
 **Cost.** One confirmation for each operation on the box when a fixture that sinks
-into the block moves, or a second body in the carried box.
+into the block moves, or one of several bodies in the carried box. The user confirms
+also when the block names the correct one.
+
+**A turned setup.** The setup turns the part and no fixture. A tagged body can be
+the part, so it is read at its own place and as the setup turns the part. So a
+riser that stands clear of the block can ask too. This is the safe side: to read
+only its own place can miss a tagged part.
 
 **Dropped.**
+- To ask nothing when the named body moves: a Slot on a 20 mm stock went 45 mm along
+  with the wrong body, out of the carried stock, and posted.
 - To ask for each tagged body whose box meets the block: each move of an imported
   vise would hold each operation on the stock.
 - To read each block on the way of the carry (Setup2 for an operation in Setup3):

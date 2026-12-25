@@ -10,7 +10,7 @@
 //! carry, so a new fixture command cannot forget it. Provenance: our own
 //! fixture and setup frame laws.
 
-use flecs_ecs::prelude::{Entity, World};
+use flecs_ecs::prelude::World;
 
 use super::in_block::{has_share, lies_in, sinks_in};
 use super::{Changes, source_profiles};
@@ -139,6 +139,12 @@ fn carried_stock(world: &World, setup: Option<&str>) -> Option<String> {
     crate::setup::stock_entity(world, Some(&origin)).map(|_| crate::setup::stock_entity_name(world, Some(&origin)))
 }
 
+/// The bodies without a tag that have a share of the stock.
+fn parts_with_share(world: &World, stock: &str) -> Vec<String> {
+    let parts = model::model_entities(world).into_iter().filter(|(_, e)| !model::is_fixture(world, e));
+    parts.map(|(n, _)| n).filter(|n| shares(world, n, stock)).collect()
+}
+
 fn shares(world: &World, body: &str, stock: &str) -> bool {
     model::find_by_name(world, body).zip(model::find_by_name(world, stock)).is_some_and(|(e, block)| has_share(world, &e, stock, &block))
 }
@@ -210,9 +216,9 @@ pub(super) struct Lay {
     stocks: Vec<StockNow>,
     /// The bodies that are in these stocks.
     held: Vec<String>,
-    /// The tagged bodies that can be the part of these stocks, and where each
-    /// one lay ([`stocks_of`]).
-    tagged: Vec<(String, Option<Location>)>,
+    /// The other bodies whose move asks, and where each one lay: the tagged ones
+    /// of [`stocks_of`], and those in the carried box ([`cuts_unnamed`]).
+    others: Vec<(String, Option<Location>)>,
 }
 
 /// A stock by its name, its shape and its place.
@@ -251,12 +257,15 @@ impl Lay {
         let held = names.iter().filter(|n| in_stocks(world, n, &stocks)).cloned().collect();
         let at = |n: String| { let at = lies(world, &n); (n, at) };
         let fixtures = model::model_entities(world).into_iter().filter(|(_, e)| model::is_fixture(world, e));
-        let tagged = fixtures.filter(|(n, _)| stocks.iter().any(|(stock, ..)| sunk(world, n, stock))).map(|(n, _)| at(n)).collect();
-        Self { bodies: names.into_iter().map(at).collect(), stocks, held, tagged }
+        let mut others: Vec<_> = fixtures.filter(|(n, _)| stocks.iter().any(|(stock, ..)| sunk(world, n, stock))).map(|(n, _)| at(n)).collect();
+        if op.src == SrcRef::Stock && let Some(carried) = carried_stock(world, op.setup.as_deref()).filter(|n| names_none(world, n)) {
+            others.extend(parts_with_share(world, &carried).into_iter().map(at));
+        }
+        Self { bodies: names.into_iter().map(at).collect(), stocks, held, others }
     }
 
     pub(super) fn moved(&self, world: &World) -> bool {
-        self.bodies.iter().chain(&self.tagged).any(|(name, at)| lies(world, name) != *at)
+        self.bodies.iter().chain(&self.others).any(|(name, at)| lies(world, name) != *at)
     }
 
     /// Whether the operation can cut a different body where it goes, and no
@@ -334,11 +343,12 @@ pub(super) fn cuts(world: &World, op: &Operation, body: &str, stocks: &[String])
 
 /// Whether the operation cuts one of `stocks` ([`unnamed_stocks`]), and no other
 /// stock under it names its part. A block of the setup can name the wrong one of
-/// the bodies in the carried box (#8952). So a body that has a share of that box,
-/// and whose move takes nothing along, asks too.
+/// the bodies in the carried box (#8952). So the move of each of them asks, also
+/// when the places go along with it.
 pub(super) fn cuts_unnamed(world: &World, op: &Operation, stocks: &[String], goes_along: bool) -> bool {
-    let in_carried = || op.src == SrcRef::Stock && carried_stock(world, op.setup.as_deref()).is_some_and(|n| stocks.contains(&n));
-    naming_sources(world, op).iter().any(|n| stocks.contains(n)) || (!goes_along && in_carried())
+    let carried = || carried_stock(world, op.setup.as_deref()).filter(|n| op.src == SrcRef::Stock && stocks.contains(n));
+    naming_sources(world, op).iter().any(|n| stocks.contains(n))
+        || carried().is_some_and(|n| !goes_along || parts_with_share(world, &n).len() > 1)
 }
 
 /// The stocks that the fixture `body` can be the part of. A vise or a clamp that
@@ -356,17 +366,16 @@ pub(super) fn stocks_of(world: &World, body: &str) -> Vec<String> {
 /// a block, so the places on it stay behind. A body away from the block is not
 /// its part while a different one is there.
 pub(super) fn unnamed_stocks(world: &World, body: &str) -> Vec<String> {
-    let parts: Vec<_> = model::model_entities(world).into_iter().filter(|(_, e)| !model::is_fixture(world, e)).collect();
-    let can_be = |name: &str, stock: &Entity| match part_in(world, name) {
+    let can_be = |name: &str| match part_in(world, name) {
         Part::One(_) => false,
         Part::Unknown(list) if !list.is_empty() => list.iter().any(|n| n == body),
         Part::Unknown(_) => {
-            let there: Vec<_> = parts.iter().filter(|(_, e)| has_share(world, e, name, stock)).map(|(n, _)| n).collect();
-            there.is_empty() || there.into_iter().any(|n| n == body)
+            let there = parts_with_share(world, name);
+            there.is_empty() || there.iter().any(|n| n == body)
         }
     };
     let stocks = model::named_entities(world).into_iter().filter(|(_, e)| model::stock_def_of(world, e).is_some());
-    stocks.filter(|(name, e)| can_be(name, e)).map(|(name, _)| name).collect()
+    stocks.map(|(name, _)| name).filter(|name| can_be(name)).collect()
 }
 
 /// Whether the solid of the fixture `body` is in the block `stock`. A stock that

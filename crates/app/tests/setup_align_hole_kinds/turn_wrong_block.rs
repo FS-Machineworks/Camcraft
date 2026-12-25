@@ -68,23 +68,64 @@ fn a_block_left_over_from_a_body_beside_the_carried_box_names_no_part() {
     }
 }
 
-/// Both bodies are in the carried box. The block can name the wrong one of them:
-/// the move of the other one asks. The places go along with the named one.
+/// Across the edge of the box of Setup1 by 1 mm.
+fn over_the_edge() -> [[f64; 3]; 2] {
+    let (_, tool) = a_slot();
+    let hi = model::stock_world_aabb_for(&document(Case::Baked, tool).0, Some("Setup1")).expect("the stock").max;
+    [[hi.x - 3.0, -2.0, -2.0], [hi.x + 1.0, 2.0, 2.0]]
+}
+
+/// Both bodies are in the carried box, or one stands out of it. The block can name
+/// the wrong one of them, so the move of each one asks. The places go along with
+/// the named one only.
 #[test]
-fn the_body_in_the_carried_box_that_the_block_does_not_name_asks() {
-    for (source, second) in [("other", "part"), ("part", "other")] {
-        for x in [0.2, 45.0] {
-            let (world, mut h) = left_over(false, source, INSIDE);
-            let before = cut(&world);
-            h.execute(&world, MoveModel::new(&world, second, at(x, 0.0)).expect("move the body with no name"));
-            assert_eq!(notes(&world, "Cut"), [LOOSE], "{source}, X{x}");
-            assert!(cut(&world) == before, "{source}, X{x}: the places stay");
-            assert!(posts(&world, &mut h).is_err(), "{source}, X{x}: held");
-        }
-        let (world, mut h) = left_over(false, source, INSIDE);
+fn each_of_two_bodies_in_the_carried_box_asks() {
+    for (place, source, mover, to) in [INSIDE, over_the_edge()].into_iter().flat_map(|place| {
+        [("other", "part"), ("part", "other"), ("other", "other"), ("part", "part")]
+            .into_iter()
+            .flat_map(move |(s, m)| [at(0.2, 0.0), at(4.0, 1.0), at(45.0, 0.0)].map(|to| (place, s, m, to)))
+    }) {
+        let row = format!("other at {place:?}, the block of {source}, {mover} moves by {:?}", to.pos);
+        let (world, mut h) = left_over(false, source, place);
         let before = cut(&world);
-        h.execute(&world, MoveModel::new(&world, source, at(4.0, 1.0)).expect("move the named body"));
-        assert!(cut(&world) != before && notes(&world, "Cut").is_empty(), "{source}: goes along");
+        h.execute(&world, MoveModel::new(&world, mover, to).expect("move"));
+        assert_eq!(notes(&world, "Cut"), [LOOSE], "{row}");
+        assert_eq!(cut(&world) != before, mover == source, "{row}: the places go with the named body only");
+        assert!(posts(&world, &mut h).is_err_and(|why| why.contains(LOOSE)), "{row}: held");
+        while !notes(&world, "Cut").is_empty() {
+            assert!(h.undo(&world), "{row}: undo");
+        }
+        assert!(cut(&world) == before, "{row}: undo");
+    }
+}
+
+/// The body of the block has a tag now, so the part is the only body without a tag in
+/// the carried box. Its move takes nothing along, and asks.
+#[test]
+fn the_part_asks_when_the_body_of_the_block_is_a_fixture() {
+    let (world, mut h) = left_over(false, "other", INSIDE);
+    h.execute(&world, TagFixture::new(&world, "other", Some("Setup2")).expect("tag"));
+    let before = cut(&world);
+    assert!(notes(&world, "Cut").is_empty());
+    h.execute(&world, MoveModel::new(&world, "part", at(0.2, 0.0)).expect("move the part"));
+    assert_eq!(notes(&world, "Cut"), [LOOSE]);
+    assert!(cut(&world) == before, "the places stay");
+}
+
+/// The paste asks where the move asks, and a paste with no move is silent.
+#[test]
+fn a_paste_asks_when_a_body_in_the_carried_box_moved() {
+    for source in ["other", "part"] {
+        for (mover, x) in [("other", 0.0), ("other", 0.2), ("other", 45.0), ("part", 0.2), ("part", 45.0)] {
+            let (world, mut h) = left_over(false, source, INSIDE);
+            let mut op = cut(&world);
+            let (places, mut said) = (Places::copy(&world, &op), Vec::new());
+            if x > 0.0 {
+                h.execute(&world, MoveModel::new(&world, mover, at(x, 0.0)).expect("move"));
+            }
+            places.place(&world, "Cut2", &mut op, &mut said).expect("a paste");
+            assert_eq!(said, vec![LOOSE; usize::from(x > 0.0)], "the block of {source}, {mover} moves by X{x}");
+        }
     }
 }
 
