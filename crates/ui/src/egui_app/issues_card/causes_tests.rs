@@ -225,3 +225,15 @@ fn only_a_finding_with_a_move_of_its_own_shows_a_move() {
     assert!(!group(&[fallback], &em(), Unit::Millimeters)[0].shows_move());
     assert!(group(&[shank(4)], &em(), Unit::Millimeters)[0].shows_move());
 }
+
+/// A finding that main gained after the branch point (#5447): a ramp steeper
+/// than the tool's limit. Advisory, with a move of its own; the limit is a
+/// maximum and never rounds up.
+#[test]
+fn a_ramp_over_the_limit_of_the_tool_has_its_sentence_and_does_not_stop_the_post() {
+    let steep = Warning::RampTooSteep { at: 3, deg: 14.0, limit_deg: 5.04, mm: 5.0 };
+    assert!(!steep.blocks_post());
+    let g = &group(&[steep], &em(), Unit::Millimeters)[0];
+    assert_eq!(g.sentence, "a ramp goes down at 14 degrees, over the limit of 5 degrees");
+    assert!(!g.stops && g.shows_move(), "{g:?}");
+}

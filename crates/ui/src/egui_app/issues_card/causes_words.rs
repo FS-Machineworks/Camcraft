@@ -95,6 +95,17 @@ fn rounded_text(mm: f64, unit: Unit, places: usize, round: Round) -> String {
     format!("{:.places$}", whole / scale)
 }
 
+/// An angle in degrees with one decimal, rounded as `round` says.
+fn degrees(deg: f64, round: Round) -> String {
+    let scaled = deg * 10.0;
+    let whole = match round {
+        Round::Near => scaled.round(),
+        Round::Down => (scaled + 1e-7).floor(),
+        Round::Up => (scaled - 1e-7).ceil(),
+    };
+    format!("{}", whole / 10.0)
+}
+
 /// The numbers of a finding for its sentence: "up to 2.5 mm" where the cause
 /// has findings with other numbers.
 pub(super) fn upto(mm: f64, unit: Unit, more: bool) -> String {
@@ -339,6 +350,14 @@ pub(super) fn said(w: &Warning, tool: &Named, depth: Option<f64>, u: Unit, more:
             Some(STEPDOWN_FIELD),
         )
         .weighs(mm - limit_mm),
+        // #5447: advisory, the risk is the tool. The limit is a maximum, so it never rounds up.
+        Warning::RampTooSteep { deg, limit_deg, .. } => say(
+            "ramp steep",
+            format!("a ramp goes down at {}{} degrees, over the limit of {} degrees", if more { "up to " } else { "" }, degrees(*deg, Round::Near), degrees(*limit_deg, Round::Down)),
+            "use a smaller ramp or helix angle",
+            None,
+        )
+        .weighs(deg - limit_deg),
         Warning::EntryNotRecommended { .. } => say("entry advice", "another lead in is recommended for this start side", "", None),
         Warning::EntryStandIn { .. } => say("entry stand-in", "the lead in did not fit at some starts, and another entry was used", "", None),
         Warning::StandInDive { .. } => say("entry dive", "the lead in did not fit at some levels, and the tool plunges there", "", None),
