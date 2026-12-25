@@ -17,7 +17,7 @@ use super::OpParams;
 use crate::model;
 
 /// Write the #8540 salt into `h` where the limit moved.
-pub(super) fn write(world: &World, tool_name: &str, params: &OpParams, h: &mut std::hash::DefaultHasher) {
+pub(in crate::operation) fn write(world: &World, tool_name: &str, params: &OpParams, h: &mut std::hash::DefaultHasher) {
     let moved = model::find_by_name(world, tool_name)
         .and_then(|e| model::tool_of(world, &e))
         .is_some_and(|t| super::waterline_reach::pocket_too_wide(&t, params));
