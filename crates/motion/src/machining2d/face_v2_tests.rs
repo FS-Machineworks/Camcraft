@@ -168,8 +168,9 @@ fn a_step_equal_to_the_flat_is_a_full_slot_of_the_flat_and_a_hair_less_is_not() 
 #[test]
 fn the_work_is_bounded_before_any_planning() {
     let b = bands();
-    let long = FaceV2Job { stock: [0.0, 0.0, 10.0, 600.0], ..job(&b, &[]) };
-    let p = FaceParams { stepover: 3.0, cut_z: 1.0, stepdown: Some(0.015625), top_z: Some(1251.0), stock_top: Some(1251.0), clearance_z: 1300.0, ..params() };
-    let why = refusal(&p, &FaceV2Job { stock_bottom: -50.0, lead_height: None, ..long });
-    assert!(why.contains("too much work") || why.contains("usable edge"), "{why}");
+    // 59 rows on 2000 levels: 118 000 cuts, over the bound of 100 000: refused at once, not planned.
+    let long = FaceV2Job { stock: [0.0, 0.0, 10.0, 236.0], stock_bottom: -50.0, ..job(&b, &[]) };
+    let p = FaceParams { stepover: 4.0, cut_z: 0.0, stepdown: Some(0.5), top_z: Some(1000.0), stock_top: Some(1000.0), clearance_z: 1100.0, ..params() };
+    let why = refusal(&p, &long);
+    assert!(why.contains("too much work (59 rows on 2000 levels)"), "{why}");
 }
