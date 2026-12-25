@@ -13,6 +13,9 @@
   outwards, one ring 0.2 mm short of the wall, a half circle onto the wall,
   one full circle on it, a half circle away from it, one lift. The tool never
   plunges, lifts or turns a corner on the wall.
+- **The way off the wall rises** by up to 0.5 mm. It goes over the tracks of
+  the spiral. At their depth it would cross them, and the shared crossing law
+  reports each crossing (found on the first run in the application).
 - **The spiral is made of exact half circles** about two centres on the X
   axis, each tangent to the next, carried in one finish step. The radial step
   of a turn is exactly the pitch, at most the stepover. It is the constant-step
@@ -43,6 +46,10 @@ stock (`raw_top`), never the top that an earlier operation left over the hole:
 that one is only read over the area under the path, and a rib can stand beside
 it. The first level does start at the lowered top. So a job can be refused for
 a rib that is farther away than the holder reaches: the safe side.
+With the Stock as the source of the operation the shared read of the stock at
+the start gives no answer (`the stock is a mesh`), on the old planner too: the
+ladder then starts at the raw top and the path says so. With a model or a pick
+as the source the read works.
 
 | Job (in numbers) | What must happen |
 |---|---|
@@ -85,7 +92,10 @@ stepover 3, stepdown 5, 20 deep, feed 800, plunge 200):
 | Corners on the wall | 4 | 0 | 4 | 0 |
 | Lifts straight from the wall | 4 | 0 | 0 | 0 |
 
-V2 is slower: see the PR body for the split.
+V2 is slower on the same levels: see the PR body for the split. In the window
+the stock stands over the part; there the old planner cuts one level more (at
+Top of Part), so the seeded Circular (6 mm mill, part 12, stock 14) takes 131.5
+s of feed on V2 and 150.9 s on the old planner.
 
 **Refused by name** (each with "turn DEBUGGING V2 PATHS off for the old
 planner"): a Vault floor, Outside as the pass start, a Ramp or Arc entry, start
@@ -114,4 +124,6 @@ itself keeps the old path current under V2, as for 2D Pocket.
 
 - A spiral `Cut` of the kernel cannot hold more than one exact arc.
 - `load_limit` reads small turns too high (see "The load").
+- The note "Top below stock" says that approach rapids may enter uncut stock.
+  It reads the parameters, not the path: a V2 Circular starts at the stock top.
 - The converter feeds the whole descent from the clearance plane (#8782).

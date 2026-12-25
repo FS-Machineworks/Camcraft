@@ -318,7 +318,7 @@ fn the_load_stage_refuses_a_turn_that_takes_more_than_the_stepover() {
     assert!(run(&thick).expect_err("4 mm on the wall").to_string().contains("above the step"));
 }
 
-/// The class of fault that the review of #8900 found in Face (a proof with a tolerance under the lattice of the kernel):
+/// The class of a fault of Face (#8900: a proof with a tolerance under the lattice of the kernel):
 /// each inch hole from 3/8 to 4 in, in steps of 1/64 in, at an inch place, is planned and proved: the odd ones by a
 /// plunge, the even ones by a helix, and both hands.
 #[test]
