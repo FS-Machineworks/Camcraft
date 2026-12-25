@@ -72,7 +72,10 @@ draft. Selecting a tool in the window does not retarget Properties.
 An open tool shows the name, the tool number, the flutes, the helix
 angle, the tool material and centre cutting. It also shows the stick-out
 and the gauge length that comes from it. A clamping range check tells you
-when the shank is outside the clamping range of the holder. The default
+when the shank is outside the clamping range of the holder. The stick-out
+follows the length of the tool outside the holder (flutes and shank
+together) until you type your own measure. It can never be longer than that
+length: the page says it when a shorter tool takes it down. The default
 view is a side drawing of the tool to scale.
 
 When you add a tool on a machine with reserved pockets, the window shows

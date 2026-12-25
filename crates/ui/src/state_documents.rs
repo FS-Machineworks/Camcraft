@@ -247,6 +247,15 @@ impl State {
 
 }
 
+impl State {
+    /// The name of a document in another tab whose tool library holds a new
+    /// tool that the user typed and did not add.
+    pub(super) fn document_with_a_new_tool(&self) -> Option<String> {
+        let slot = self.documents.slots.iter().flatten().find(|slot| crate::egui_app::tool_library_dialog::leave::new_tool_typed(&slot.state))?;
+        Some(summary_of(slot.id, &slot.state, false).name)
+    }
+}
+
 fn summary_of(id: DocumentId, state: &State, active: bool) -> DocumentSummary {
     let name = state
         .project_path

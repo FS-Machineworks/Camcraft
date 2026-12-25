@@ -81,6 +81,9 @@ pub(super) fn type_row(ui: &mut Ui, state: &mut State) {
         let rpm0 = state.tool_ui.rpm;
         state.tool_ui.kind = chosen;
         super::tool_settings::seed_kind(state, before);
+        if state.tool_ui.tool_kind() == tools::ToolKind::Wire {
+            state.tool_ui.shank_d = state.tool_ui.diameter;
+        }
         super::tool_library_dialog::recipes_held::kind_switched(ui, &state.tool_ui, rpm0);
     }
 }

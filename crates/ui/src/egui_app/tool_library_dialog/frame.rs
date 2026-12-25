@@ -45,13 +45,13 @@ pub(crate) const HEADER_SPAN: &str = "ui/tool_library.header";
 pub(crate) const FOOTER_SPAN: &str = "ui/tool_library.footer";
 /// Why the tool editor's Duplicate is disabled: the draft has unapplied
 /// edits, which the copy would not carry (#4340).
-pub(crate) const DUPLICATE_DIRTY: &str = "the draft has unapplied changes: Apply or Cancel them first";
+pub(crate) const DUPLICATE_DIRTY: &str = "the draft has unapplied changes: Apply or Revert them first";
 /// #4506: the same, naming each draft that holds unapplied edits.
 pub(crate) fn duplicate_dirty(drafts: &[&str]) -> String {
     if drafts.is_empty() {
         return DUPLICATE_DIRTY.to_owned();
     }
-    format!("unapplied changes in {}: Apply or Cancel them first", drafts.join(", "))
+    format!("unapplied changes in {}: Apply or Revert them first", drafts.join(", "))
 }
 
 /// What the window shows; the header and the footer follow it.
@@ -119,7 +119,7 @@ pub(crate) fn header(ui: &mut Ui, face: &Face) -> Option<Ask> {
     let _s = crate::frame_cost::span(HEADER_SPAN);
     let mut ask = None;
     ui.horizontal(|ui| {
-        if face.has_back() && button(ui, BACK).on_hover_text("back to the list; it asks first while a change is not applied").clicked() {
+        if face.has_back() && button(ui, BACK).on_hover_text("back to the list; a change that is not applied keeps this page open").clicked() {
             ask = Some(Ask::Back);
         }
         match face {

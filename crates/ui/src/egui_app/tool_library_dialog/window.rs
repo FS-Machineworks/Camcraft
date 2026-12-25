@@ -47,7 +47,17 @@ fn on_shelf(face: &frame::Face, state: &State) -> bool {
 pub(crate) fn tool_library_window(ctx: &egui::Context, state: &mut State) {
     crate::egui_app::layout::shelf_popup::sync(ctx, state);
     if state.tool_library.is_none() {
+        state.tool_list.typing = false;
         return;
+    }
+    // A command that waits for a field ends the field: it gives its number to
+    // the draft as this frame draws, and the command runs after that.
+    let field = ctx.memory(|m| m.focused()).filter(|f| egui::TextEdit::load_state(ctx, *f).is_some());
+    let waiting = std::mem::take(&mut state.tool_list.waiting);
+    state.tool_list.typing = field.is_some() && waiting.is_empty();
+    if let Some(field) = field.filter(|_| !waiting.is_empty()) {
+        ctx.memory_mut(|m| m.surrender_focus(field));
+        ctx.request_repaint();
     }
     // The tool editor's draft follows the document before the header and
     // the footer read it (a cheap swap; the rows read it again later).
@@ -63,6 +73,7 @@ pub(crate) fn tool_library_window(ctx: &egui::Context, state: &mut State) {
     super::delete_prompt::show_tool(ctx, state);
     super::my_tools::confirms(ctx, state);
     super::indexable_mill::window(ctx, state);
+    state.pending.extend(waiting);
 }
 
 /// The window around the page `face`; then what was asked.

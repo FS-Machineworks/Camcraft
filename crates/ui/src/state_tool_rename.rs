@@ -9,9 +9,12 @@
 //! HSMWorks material involved.
 
 use camcraft_app::model;
-use flecs_ecs::prelude::Entity;
+pub(super) use flecs_ecs::prelude::Entity;
 
 use super::{CommandKind, ErrorScope, State, UiTarget};
+
+#[path = "state_tool_door.rs"]
+mod door;
 
 /// The new name typed for `tool` in the editor's Name field. It is not
 /// applied until the footer's Apply.
@@ -89,16 +92,36 @@ impl State {
     /// draft stays for correction.
     pub(crate) fn run_library_tool_apply(&mut self, name: &str, steps: Vec<CommandKind>) {
         let before = self.doc_version;
+        let entity = model::find_by_name(&self.world, name);
+        let was = entity.as_ref().and_then(|e| self.standing(e));
         // `run` ends an open group (the AI chat's rule): inside this one each
         // step runs without it, and the caller's `run` applies it once.
         self.history.begin_group(format!("edit tool {name}"));
         for step in steps {
-            self.run_action(step);
+            // The machine can go in the frame of the click (`leave::unavailable`).
+            match &step {
+                CommandKind::AddTool { tool, .. } if !crate::machine_modes::tool_kind_offered(&self.world, tool.kind) => {
+                    self.refuse(ErrorScope::Tool, format!("tool not added: {}", crate::egui_app::tool_library_dialog::leave::UNAVAILABLE_TYPE));
+                }
+                CommandKind::SetToolHolder { name, entry, .. } if was.as_ref().is_some_and(|w| w.keeps_assumed(self, &step)) => {
+                    let command = camcraft_app::commands::SetToolBody::assumed(&self.world, name, entry);
+                    self.land_tool_holder(name, entry, command);
+                }
+                _ => self.run_action(step),
+            }
             if self.feedback.is_some() {
                 self.history.rollback_group(&self.world);
                 self.keep_library_drafts(name, before);
                 return;
             }
+        }
+        if let (Some(e), Some(was)) = (entity, was)
+            && let Some(why) = self.holder_left_behind(name, &was, &e)
+        {
+            self.history.rollback_group(&self.world);
+            self.keep_library_drafts(name, before);
+            self.refuse(ErrorScope::Tool, why);
+            return;
         }
         self.history.commit_group();
     }
@@ -113,6 +136,32 @@ impl State {
         }
         if let Some(d) = view.stack.as_mut().filter(|d| d.tool == name && d.synced == before) {
             d.synced = now;
+        }
+    }
+
+    /// The open tool has the name `new` now: its drafts and the way out that
+    /// the user asked for stay, under that name.
+    fn rename_library_drafts(&mut self, new: &str) {
+        let Some(view) = self.tool_library.as_mut() else { return };
+        let Some(e) = view.editor.as_mut() else { return };
+        // The form as it was read, under the new name (it is a Debug text).
+        let (was, now) = (format!("name: {:?}", e.draft.name), format!("name: {new:?}"));
+        e.applied = e.applied.take().map(|a| a.replacen(&was, &now, 1));
+        let old = e.draft.name.clone();
+        for name in [&mut e.draft.name, &mut e.synced.0, &mut e.holder.tool, &mut e.body.tool] {
+            new.clone_into(name);
+        }
+        if let Some(d) = view.stack.as_mut() {
+            new.clone_into(&mut d.tool);
+        }
+        view.tool_delete_ask = None;
+        if view.shelf.document.selected.as_deref() == Some(old.as_str()) {
+            view.shelf.document.selected = Some(new.to_owned());
+            view.shelf.document.reveal = Some(new.to_owned());
+        }
+        // Another name that was typed and not applied gives way to this one.
+        if let Some(r) = view.rename.take().filter(|r| ![new, old.as_str()].contains(&r.text.trim())) {
+            *self.status = format!("{} - it replaced the typed name '{}'", *self.status, r.text.trim());
         }
     }
 
@@ -159,9 +208,7 @@ impl State {
         let properties = renamed(before.properties, Some(self.tool_ui.name.as_str()));
         let shape = renamed(before.shape, self.tool_shape_editor.as_deref());
         if let Some(new) = library {
-            // The editor keeps its face (tab, preview); the draft reads
-            // the tool again under its new name.
-            self.open_tool_in_library(&new);
+            self.rename_library_drafts(&new);
         }
         if let Some(new) = target {
             self.ui_target = UiTarget::Tool(new);

@@ -102,6 +102,10 @@ pub struct ToolListCache {
     pub mine: crate::egui_app::tool_library_dialog::my_tools::Mine,
     /// Flow v2 slice 34b: the holder list as last built.
     pub(crate) holders: crate::egui_app::tool_library_dialog::holder_shelf::Cache,
+    /// A field of the window had the keyboard when it drew last, and the
+    /// commands that wait until it gave its number (`state_tool_door`).
+    pub(crate) typing: bool,
+    pub(crate) waiting: Vec<super::CommandKind>,
 }
 
 impl ToolListCache {

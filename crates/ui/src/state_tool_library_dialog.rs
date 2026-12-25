@@ -81,7 +81,7 @@ pub struct ToolEditorView {
     pub draft: ToolUi,
     pub(super) synced: (String, u64),
     /// The form as first read, including the numbers on individual machines.
-    applied: Option<String>,
+    pub(super) applied: Option<String>,
     pub(super) stored: Option<super::tool_drafts::StoredTool>,
     pub face: EditorFace,
     /// #3895: the window's holder draft (pick, gauge length, projection).
@@ -355,31 +355,5 @@ impl State {
             view.editor = Some(editor);
         }
         Some(out)
-    }
-}
-
-impl State {
-    /// #3895 (#808 item 2): when the stored tool's stickout (flute plus
-    /// shank length) changes under a holder pick, the projection draft
-    /// takes the new stickout and is marked as re-seeded, so the user sees
-    /// it before Apply holder. Only the draft changes: the stored
-    /// `HolderRef` keeps its projection until Apply holder lands a new one.
-    pub(crate) fn reseed_holder_projection(&mut self) {
-        if self.tool_profile_ui.library.is_none() {
-            return;
-        }
-        let Some(now) = self.editor_stored_tool().map(|t| t.flute_len + t.shank_len) else {
-            return;
-        };
-        let d = &mut self.tool_profile_ui;
-        match d.seeded {
-            Some(was) if (was - now).abs() > 1e-9 => {
-                d.projection = now;
-                d.seeded = Some(now);
-                d.reseeded = true;
-            }
-            Some(_) => {}
-            None => d.seeded = Some(now),
-        }
     }
 }

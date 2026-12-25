@@ -47,10 +47,14 @@ pub(super) fn tool(ui: &mut Ui, state: &mut State) {
 pub(super) fn geometry(ui: &mut Ui, state: &mut State) -> bool {
     // Flow slice 52g: an EDM wire is its diameter (its name and its
     // material are on the other rows); it has no flutes, no shank, no
-    // holder and no drawn shape. Its shank is its diameter, as made.
+    // holder and no drawn shape. Its shank follows a typed diameter; a look
+    // at a wire of a file writes nothing.
     if is_wire(state) {
+        let before = state.tool_ui.diameter;
         grid::diameter_row(ui, state);
-        state.tool_ui.shank_d = state.tool_ui.diameter;
+        if state.tool_ui.diameter != before {
+            state.tool_ui.shank_d = state.tool_ui.diameter;
+        }
         return false;
     }
     super::help::show(ui, super::help::CUTTER_HELP);

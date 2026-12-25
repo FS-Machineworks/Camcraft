@@ -109,16 +109,16 @@ fn apply_holder_is_one_set_tool_body() {
     pick(&mut h, "BT30 ER20");
     let d = holder(&mut h).clone();
     assert_eq!((d.library.as_deref(), d.gauge, d.projection), (Some("BT30 ER20"), 60.0, 55.0), "entry gauge, tool stickout");
-    holder(&mut h).projection = 70.0;
+    holder(&mut h).projection = 50.0;
     h.run_steps(2);
-    assert!(shows(&h, "= 60 mm of the holder + 70 mm stick-out."), "the group shows the total and its sum");
+    assert!(shows(&h, "= 60 mm of the holder + 50 mm stick-out."), "the group shows the total and its sum");
     let dims = last().dims;
-    assert!((dims.stick_out - 70.0).abs() < 1e-6, "the preview's stick-out is the draft projection: {dims:?}");
-    assert!((dims.gauge - 130.0).abs() < 1e-6, "the preview's gauge is projection plus gauge length: {dims:?}");
+    assert!((dims.stick_out - 50.0).abs() < 1e-6, "the preview's stick-out is the draft projection: {dims:?}");
+    assert!((dims.gauge - 110.0).abs() < 1e-6, "the preview's gauge is projection plus gauge length: {dims:?}");
     assert_eq!(reference(&h, TOOL), None, "a draft stores nothing");
     assert_eq!(h.state().state.history.done_len(), done, "a draft is no undo step");
     apply_holder(&mut h);
-    let want = HolderRef { entry: "BT30 ER20".into(), gauge_len: 60.0, projection: 70.0 };
+    let want = HolderRef { entry: "BT30 ER20".into(), gauge_len: 60.0, projection: 50.0 };
     assert_eq!(reference(&h, TOOL), Some(want), "status: {}", h.state().state.status);
     assert_eq!(h.state().state.history.done_len(), done + 1, "Apply holder is one undo step");
     assert_eq!(h.state().state.tool_profile_ui.library, None, "the Properties holder draft is not touched");
@@ -288,29 +288,27 @@ fn the_lengths_say_what_to_measure() {
     assert!(shows(&h, "the shank outside the holder is then 30.000 mm"), "the clamped part was typed too");
 }
 
-/// The stored tool gets longer: the projection draft takes the new
-/// stickout and says so; the stored `HolderRef` keeps its projection
-/// until Apply holder stores the new one.
+/// The tool gets longer in the form: the stick-out follows and says so; the
+/// stored `HolderRef` keeps its projection until the one Apply stores both.
 #[test]
-fn a_tool_length_change_reseeds_the_projection_draft_only() {
+fn a_tool_length_change_moves_the_projection_in_the_same_apply() {
     let mut h = window();
     pick(&mut h, "ER20 chuck");
     apply_holder(&mut h);
     let stored = reference(&h, TOOL).map(|r| r.projection);
     assert_eq!(stored, Some(55.0), "status: {}", h.state().state.status);
-    assert!(!holder(&mut h).reseeded, "no length change yet");
+    assert!(!shows(&h, "follows the length"), "no length change yet");
     let shank = tool(&h, TOOL).shank_len;
     draft(&mut h).shank_len = shank + 10.0;
+    h.run_steps(2);
+    assert_eq!(holder(&mut h).projection, 65.0, "the draft follows the new length");
+    assert!(shows(&h, "The stick-out follows the length: 65.000 mm."), "and says so");
+    assert_eq!(reference(&h, TOOL).map(|r| r.projection), Some(55.0), "the stored HolderRef does not change by itself");
     click_window_button(&mut h, "Apply");
     h.run_steps(2);
     assert_eq!(tool(&h, TOOL).shank_len, shank + 10.0, "the tool is longer: {}", h.state().state.status);
-    let d = holder(&mut h).clone();
-    assert_eq!((d.projection, d.reseeded), (65.0, true), "the draft follows the new stickout");
-    assert!(reasons::posted_has(&h, "The tool length changed"), "the hover text marks the re-seed");
-    assert_eq!(reference(&h, TOOL).map(|r| r.projection), Some(55.0), "the stored HolderRef does not change by itself");
-    apply_holder(&mut h);
-    assert_eq!(reference(&h, TOOL).map(|r| r.projection), Some(65.0), "Apply holder stores the re-seed");
-    assert!(!holder(&mut h).reseeded, "a landed holder is no longer marked");
+    assert_eq!(reference(&h, TOOL).map(|r| r.projection), Some(65.0), "Apply stores both");
+    assert!(!shows(&h, "follows the length"), "nothing is left to follow");
 }
 
 /// Properties' shape window shows one tool and the library window

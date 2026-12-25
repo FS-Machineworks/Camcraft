@@ -119,10 +119,10 @@ fn the_projection_lands_through_apply_holder_and_undoes() {
     assert!(shows(&harness, "straight-shank chuck"), "the pick says what it is");
     let d = holder(&mut harness).clone();
     assert_eq!((d.gauge, d.projection), (45.0, 55.0), "entry gauge, tool stickout");
-    holder(&mut harness).projection = 70.0;
+    holder(&mut harness).projection = 50.0;
     harness.run_steps(2);
     click_apply_holder(&mut harness);
-    let want = holder_library::find("ER20 chuck").and_then(|e| e.points(70.0, 45.0)).expect("draws");
+    let want = holder_library::find("ER20 chuck").and_then(|e| e.points(50.0, 45.0)).expect("draws");
     assert_eq!(
         drawn(&harness.state().state),
         Some(want.iter().map(|p| (p.z, p.r)).collect()),

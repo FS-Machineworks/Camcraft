@@ -77,12 +77,15 @@ pub(super) fn holder_fields(ui: &mut Ui, state: &mut State, u: Unit) {
     super::layout::prop_row_hint(ui, STICK_OUT, hint, |ui| {
         super::fields::num_row(ui, u, &mut state.tool_profile_ui.projection)
     });
+    // A number typed in this frame is judged in this frame.
+    state.settle_stick_out();
     let l = |v: f64| format!("{} {}", units::len(v, u, 3), u.suffix());
     let stick = state.tool_profile_ui.projection;
     let shank = stick - state.tool_ui.flute_len;
-    let differs = ((stick - outside).abs() > 1e-6 && shank >= 0.0).then(|| {
+    let word = state.stick_out_word(&state.tool_ui, &state.tool_profile_ui);
+    let differs = word.map(|w| w.text(u)).or_else(|| ((stick - outside).abs() > 1e-6 && shank >= 0.0).then(|| {
         format!("Flutes and shank are {} together, the stick-out is {}: the shank outside the holder is then {}.", l(outside), l(stick), l(shank))
-    });
+    }));
     lengths_note(ui, differs, hint);
     super::layout::prop_row_hint(
         ui,

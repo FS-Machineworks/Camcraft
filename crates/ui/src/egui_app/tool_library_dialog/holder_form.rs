@@ -209,7 +209,7 @@ pub(super) fn page(ui: &mut Ui, state: &mut State) -> bool {
     let back = super::whole::head(ui, &d.name, &about, |_| {});
     let mut open_tool = None;
     let clean = d == crate::state::draft_of(&row);
-    let salt = format!("whole-holder-{}", d.id);
+    let salt = format!("holder {}", d.id);
     let mut page = Page { state, checked: check(&s), d, s };
     solidcraft_ui_kit::scope(ui, |ui| {
         super::whole::sides(

@@ -103,7 +103,7 @@ fn draw(ui: &mut Ui, state: &mut State, jump: Option<ToolSection>) {
             let note = if fresh { String::new() } else { help::regeneration_note(state, &name, changed) };
             let mut shape = false;
             // Another tool, or a new one, starts at the top of the scroll.
-            let salt = if fresh { "tool-editor-new".to_owned() } else { format!("tool-editor-{name}") };
+            let salt = if fresh { "new tool".to_owned() } else { format!("tool {name}") };
             // The table of a component stack needs the width.
             let table = state.tool_library.as_ref().and_then(|v| v.stack.as_ref()).is_some_and(|s| s.tool == name && !s.links.is_empty());
             whole::sides(

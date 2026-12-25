@@ -26,6 +26,12 @@ mod sfa;
 // Review of #8822: each way out, from each page, with each kind of edit.
 #[path = "tool_library_ways_out.rs"]
 mod ways_out;
+// The stick-out lands with the length, on every way out.
+#[path = "tool_library_stick_out.rs"]
+mod stick_out;
+// Save, Post, Quit and the other doors of the document.
+#[path = "tool_library_doors.rs"]
+mod doors;
 
 const TOOL: &str = "EM-0600-4FL";
 fn open_tool(h: &H) -> Option<String> {
@@ -166,37 +172,6 @@ fn the_footer_apply_writes_the_stack() {
     let _ = std::fs::remove_dir_all(&dir);
 }
 
-/// The tool gets longer and its holder's stick-out follows: that is a
-/// proposal, so leaving does not store it. A stick-out or a gauge length that
-/// the user types on top of it is an edit, and leaving stores it: the
-/// collision check reads both.
-#[test]
-fn a_typed_length_over_the_proposed_stick_out_is_stored() {
-    type Typed = (&'static str, fn(&mut crate::state::ToolProfileUi));
-    let typed: [Typed; 3] = [("nothing", |_| ()), ("stick-out", |d| d.projection = 71.0), ("gauge", |d| d.gauge = 63.0)];
-    for (what, edit) in typed {
-        let mut h = window();
-        pick(&mut h, "BT30 ER20");
-        click_window_button(&mut h, APPLY);
-        h.run_steps(2);
-        super::tool_library_editor::draft(&mut h).shank_len += 10.0;
-        click_window_button(&mut h, APPLY);
-        h.run_steps(2);
-        assert_eq!((holder(&mut h).projection, holder(&mut h).reseeded), (65.0, true), "the stick-out follows the length");
-        edit(holder(&mut h));
-        h.run_steps(2);
-        click_window_button(&mut h, CLOSE_EDITOR);
-        h.run_steps(3);
-        assert_eq!(open_tool(&h), None, "{what}: the editor closed");
-        let want = match what {
-            "nothing" => bt30(),
-            "gauge" => HolderRef { gauge_len: 63.0, projection: 65.0, ..bt30() },
-            _ => HolderRef { projection: 71.0, ..bt30() },
-        };
-        assert_eq!(reference(&h, TOOL), Some(want), "{what}: {}", h.state().state.status);
-    }
-}
-
 /// A leave whose commands changed nothing is over: the next command of the
 /// user does not close the window.
 #[test]
@@ -219,11 +194,11 @@ fn an_undone_stick_out_stays_undone_when_the_editor_closes() {
     pick(&mut h, "BT30 ER20");
     click_window_button(&mut h, APPLY);
     h.run_steps(2);
-    holder(&mut h).projection = 70.0;
+    holder(&mut h).projection = 50.0;
     h.run_steps(2);
     click_window_button(&mut h, APPLY);
     h.run_steps(2);
-    assert_eq!(reference(&h, TOOL), Some(HolderRef { projection: 70.0, ..bt30() }));
+    assert_eq!(reference(&h, TOOL), Some(HolderRef { projection: 50.0, ..bt30() }));
     undo(&mut h);
     assert_eq!(reference(&h, TOOL), Some(bt30()));
     assert_eq!((holder(&mut h).projection, h.state().state.unapplied_drafts()), (55.0, Vec::new()), "the draft shows what the tool has");

@@ -65,18 +65,21 @@ pub(super) fn head(ui: &mut Ui, name: &str, about: &str, more: impl FnOnce(&mut 
     back
 }
 
-/// The fields and the drawing in the room that `ui` has left. `drawing` gets
-/// the size that it fills. `table`: see [`columns`].
-pub(super) fn sides<S>(ui: &mut Ui, (salt, table): (&str, bool), s: &mut S, fields: impl FnOnce(&mut Ui, &mut S), drawing: impl FnOnce(&mut Ui, &mut S, Vec2)) {
+/// The scroll of the fields: one for the window (`card::page_of`).
+const SCROLL: &str = "whole-page";
+
+/// The fields and the drawing in the room that `ui` has left, for the item
+/// `of`. `drawing` gets the size that it fills. `table`: see [`columns`].
+pub(super) fn sides<S>(ui: &mut Ui, (of, table): (&str, bool), s: &mut S, fields: impl FnOnce(&mut Ui, &mut S), drawing: impl FnOnce(&mut Ui, &mut S, Vec2)) {
     let room = ui.available_rect_before_wrap();
     if let Some((left, right)) = columns(room.width(), table) {
         let at = |x: f32, w: f32| Rect::from_min_size(pos2(x, room.top()), vec2(w, room.height()));
         library_view::place(ui, "whole-fields", at(room.left(), left), |ui| {
-            library_view::card::detail(ui, salt, None, |ui| fields(ui, s));
+            library_view::card::page_of(ui, SCROLL, of, |ui| fields(ui, s));
         });
         library_view::place(ui, "whole-drawing", at(room.right() - right, right), |ui| drawing(ui, s, vec2(right, room.height())));
     } else {
-        library_view::card::detail(ui, salt, None, |ui| {
+        library_view::card::page_of(ui, SCROLL, of, |ui| {
             fields(ui, s);
             ui.add_space(Tokens::get().space_12);
             let width = ui.available_width();
@@ -101,7 +104,7 @@ fn holder(ui: &mut Ui, state: &mut State) -> bool {
     scope(ui, |ui| {
         sides(
             ui,
-            (&format!("whole-holder-{name}"), false),
+            (&format!("holder {name}"), false),
             state,
             |ui, state| {
                 check_status_line(ui, "holder-verdict", holder_view::SHIPPED, CheckStatus::Ok);
@@ -123,7 +126,7 @@ fn tool(ui: &mut Ui, state: &mut State) -> bool {
     scope(ui, |ui| {
         sides(
             ui,
-            (&format!("whole-tool-{}", r.name), false),
+            (&format!("shipped {}", r.name), false),
             state,
             |ui, state| tool_card::facts(ui, state, ToolSource::Catalog, &r),
             |ui, state, size| match model::stored(state, &r, ToolSource::Catalog) {

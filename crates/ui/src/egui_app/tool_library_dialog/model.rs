@@ -142,13 +142,18 @@ pub(crate) fn last() -> Option<Rc<ToolModel>> {
 /// editor draws). It reads the document's landed cutter and body by the
 /// draft's name, and never syncs Properties' shape drafts.
 pub(crate) fn of(state: &State) -> Rc<ToolModel> {
-    let tool = state.tool_ui.to_tool();
-    let exists = state.tool_ui.exists;
-    let e = exists.then(|| model::find_by_name(&state.world, &state.tool_ui.name)).flatten();
-    let d = &state.tool_profile_ui;
+    of_draft(state, &state.tool_ui, &state.tool_profile_ui)
+}
+
+/// The same for the drafts `t` and `d`, wherever they are kept: the editor's
+/// Apply asks what its drawing asks.
+pub(crate) fn of_draft(state: &State, t: &crate::state::ToolUi, d: &crate::state::ToolProfileUi) -> Rc<ToolModel> {
+    let tool = t.to_tool();
+    let exists = t.exists;
+    let e = exists.then(|| model::find_by_name(&state.world, &t.name)).flatten();
     let holder = if !exists {
         camcraft_app::machine::of(&state.world).1.and_then(|m| m.default_holder).map(Pick::Proposed)
-    } else if d.tool == state.tool_ui.name && is_spun_kind(tool.kind) {
+    } else if d.tool == t.name && is_spun_kind(tool.kind) {
         d.library.clone().map(|n| Pick::Selected(n, d.gauge, d.projection))
     } else {
         None
@@ -249,7 +254,14 @@ fn build(k: &Key) -> ToolModel {
         Some(Pick::Selected(n, g, p)) => match draft_body(t, n, *g, *p) {
             // A mirrored machine default still carries the collision floor.
             Ok(b) if k.body.as_ref().is_some_and(|kept| kept.machine_default && kept.library == b.library) => (k.body.clone(), None),
-            Ok(b) => (Some(b), None),
+            // It keeps that floor when its stick-out follows the length.
+            Ok(mut b) => {
+                let l = t.flute_len + t.shank_len;
+                b.machine_default = k.body.as_ref().filter(|kept| kept.machine_default).and_then(|kept| kept.library.as_ref()).is_some_and(|r| {
+                    b.library.as_ref().is_some_and(|n| n.entry == r.entry && n.gauge_len == r.gauge_len && (n.projection - l).abs() <= 1e-6)
+                });
+                (Some(b), None)
+            }
             Err(err) => (k.body.clone(), Some(err)),
         },
         Some(Pick::Proposed(n)) => {

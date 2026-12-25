@@ -2,8 +2,7 @@
 //! Tool tab - the holder pick (`tool_holder_picker`), the gauge length,
 //! the projection (the stick-out), their read-only total, what Apply
 //! holder would refuse (by name, before the click), a holder taper that
-//! is not the machine's `tooling.spindle_mount`, and a projection that a
-//! tool length change re-seeded (#808 item 2). The values are the
+//! is not the machine's `tooling.spindle_mount`. The values are the
 //! window's own holder draft (`ToolEditorView::holder`); only Apply
 //! holder lands them, as the one undoable `SetToolBody::library`.
 //! #3898 (U7): the component stack (`stack`) stands below the holder.
@@ -74,7 +73,7 @@ fn notes(ui: &mut Ui, state: &mut State, u: Unit) {
     let Some(entry) = d.library.clone() else {
         return;
     };
-    let (gauge, projection, reseeded) = (d.gauge, d.projection, d.reseeded);
+    let (gauge, projection) = (d.gauge, d.projection);
     let l = |v: f64| format!("{} {}", short(v, u), u.suffix());
     super::super::layout::prop_row_hint(ui, GAUGE, "from the gauge line to the tool tip: the holder's gauge length plus the stick-out", |ui| {
         ui.label(l(gauge + projection))
@@ -99,11 +98,6 @@ fn notes(ui: &mut Ui, state: &mut State, u: Unit) {
             state.post_tool_reason(true, "clamp", text.clone());
             refused = true;
         }
-    }
-    if reseeded {
-        let why = format!("The tool length changed: the stick-out follows the new tool ({}). Apply stores it.", l(projection));
-        state.post_tool_reason(false, "reseed", why);
-        warned = true;
     }
     // The mount is read out first: the posts below borrow the state again.
     let taper = resolved.as_ref().ok().and_then(|e| e.taper);

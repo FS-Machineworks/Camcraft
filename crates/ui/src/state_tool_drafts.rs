@@ -12,6 +12,7 @@ use camcraft_app::tool_assembly as ta;
 use camcraft_app::tool_body;
 
 use super::tool_library_dialog::ToolEditorView;
+use super::tool_profile_ui::stick_out::StickOutWord;
 use super::{CommandKind, State, ToolUi};
 
 const EPS: f64 = 1e-9;
@@ -53,7 +54,7 @@ impl State {
     /// holder's `SetToolHolder` when the library pick, its gauge or its
     /// projection differs.
     #[must_use]
-    fn holder_step(&self) -> Option<CommandKind> {
+    pub(crate) fn holder_step(&self) -> Option<CommandKind> {
         let (e, name) = self.library_editor()?;
         let d = &e.holder;
         if d.tool != name {
@@ -75,23 +76,13 @@ impl State {
         (!same_entry || (d.gauge - r.gauge_len).abs() > EPS || (d.projection - r.projection).abs() > EPS).then_some(step)
     }
 
-    /// The library pick of the holder draft is not the holder the tool has.
+    /// The stick-out that the editor's draft shows is longer than the tool, and
+    /// the user typed it: Apply is shut, with both numbers.
     #[must_use]
-    pub(crate) fn holder_pick_changed(&self) -> bool {
-        matches!(self.holder_step(), Some(CommandKind::SetToolHolder { .. }))
-    }
-
-    /// The holder draft differs only because the tool got another length: its
-    /// stick-out follows. A stick-out or a gauge length that the user typed
-    /// after that is an edit, and so is another holder.
-    #[must_use]
-    pub(crate) fn holder_only_follows(&self) -> bool {
-        let Some((e, name)) = self.library_editor() else { return false };
-        let d = &e.holder;
-        let landed = model::find_by_name(&self.world, &name).and_then(|x| tool_body::body_of(&self.world, &x));
-        let same = d.library.as_deref().is_some_and(|pick| self.holder_pick_landed(&name, pick, landed.as_ref()));
-        let gauge = landed.as_ref().and_then(|b| b.library.as_ref()).is_some_and(|r| (r.gauge_len - d.gauge).abs() <= EPS);
-        d.reseeded && same && gauge && d.seeded.is_some_and(|s| (s - d.projection).abs() <= EPS)
+    pub(crate) fn stick_out_refusal(&self) -> Option<String> {
+        let e = self.tool_library.as_ref()?.editor.as_ref()?;
+        let word = self.stick_out_word(&e.draft, &e.holder)?;
+        matches!(word, StickOutWord::TooLong { typed: true, .. }).then(|| word.text(self.units()))
     }
 
     /// #8275: the library holder `pick` (as the picker names it) is the
@@ -207,6 +198,15 @@ impl State {
                 stack: ta::assembly_of(&self.world, &x).map(|a| a.0),
             })
         });
+        if let (Some(was), None) = (e.stored.as_ref(), now.as_ref())
+            && e.synced.0 == name
+        {
+            // Deleted, or its add was undone: the editor closes.
+            let mut gone = Vec::new();
+            gone.extend(typed_over(&e.draft, was, was).then_some("the tool form"));
+            gone.extend((e.holder.tool == name && !holder_as_read(&e.holder, was)).then_some("the holder"));
+            self.say_beside_status(&format!("{name} is gone, and its unapplied edits in {} went with it", gone.join(", ")), !gone.is_empty());
+        }
         if let (Some(was), Some(now)) = (e.stored.as_ref(), now.as_ref())
             && e.synced.0 == name
         {
@@ -225,12 +225,15 @@ impl State {
                     lost.push("the component stack");
                 }
             }
-            if !lost.is_empty() {
-                let word = format!("{name} changed, which replaced its unapplied edits in {}", lost.join(", "));
-                *self.status = if self.status.is_empty() { word } else { format!("{} - {word}", *self.status) };
-            }
+            self.say_beside_status(&format!("{name} changed, which replaced its unapplied edits in {}", lost.join(", ")), !lost.is_empty());
         }
         e.stored = now;
+    }
+
+    fn say_beside_status(&mut self, word: &str, say: bool) {
+        if say {
+            *self.status = if self.status.is_empty() { word.to_owned() } else { format!("{} - {word}", *self.status) };
+        }
     }
 
     /// The holder pick or the drawn outline of `d` was not applied, and the
@@ -239,14 +242,22 @@ impl State {
         if d.mirrors(now.body.as_ref().map(|b| &b.facets)) {
             return false;
         }
-        let outline = |s: &StoredTool| s.body.as_ref().and_then(|b| b.spun.as_ref()).is_some_and(|p| p.points() == d.points.as_slice());
-        if d.custom {
-            return !outline(was) && !outline(now);
+        if d.custom && d.library.is_none() {
+            return !holder_as_read(d, was) && !holder_as_read(d, now);
         }
         let Some(pick) = d.library.as_deref() else { return false };
-        let read = was.body.as_ref().and_then(|b| b.library.as_ref());
-        let kept = read.is_some_and(|r| r.entry == pick && (r.gauge_len - d.gauge).abs() <= EPS && (r.projection - d.projection).abs() <= EPS);
-        !kept && !self.holder_pick_landed(name, pick, now.body.as_ref())
+        !holder_as_read(d, was) && !self.holder_pick_landed(name, pick, now.body.as_ref())
+    }
+}
+
+/// The holder draft is what the document held: the same reference, or the same
+/// drawn outline.
+fn holder_as_read(d: &super::ToolProfileUi, was: &StoredTool) -> bool {
+    match d.library.as_deref() {
+        Some(pick) => was.body.as_ref().and_then(|b| b.library.as_ref()).is_some_and(|r| {
+            r.entry == pick && (r.gauge_len - d.gauge).abs() <= EPS && (r.projection - d.projection).abs() <= EPS
+        }),
+        None => !d.custom || was.body.as_ref().and_then(|b| b.spun.as_ref()).is_some_and(|p| p.points() == d.points.as_slice()),
     }
 }
 
