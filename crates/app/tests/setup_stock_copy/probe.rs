@@ -89,6 +89,40 @@ fn the_note_names_the_height_of_the_stated_stock() {
     }
 }
 
+/// Whether `posted` has the note of a stated stock, as a text and as a kind.
+fn has_note(posted: &posting::Posted) -> bool {
+    let kinds = posted.warning_kinds.iter().filter(|k| **k == posting::PostWarningKind::StatedStock).count();
+    let texts = posted.warnings.iter().filter(|w| w.contains("expects the stock that you set in setup 'Setup2'")).count();
+    assert_eq!(kinds, texts, "{:?} {:?}", posted.warning_kinds, posted.warnings);
+    assert!(kinds <= 1, "one note for the one probe: {:?}", posted.warnings);
+    kinds == 1
+}
+
+/// A post in more than one file gives the note to the file with the probe only:
+/// one file for each operation, and one for each machine and post.
+#[test]
+fn only_the_file_with_the_probe_has_the_note() {
+    let (world, mut h) = standing(None, 65.0);
+    set_stock(&world, &mut h, "Setup1", square(15.0), 0.0);
+    set_stock(&world, &mut h, "Setup2", square(20.0), 0.0);
+    // Setup4 has its own post, so it is the second file of `post_mounts`.
+    h.execute(&world, CreateSetup::new(&world, None, Some("Setup3")).expect("Setup4"));
+    set_stock(&world, &mut h, "Setup4", square(20.0), 0.0);
+    face_from(&world, &mut h, "Setup4", "Face4", 18.5, 65.0);
+    let haas = Some(camcraft_app::schema::PostRef::Named("Haas".into()));
+    h.execute(&world, camcraft_app::commands::SetSetupPost::new(&world, "Setup4", haas).expect("own post"));
+    h.execute(&world, RegenerateProgram::new(&world));
+
+    let dir = tempfile::tempdir().expect("folder");
+    let files = posting::post_per_op(&world, dir.path(), "PROG").expect("one file for each operation");
+    let noted: Vec<(&str, bool)> = files.iter().map(|f| (f.op.as_str(), has_note(&f.posted))).collect();
+    assert_eq!(noted, [("ProbeWCS1", true), ("Face3", false), ("Face4", false)]);
+
+    let files = posting::post_mounts(&world, &dir.path().join("MOUNTS.nc")).expect("one file for each mount");
+    let noted: Vec<(Vec<String>, bool)> = files.iter().map(|f| (f.mount.setups.clone(), has_note(&f.posted))).collect();
+    assert_eq!(noted, [(vec!["Setup3".to_owned()], true), (vec!["Setup4".to_owned()], false)]);
+}
+
 /// The touch on a leaned block that nobody changed is on that block, so this
 /// check says nothing.
 #[test]

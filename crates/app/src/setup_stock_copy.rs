@@ -46,8 +46,7 @@ use crate::setup;
 use crate::setup_align;
 use crate::setup_stock::{self, StockSource};
 use crate::stock::StockShape;
-use crate::stock_sim::route;
-use crate::tools::ToolKind;
+use crate::stock_sim::{Cut, cut_of, route};
 
 /// The least missing length that holds the post, mm: under the output
 /// resolution of a post, over the snap of a turned block (1e-6 mm).
@@ -101,9 +100,8 @@ fn program_setups(world: &World) -> Vec<(String, Vec<String>)> {
         if out.iter().all(|(seen, _)| *seen != name) {
             out.push((name.clone(), cut.clone()));
         }
-        // The simulation starts at the first cut: a probe removes no stock.
-        let tool = model::find_by_name(world, &op.tool).and_then(|t| model::tool_of(world, &t));
-        if tool.is_some_and(|t| !matches!(t.kind, ToolKind::Probe | ToolKind::Torch | ToolKind::Wire)) && !cut.contains(&name) {
+        // The simulation starts at the first operation that it counts as a cut.
+        if cut_of(world, &op) == Cut::Counted && !cut.contains(&name) {
             cut.push(name);
         }
     }
