@@ -44,6 +44,13 @@ meant. So they stay, and the user is asked (`turn_places/block.rs`). A turn of t
 setup that has the block asks for the operations of the setups that take it. A
 setup with its own stock, and a linked setup that turns along, ask nothing.
 
+**A link says which block a setup cuts.** A setup that is linked to the setup
+before it takes the block from there, also when the two hold the part alike. So a
+link or an unlink can turn the block, with no turn of the setup. The question is
+answered with the new link, and not with the one in the world. A turn or a link
+can also give a setup another block that stands as before. Where the operation can
+cut a fixture, this asks too. An equal block at the same place is the same one.
+
 **A clamp asks nothing.** The user gives a tag to a clamp in most documents. So
 the tag of a body that no operation names, and that has no share of a stock with
 a part in it, asks nothing. A body that stands out of the stock has a share: the
@@ -69,8 +76,13 @@ in a turned setup: the user marks the model first, then imports it again.
 - A file of an older version in which the places are already beside the body.
 - A new stock source for a setup, a new order of the setups or a new stock can
   put a different block under the operation. These commands ask nothing, as before.
+- A turn or a link that gives a setup another block, while the operation can cut
+  only parts before it. It asks nothing, as before.
 - A tilted plane is a place of the document and stays. An operation with one is
-  refused in a turned setup.
+  refused in a turned setup. In a setup as modelled, the carried block can turn
+  under it: that asks nothing.
+- A DXF profile lies on the own stock of its setup. The carried block can turn
+  under it: that asks nothing.
 
 **Cost to change later.** Small: one file (`turn_places/tag.rs`) and one lookup
 (`tag::turn_of`).

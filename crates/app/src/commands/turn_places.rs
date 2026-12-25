@@ -18,8 +18,9 @@ pub use bodies::LOOSE;
 pub(crate) use bodies::BodyMoves;
 use bodies::Part;
 mod block;
-pub(super) use block::Held;
+pub(super) use block::{Link, Next};
 mod holes;
+mod lie;
 pub use holes::{CHECK, REPICK};
 mod pattern;
 mod tag;
@@ -101,7 +102,7 @@ impl Places {
     pub fn copy(world: &World, op: &Operation) -> Self {
         let part = bodies::part_of(world, op, op.setup.as_deref());
         let pose = pose(world, op, &part);
-        Self { pose, part, lay: bodies::Lay::of(world, op), block: block::turn_in(world, op.setup.as_deref(), &[]), holes: holes::Recognised::of(world, op), shapes: shapes::Shapes::of(world, op) }
+        Self { pose, part, lay: bodies::Lay::of(world, op), block: block::turn_in(world, op.setup.as_deref(), &Next::default()), holes: holes::Recognised::of(world, op), shapes: shapes::Shapes::of(world, op) }
     }
 
     /// Re-express a copy before validating it in the target setup.
@@ -129,7 +130,7 @@ impl Places {
             }
             asks |= tag::some_stay(world, op, &part);
         }
-        asks |= block::turns_under(world, op, self.block, block::turn_in(world, op.setup.as_deref(), &[]));
+        asks |= block::turns_under(world, op, self.block, block::turn_in(world, op.setup.as_deref(), &Next::default()));
         if asks {
             bodies::ask(notes);
         }
@@ -176,10 +177,9 @@ pub(super) struct Changes(Vec<(String, State, State)>, Folders);
 struct State(Operation, OperationMeta);
 
 impl Changes {
-    /// `name` is one of `turned`: each setup that the command turns, the one that
-    /// the user names first.
-    pub(super) fn setup(world: &World, name: &str, turned: &[Held], profile: Option<Ride>) -> Result<Self, CommandError> {
-        let new = turned.iter().find(|(n, _)| n == name).and_then(|(_, a)| *a);
+    /// `name` is one of the setups that the command turns.
+    pub(super) fn setup(world: &World, name: &str, next: &Next, profile: Option<Ride>) -> Result<Self, CommandError> {
+        let new = next.turned.iter().find(|(n, _)| n == name).and_then(|(_, a)| *a);
         let delta = compose(new.unwrap_or_default(), inverse(crate::setup_align::stored(world, name).unwrap_or_default()));
         let folders = pattern::folders(world, Some(name), delta);
         let here = |op: &Operation| setup::belongs(world, op.setup.as_deref(), name);
@@ -194,7 +194,7 @@ impl Changes {
                 // A turn can put the stock at another place.
                 Frame::Stock => ridden(op, profile),
             }
-        }, |op| here(op) && Frame::of(world, op) == Frame::Setup && tag::turn_with_setup(world, op) == (true, true) || block::asks(world, op, name, turned), false)
+        }, |op| here(op) && Frame::of(world, op) == Frame::Setup && tag::turn_with_setup(world, op) == (true, true) || block::asks(world, op, name, next), false)
     }
 
     pub(super) fn model(world: &World, name: &str, old: Location, new: Location, ride: impl Fn(&str) -> Option<Ride>) -> Result<Self, CommandError> {

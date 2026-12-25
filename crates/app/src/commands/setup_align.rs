@@ -108,17 +108,23 @@ pub struct AlignPartToSetup {
 impl AlignPartToSetup {
     /// Any rigid transform document -> setup frame; `None` clears.
     pub fn new(world: &World, setup: &str, alignment: Option<Location>) -> Result<Self, CommandError> {
-        Self::build(world, setup, alignment, false)
+        Self::build(world, setup, alignment, false, None)
+    }
+
+    /// The alignment that a new link to `parent` gives (#316). The link is not
+    /// in the world yet, and it says which block the setup cuts (#8877).
+    pub(super) fn linking(world: &World, setup: &str, alignment: Option<Location>, parent: &str) -> Result<Self, CommandError> {
+        Self::build(world, setup, alignment, false, Some((setup.to_owned(), Some(parent.to_owned()))))
     }
 
     /// The alignment a locate writes (#561): this setup's square box or
     /// cylinder stock keeps its allowance on each side round the part
     /// (`crate::stock_follow`) instead of re-fitting the turned block.
     pub fn locating(world: &World, setup: &str, alignment: Option<Location>) -> Result<Self, CommandError> {
-        Self::build(world, setup, alignment, true)
+        Self::build(world, setup, alignment, true, None)
     }
 
-    fn build(world: &World, setup: &str, alignment: Option<Location>, square: bool) -> Result<Self, CommandError> {
+    fn build(world: &World, setup: &str, alignment: Option<Location>, square: bool, link: Option<super::turn_places::Link>) -> Result<Self, CommandError> {
         let (prev, next) = change_of(world, setup, alignment)?;
         let stock = following_stock(world, setup, prev, next, square)?;
         let follow = |child: &str, e: CommandError| {
@@ -132,20 +138,20 @@ impl AlignPartToSetup {
         };
         // Each setup that turns, before any place is read: a block can come from
         // a setup that turns in the same change (#8877).
-        let mut turned = vec![(setup.to_string(), next)];
+        let mut change = super::turn_places::Next { turned: vec![(setup.to_string(), next)], link };
         let mut children = Vec::new();
         for (child, c_prev, c_next) in crate::setup_relative::carried(world, setup, prev, next) {
             let c_next = c_next.map(|a| check_location(a, "the carried part alignment")).transpose().map_err(|e| follow(&child, e))?;
-            turned.push((child.clone(), c_next));
+            change.turned.push((child.clone(), c_next));
             children.push((child, c_prev, c_next));
         }
         let mut carried = Vec::new();
         for (child, c_prev, c_next) in children {
             let stock = following_stock(world, &child, c_prev, c_next, false).map_err(|e| follow(&child, e))?;
-            let places = super::turn_places::Changes::setup(world, &child, &turned, ride_of(&stock, c_prev, c_next)).map_err(|e| follow(&child, e))?;
+            let places = super::turn_places::Changes::setup(world, &child, &change, ride_of(&stock, c_prev, c_next)).map_err(|e| follow(&child, e))?;
             carried.push(Step { places, setup: child, prev: c_prev, next: c_next, stock });
         }
-        let places = super::turn_places::Changes::setup(world, setup, &turned, ride_of(&stock, prev, next))?;
+        let places = super::turn_places::Changes::setup(world, setup, &change, ride_of(&stock, prev, next))?;
         Ok(AlignPartToSetup { main: Step { places, setup: setup.to_string(), prev, next, stock }, carried })
     }
 
