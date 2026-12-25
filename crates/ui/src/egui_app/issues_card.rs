@@ -238,6 +238,7 @@ fn hover(fix: &Fix) -> String {
         Fix::ConfirmSeat(n) => format!("You compared the model with the machine: {n} stands as drawn, and the part lies right on it. A change of the stock, a part or a fixture asks again"),
         Fix::ConfirmHeld(n) => format!("Something that is not in the model holds the part over {n}. The post says it with each program. A change of the stock or of {n} asks again"),
         Fix::ConfirmHang(n) => format!("Nothing carries the part in {n}: its jaws hold it at this height. A change of the stock or of {n} asks again"),
+        Fix::CheckStock(_) => "Open the stock of the setup, to use it or to set it".to_owned(),
     }
 }
 
@@ -267,6 +268,10 @@ pub(crate) fn apply(state: &mut State, fix: Fix) {
         Fix::ChooseMachine(setup) => actions::target(state, UiTarget::SetupNode(setup, SetupPage::Machine)),
         Fix::ChoosePost(setup) => actions::target(state, UiTarget::SetupNode(setup, SetupPage::Post)),
         Fix::ShowStockSource(setup) => actions::target(state, UiTarget::SetupNode(setup, SetupPage::Settings)),
+        Fix::CheckStock(setup) => {
+            super::browser_pane::focus(state, &setup);
+            actions::target(state, UiTarget::Stock);
+        }
         // #6385: the WCS page belongs to the active setup, so it becomes active first.
         Fix::ChooseOffset(setup) => {
             state.pending.push_back(CommandKind::ActivateSetup(Some(setup)));

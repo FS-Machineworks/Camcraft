@@ -168,7 +168,7 @@ fn a_number_typed_for_a_setup_never_lands_in_the_next_one() {
         target(&mut h, UiTarget::Wcs);
         never_lands(&mut h, label, false, "Work zero", "the other setup", setup_two);
     }
-    for label in ["Extra material", "Depth"] {
+    for label in ["Add sides", "Depth"] {
         let mut h = setups();
         target(&mut h, UiTarget::Stock);
         never_lands(&mut h, label, false, "Stock", "the other setup", setup_two);
@@ -192,8 +192,24 @@ fn a_number_typed_in_the_blank_tab_never_lands_in_the_document_that_opens() {
     });
 }
 
+/// Type in the tab that is open, go to the tab `to` and back: the number is on
+/// no field there, and it is on its own one here. The switch waits for the
+/// field to end (`State::hold_for_caret`), so the number lands where it was typed.
+fn stays_in_its_tab(h: &mut H, label: &str, window: bool, to: crate::state::DocumentId) {
+    let here = h.state().state.document_id();
+    let typed = |h: &H| fields(h, window).into_iter().filter(|(.., v)| v.contains(TYPED)).count();
+    type_in(h, label, window);
+    for (tab, on) in [(to, 0), (here, 1)] {
+        crate::actions::activate_document(&mut h.state_mut().state, tab);
+        h.run_steps(8);
+        assert_eq!(h.state().state.document_id(), tab);
+        press(h, egui::pos2(3.0, 1397.0));
+        assert_eq!(typed(h), on, "{label}, tab {tab:?}: {}", status(h));
+    }
+}
+
 /// Two tabs that both have the same machine open, or the same page: the
-/// number that is typed in the first one is said there, not put in the second.
+/// number that is typed in the first one is never put in the second.
 #[test]
 fn a_number_typed_in_one_tab_never_lands_in_the_other_tab() {
     type Open = fn(&mut H);
@@ -203,7 +219,7 @@ fn a_number_typed_in_one_tab_never_lands_in_the_other_tab() {
         command(h, CommandKind::LoadBuiltinMachine(first));
         open_machine(h, "a.mch");
     };
-    for (open, window, label) in [(stock, false, "Depth"), (stock, false, "Length (X)"), (editor, true, "Axis Z travel max")] {
+    for (open, window, label) in [(stock, false, "Depth"), (stock, false, "Add top"), (editor, true, "Axis Z travel max")] {
         let mut h = setups();
         open(&mut h);
         let one = h.state().state.document_id();
@@ -219,20 +235,8 @@ fn a_number_typed_in_one_tab_never_lands_in_the_other_tab() {
         assert_ne!(one, two, "a tab of its own");
         crate::actions::activate_document(&mut h.state_mut().state, one);
         h.run_steps(4);
-        let owner = h.state().state.machine_editor.as_ref().map_or_else(|| "Stock".to_owned(), |m| format!("Machine: {}", m.machine.model));
-        TAB.set(Some(two));
-        never_lands(&mut h, label, window, &owner, "the other tab", |h| {
-            let to = TAB.get().unwrap_or_else(|| panic!("the other tab"));
-            crate::actions::activate_document(&mut h.state_mut().state, to);
-            h.run_steps(4);
-            assert_eq!(h.state().state.document_id(), to);
-        });
+        stays_in_its_tab(&mut h, label, window, two);
     }
-}
-
-thread_local! {
-    /// The tab that the next way goes to: a way is a plain function.
-    static TAB: std::cell::Cell<Option<crate::state::DocumentId>> = const { std::cell::Cell::new(None) };
 }
 
 /// Setup1 with two equal vises, the place form of the first open.

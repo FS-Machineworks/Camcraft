@@ -98,6 +98,7 @@ mod interact_heights;
 mod state_history;
 mod selection_undo;
 mod state_selection;
+mod lathe_zero;
 mod path_notes;
 mod path_notes_known;
 mod state_delete; // #5860
