@@ -57,7 +57,9 @@ fixture findings give no verdict (`judged: false` with the reason), as for each
 operation that waits for a review, and never "clear". A vise that clamps the block
 asks nothing.
 
-**A turned setup.** The setup turns the part and no fixture. A tagged body can be
+**A turned setup.** The setup turns the part and no fixture. A body without a tag is
+read only as the setup turns it. Its place in the document can still be in a long
+box when the part has left that box, and then no question came. A tagged body can be
 the part, so it is read at its own place and as the setup turns the part. So a
 riser that stands clear of the block can ask too. This is the safe side: to read
 only its own place can miss a tagged part.

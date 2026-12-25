@@ -12,8 +12,7 @@ use crate::operation::SrcRef;
 use crate::schema::{Location, Operation};
 use crate::setup_align::compose;
 
-/// Whether the body lies in the block, as it stands or as a turned setup turns
-/// it.
+/// Whether the body lies in the block, where the setup of the block holds it.
 pub(super) fn lies_in(world: &World, body: &Entity, name: &str, stock: &Entity) -> bool {
     is_at(world, body, name, stock, within)
 }
@@ -44,10 +43,14 @@ fn is_at(world: &World, body: &Entity, name: &str, stock: &Entity, test: fn(&[Tr
     is_placed(world, body, model::transform_of(world, body).unwrap_or_default(), name, stock, test)
 }
 
-/// [`is_at`] with the body at the place `at`.
+/// [`is_at`] with the body at the place `at`. A turned setup turns each body
+/// without a tag (`setup_align::pose_in`), so its place in the document says
+/// nothing of the block. A tagged body can be the part too: it has the two places.
 fn is_placed(world: &World, body: &Entity, at: Location, name: &str, stock: &Entity, test: fn(&[Triangle], &[Triangle]) -> bool) -> bool {
     let (Some(raw), Some(block)) = (model::facets_of(world, body), model::world_facets(world, stock)) else { return false };
-    let poses = [Some(at), aligned_owner(world, name).map(|a| compose(a, at))];
+    let turned = aligned_owner(world, name).map(|a| compose(a, at));
+    let own = (turned.is_none() || model::is_fixture(world, body)).then_some(at);
+    let poses = [own, turned];
     poses.into_iter().flatten().any(|pose| test(&raw.iter().map(|t| place(*t, pose)).collect::<Vec<_>>(), &block))
 }
 
