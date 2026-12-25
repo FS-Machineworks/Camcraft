@@ -211,6 +211,21 @@ fn no_transition_lands_on_the_ridge_of_an_earlier_band() {
     }
 }
 
+/// Bodies 15 mm apart, where the lead-in of the base comes over the ridge of
+/// the tower. The dive that stands in for the asked entry stops at the
+/// height, also where a level above an arc, a ramp or a helix gives the
+/// height up (#8367).
+#[test]
+fn the_dive_over_a_ridge_stops_at_the_height_whatever_entry_is_asked() {
+    for transition in [Entry3D::Arc, Entry3D::Ramp, Entry3D::Helix] {
+        for height in [2.0, 4.0, 6.0] {
+            for (word, t) in paths(-45.0, 0.0, &params(height, Link::Retract, Some(transition))) {
+                assert_safe(&format!("{word} {transition:?} height {height}"), &t);
+            }
+        }
+    }
+}
+
 /// The controls: the bodies in exchanged places, and no lead-in height. The
 /// second ring keeps its flat link where no ridge stands under its lead-in.
 #[test]

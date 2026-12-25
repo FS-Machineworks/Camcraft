@@ -33,20 +33,31 @@ struct Ridge {
 pub(super) struct Ridges(Vec<Ridge>);
 
 impl Ridges {
-    /// How the lead-in `lead` from `e2` onto `z` is entered: the arm, and
-    /// whether a ridge of a level above stands under it. Over a ridge only a
-    /// dive that stops at the lead-in height cuts one stepdown, so another
-    /// arm stands down there, by name.
+    /// How the lead-in `lead` from `e2` onto `z` is entered: the arm, where
+    /// its dive stops (`lead_top`, as the caller has it), and whether a ridge
+    /// of a level above stands under it. Over a ridge only a dive that stops
+    /// at the lead-in height cuts one stepdown, so another arm stands down
+    /// there, by name, and the dive stops at the height whatever the caller
+    /// read from the asked arm.
     #[allow(clippy::too_many_arguments)]
-    pub(super) fn enter(&self, p: &ContourParams, arm: Entry3D, e2: Point2, lead: &[Seg], z: f64, k: usize, notes: &mut Vec<String>) -> (Entry3D, bool) {
+    pub(super) fn enter(
+        &self,
+        p: &ContourParams,
+        arm: Entry3D,
+        e2: Point2,
+        lead: &[Seg],
+        (z, lead_top): (f64, f64),
+        k: usize,
+        notes: &mut Vec<String>,
+    ) -> (Entry3D, f64, bool) {
         // The bore side dives in its room and lands on the plane; a cut
         // after a tab dives to the height already.
         if p.side == Side::Inside || k > 0 || self.0.is_empty() || lead.is_empty() {
-            return (arm, false);
+            return (arm, lead_top, false);
         }
         let line = flatten(e2, lead);
         if !self.0.iter().any(|r| r.z > z + SAME_LINE && meet(&r.line, &line, p.tool_diameter)) {
-            return (arm, false);
+            return (arm, lead_top, false);
         }
         if arm != Entry3D::Plunge {
             say(
@@ -57,7 +68,7 @@ impl Ridges {
                 ),
             );
         }
-        (Entry3D::Plunge, true)
+        (Entry3D::Plunge, z + p.links.approach.lead_height, true)
     }
 
     /// Cut the lead-in onto `z`: along itself where the tool stands above

@@ -192,7 +192,7 @@ pub(super) fn emit_band(
             // engagement, the user's transition after it.
             // #8925: over the ridge of an earlier vertical lead-in, a dive.
             let asked = if first_entry { p.entry } else { p.links.arm(p.entry) };
-            let (arm, ridged) = said.ridges.enter(p, asked, e2, &lead, z, k, lead_notes);
+            let (arm, lead_top, ridged) = said.ridges.enter(p, asked, e2, &lead, (z, lead_top), k, lead_notes);
             // The wall side's arc: every engagement of an untabbed
             // outside ring descends a proved arc beside the wall
             // (contour_entry::wall_arc); a tabbed level, or a ring with

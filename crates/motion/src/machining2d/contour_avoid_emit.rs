@@ -286,7 +286,7 @@ pub(super) fn emit_band_avoid(
 
             // #8925: over the ridge of an earlier vertical lead-in, a dive.
             let asked = if sink.first_entry { p.entry } else { p.links.arm(p.entry) };
-            let (arm, ridged) = sink.said.ridges.enter(p, asked, e2, &lead, z, k, &mut sink.lead_notes);
+            let (arm, lead_top, ridged) = sink.said.ridges.enter(p, asked, e2, &lead, (z, lead_top), k, &mut sink.lead_notes);
             let eng = Engage { p, center: &center_avoid, cert: &cert_avoid, plan: &band.plan, m: &m, legal: &legal_entry, prior: &band.prior };
             let use_inside = inside && center_avoid.contains(e2);
             // #8529: a start that the levels above did not cut is stepped down to.
