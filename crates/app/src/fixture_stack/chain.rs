@@ -29,8 +29,8 @@ struct Node {
     under: Vec<usize>,
     /// These go all the way through it, and it does not rest on them.
     through: Vec<usize>,
-    /// The gap, the best reading first and then the smallest.
-    gap: Option<(usize, Dist)>,
+    /// Each gap, the best reading first and then the smallest.
+    gaps: Vec<(usize, Dist)>,
     /// The budget ended before these were read.
     unread: Vec<usize>,
 }
@@ -38,7 +38,8 @@ struct Node {
 /// A fixture that is held.
 pub(super) struct Held {
     pub(super) i: usize,
-    pub(super) gap: Option<(usize, f64)>,
+    /// The gap that the hold names first, then each other one.
+    pub(super) gaps: Vec<(usize, f64)>,
     pub(super) unread: Vec<usize>,
     /// It rests on these, and none of them is shown to stand.
     pub(super) rests: Vec<usize>,
@@ -61,12 +62,9 @@ fn node(all: &[Steel], i: usize, pairs: &mut usize) -> Node {
         if here.seat {
             n.seats.push(k);
         }
-        if let Some(g) = here.gap
-            && n.gap.is_none_or(|(_, old)| g < old)
-        {
-            n.gap = Some((k, g));
-        }
+        n.gaps.extend(here.gap.map(|g| (k, g)));
     }
+    n.gaps.sort_by(|a, b| a.1.partial_cmp(&b.1).unwrap_or(std::cmp::Ordering::Equal));
     n
 }
 
@@ -118,15 +116,15 @@ pub(super) fn held(all: &[Steel], first: Vec<usize>, pairs: &mut usize, said: im
     let mut out: Vec<Held> = Vec::new();
     for &i in &todo {
         let Some(n) = &nodes[i] else { continue };
-        let gap = n.gap.filter(|_| !grounded(i)).map(|(k, g)| (k, g.mm()));
-        if gap.is_some() || !n.unread.is_empty() {
-            out.push(Held { i, gap, unread: n.unread.clone(), rests: n.seats.clone() });
+        let gaps = if n.gaps.is_empty() || grounded(i) { Vec::new() } else { n.gaps.iter().map(|&(k, g)| (k, g.mm())).collect() };
+        if !gaps.is_empty() || !n.unread.is_empty() {
+            out.push(Held { i, gaps, unread: n.unread.clone(), rests: n.seats.clone() });
         }
     }
     // One wrong height makes one hold: a fixture that rests on a held one
     // waits for its answer. When the user confirms the lower one, the upper
     // one is asked with its own distance, so one word never covers two.
-    let open: Vec<usize> = out.iter().filter(|h| h.gap.is_some() && !said(h)).map(|h| h.i).collect();
+    let open: Vec<usize> = out.iter().filter(|h| !h.gaps.is_empty() && !said(h)).map(|h| h.i).collect();
     let below = |i: usize| reach(&nodes, i, |n| &n.seats);
     out.retain(|h| !h.unread.is_empty() || !below(h.i).iter().any(|k| *k != h.i && open.contains(k) && !below(*k).contains(&h.i)));
     out

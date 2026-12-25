@@ -145,6 +145,10 @@ added a condition to a pair of fixtures, and the next shape went round it. Each 
     word must not clear the plate that is 2 mm low.
 25. **Each fixture under a judged one is judged**, also when a different one carries. *Why:* a second riser that hangs over
     its plate was never read.
+26. **The hold and the user's word name each gap of a fixture.** A fixture that is 0.1 mm over a dowel and 2 mm over a plate
+    is held with the two distances, and one word stands for the two (the new optional key `also` of the word, and `also` in
+    the MCP reply). *Why:* the hold named the smallest gap only. One confirmation then cleared the 2 mm that nobody had
+    seen (found by reading, `m3-tbob`). *Dropped:* one word for each gap, because the user looks at one fixture one time.
 
 A user's "Part hangs here" or "I checked the seat" of #8305 in a project from before this change ends one time and is
 asked again, because the key of a fixture is a digest of its definition and the definition has a new field.
@@ -162,6 +166,8 @@ asked again, because the key of a fixture is a digest of its definition and the 
   chain of flat seats. It clears the base over a middle plate that is too low. Its faces are the same as those of a riser. `main` is
   silent there too. Accepted by the maintainer session on 2026-12-25; #8387 has it as a point.
 - Where a stud of the lower fixture stands up into a round bar, the hold can name a distance next to the crossing.
+- Where one fixture is over one other fixture with two distances (a pin of a base over the floor of a blind bore, and the
+  base over the top of that plate), the hold names the smaller one. The user's word is for that pair of fixtures.
 - A loose pin that starts at the same height as the plate and beside its box reads as a riser on the table.
 - A seat that is modelled more than 0.02 mm into the lower fixture is no seat. A fixture on it that also has a gap is held.
 - A fixture that rests on one fixture on a line only, with a lower one also under it, can be held with the distance to

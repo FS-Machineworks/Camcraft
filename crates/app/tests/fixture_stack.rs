@@ -33,6 +33,8 @@ mod chain_rows;
 mod line_contact;
 #[path = "fixture_stack/mesh_rows.rs"]
 mod mesh_rows;
+#[path = "fixture_stack/word_rows.rs"]
+mod word_rows;
 
 const TOOL: &str = "EM-1000-4FL";
 

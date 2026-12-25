@@ -33,8 +33,8 @@
 //!   is no gap to judge.
 //! - **One contact carries.** Whether the upper one tips on it is not judged.
 //! - **The user's word** ([`GapWord`]) stands for the gap that was shown: this
-//!   setup, this lower fixture, this distance, and the fixtures that were not
-//!   read. Another gap asks again.
+//!   setup, each lower fixture with its distance, and the fixtures that were
+//!   not read. Another gap asks again.
 //! - **Every setup**, also one with its own stock, live at the post gate and
 //!   never in a stamp, as every workholding law.
 
@@ -66,6 +66,9 @@ pub struct GapWord {
     pub over: String,
     /// The distance, mm; `None` when no gap was measured.
     pub gap: Option<f64>,
+    /// Each other fixture that it is over with a gap, and the distance, mm.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub also: Vec<(String, f64)>,
     /// Each lower fixture that the face budget did not read, by name.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub unread: Vec<String>,
@@ -75,12 +78,14 @@ impl GapWord {
     /// Is this the word for `now`? The distance may differ by file dust only.
     #[must_use]
     pub fn stands_for(&self, now: &GapWord) -> bool {
+        let near = |a: f64, b: f64| (a - b).abs() <= 1e-4;
         let same = match (self.gap, now.gap) {
-            (Some(a), Some(b)) => (a - b).abs() <= 1e-4,
+            (Some(a), Some(b)) => near(a, b),
             (None, None) => true,
             _ => false,
         };
-        same && self.setup == now.setup && self.over == now.over && self.unread == now.unread
+        let also = self.also.len() == now.also.len() && self.also.iter().zip(&now.also).all(|(a, b)| a.0 == b.0 && near(a.1, b.1));
+        same && also && self.setup == now.setup && self.over == now.over && self.unread == now.unread
     }
 }
 
@@ -130,6 +135,14 @@ impl Gap {
                 self.fixture
             )
         });
+        let also = self.word.also.iter().map(|(low, gap)| {
+            if *gap == 0.0 {
+                format!("it touches fixture '{low}' on a line or a slope only")
+            } else {
+                format!("it is {gap:.3} mm over fixture '{low}'")
+            }
+        });
+        let measured = measured.map(|first| std::iter::once(first).chain(also).collect::<Vec<_>>().join("; also "));
         format!("{setup}{}", [measured, not_read].into_iter().flatten().collect::<Vec<_>>().join("; also "))
     }
 }
@@ -201,8 +214,10 @@ fn of_setup(world: &World, name: &str, declared: Option<&str>, pairs: &mut usize
     let first = (0..all.len()).filter(|&i| all[i].under_stock(&stock)).collect();
     let names = |of: &[usize]| of.iter().map(|&k| all[k].name.clone()).collect::<Vec<_>>();
     let word = |h: &Held| {
-        let over = h.gap.map(|(k, _)| k).or(h.unread.first().copied()).map(|k| all[k].name.clone()).unwrap_or_default();
-        GapWord { setup: name.to_owned(), over, gap: h.gap.map(|(_, g)| g), unread: names(&h.unread) }
+        let first = h.gaps.first();
+        let over = first.map(|g| g.0).or(h.unread.first().copied()).map(|k| all[k].name.clone()).unwrap_or_default();
+        let also = h.gaps.iter().skip(1).map(|&(k, g)| (all[k].name.clone(), g)).collect();
+        GapWord { setup: name.to_owned(), over, gap: first.map(|g| g.1), also, unread: names(&h.unread) }
     };
     let said = |h: &Held| all[h.i].def.gap_word.as_ref().is_some_and(|w| w.stands_for(&word(h)));
     let held = chain::held(&all, first, pairs, said);
