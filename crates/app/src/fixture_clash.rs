@@ -109,8 +109,10 @@ impl<'a> Solid<'a> {
             return None;
         }
         let (a, b) = (self.mesh(), other.mesh());
-        b.and_then(|b| sunk(self.tris, b, depth))
-            .or_else(|| a.and_then(|a| sunk(other.tris, a, depth)))
+        // The facets of a body that is inside out wind inward.
+        let under = |own: Option<&FixtureMesh>| depth * own.map_or(1.0, FixtureMesh::outward);
+        b.and_then(|b| sunk(self.tris, b, under(a)))
+            .or_else(|| a.and_then(|a| sunk(other.tris, a, under(b))))
             .or_else(|| a.zip(b).and_then(|(a, b)| a.overlap(b, depth)).map(|p| [p.x, p.y, p.z]))
     }
 }

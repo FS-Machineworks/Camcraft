@@ -9,16 +9,26 @@
    lost.
 2. A move that puts steel in the work still warns and lands (#582). The
    post is refused, with the gate kind `fixture_in_work`.
-3. The stock is judged only while it is whole: nothing ahead of the setup
-   cut it, and the setup does not take it over. A clamp on a face that an
-   earlier operation cut is in the declared block and clear of the real
-   material.
-4. The part is judged in each setup that has operations, if it shares
-   space with the stock box of that setup. A model that the user marked as
-   raw stock only is not a part (#1094): a jaw may stand where an earlier
-   setup cut the casting away.
-5. A known import error of one of the two bodies adds to the contact
-   allowance of 0.05 mm. An error that nobody knows adds nothing.
+3. Only the program that posts counts: a suppressed operation cuts
+   nothing, a setup with only suppressed operations is not judged, and a
+   probe cuts nothing. The own stock of a setup holds the post while no
+   operation of an earlier setup in that hold can cut. After such an
+   operation, a clamp on a cut face is in the declared block and clear of
+   the real material. Thus a fixture in that block is not refused, but the
+   gate names the pair in its "not judged" line. No pair that overlaps is
+   left out. A stock that a setup takes over stays with `fixture_carried`.
+4. The part is judged in each setup that has operations in the program, if
+   it shares space with the stock box of that setup. A model that the user
+   marked as raw stock only is not a part (#1094): a jaw may stand where an
+   earlier setup cut the casting away.
+5. A known import error of one of the two bodies, and the chord error of a
+   fixture that we draw from a profile, add to the contact allowance of
+   0.05 mm. An error that nobody knows adds nothing.
+   A built-in chuck gets no allowance. This check reads it with the flats of
+   its bore on the circle, not inside it. A chuck that was fitted to a bar
+   closed on the box of a polygon with 32 sides, up to 0.48 % smaller than
+   the bar: it is read closed on the true diameter of the bar. The drawing,
+   the warning at a move and all tool checks keep the full steel.
 6. There is no word that confirms the overlap and lets the job post. A user
    whose vise is drawn closed on a nominal part, so that a jaw goes into it
    by more than the allowance, opens the jaw or moves the fixture to where
@@ -45,14 +55,23 @@ whatever else carries the part.
   nobody told.
 - More sample points on each facet: each number of points has a bar that is
   between them.
+- An allowance for the facets of a cylinder stock: 0.48 mm at a bar of
+  200 mm, also for a strap on its flat end. The strap would then be missed.
+- A refusal in a block that an earlier setup cut: each correct clamp on a
+  machined face would hold the post.
 
 **Limits.**
 
 - An open mesh has no inside, so an overlap with it is named and not held.
 - Two curved faces that overlap by little more than 0.05 mm on a large
   radius can stay unseen.
-- After a cut in the setup, or in the same hold before it, only the part is
-  judged, not the stock that is left.
+- After a setup in the same hold that can cut, the stock that is left is
+  named as not judged, also when that setup only cut air.
+- A jaw or a collet that is up to 0.48 % smaller than a cylinder stock is
+  read as fitted to it: 0.29 mm on the radius of a bar of 120 mm.
+- A bar that is an imported mesh with few sides, turned about its axis, can
+  still read as sunk into the chuck that was fitted to it. Then give the
+  chuck the true diameter of the bar.
 
 **Cost to change.** Small. The refusal is one line in `posting.rs`, and
 the rules for what is judged are in `fixture_in_work.rs`.

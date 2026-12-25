@@ -152,7 +152,8 @@ impl FixtureMesh {
 
     /// 1 when the facets wind outward, -1 for a solid that is inside out:
     /// the sign of its volume.
-    fn outward(&self) -> f64 {
+    #[must_use]
+    pub fn outward(&self) -> f64 {
         let Some(o) = self.tris.first().map(|t| t[0]) else { return 1.0 };
         let six: f64 = self.tris.iter().map(|t| dot(sub(t[0], o), cross(sub(t[1], o), sub(t[2], o)))).sum();
         if six < 0.0 { -1.0 } else { 1.0 }

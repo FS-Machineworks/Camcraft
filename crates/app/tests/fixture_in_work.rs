@@ -12,14 +12,16 @@
 
 use flecs_ecs::prelude::World;
 
+use camcraft_app::accessory::Accessory;
 use camcraft_app::commands::{
-    AddTool, AlignPartToSetup, CreateOperation, CreateSetup, GenerateOperation, History, ImportModel, MoveFixture, MoveModel,
-    SetSetupRelative, SetSetupStockSource, SetStock, TagFixture,
+    AccessoryPlacement, AddTool, AlignPartToSetup, CreateOperation, CreateSetup, EditOperationParams, GenerateOperation, History,
+    ImportModel, InsertAccessory, MoveFixture, MoveModel, SetAccessory, SetSetupRelative, SetSetupStockSource, SetStock, TagFixture,
 };
-use camcraft_app::fixture_in_work::{FIXTURE_IN_WORK, NOT_JUDGED, judge};
-use camcraft_app::geometry::{Mesh, Point3, cube, quat_from_euler};
+use camcraft_app::fixture_in_work::{CUT_STOCK_WHY, FIXTURE_IN_WORK, NOT_JUDGED, judge};
+use camcraft_app::geometry::{Mesh, Point3, Triangle, cube, cylinder, quat_from_euler};
 use camcraft_app::operation::{Height, OpParams, SrcRef};
 use camcraft_app::posting;
+use camcraft_app::probing::{ProbeDir, ProbeMode};
 use camcraft_app::schema::Location;
 use camcraft_app::setup_align::AlignPreset;
 use camcraft_app::setup_stock::StockSource;
@@ -174,11 +176,174 @@ fn the_block_of_a_later_setup_in_the_same_hold_keeps_its_cuts() {
     face_op(&world, &mut h, "Face2", 21.0);
     bar(&world, &mut h, 100.0, 10.0, 20.0, "Setup2");
     assert_eq!(problems(&world), Vec::<String>::new());
+    // Nobody compares the strap with what is left, and the gate says so.
+    let said = posting::verification_report(&world).not_judged.unwrap_or_default();
+    assert!(said.contains("setup 'Setup2': fixture 'bar' against the stock '") && said.contains(CUT_STOCK_WHY), "{said}");
     // The part is material in each setup.
     h.execute(&world, MoveFixture::new(&world, "bar", at(0.0, 0.0, -3.0)).expect("down"));
     let found = problems(&world);
     assert!(found.len() == 1 && found[0].starts_with("setup 'Setup2': ") && found[0].contains("the part 'part'"), "{found:?}");
     assert!(!found[0].contains("the stock '"), "{found:?}");
+}
+
+/// Setup2 in the hold of Setup1 with a face pass over the stock, with a
+/// block of its own or the copy that a new setup gets.
+fn second_setup(world: &World, h: &mut History, own_block: bool) {
+    h.execute(world, CreateSetup::new(world, None, Some("Setup1")).expect("Setup2"));
+    if own_block {
+        h.execute(world, block(world));
+    }
+    face_op(world, h, "Face2", 23.0);
+}
+
+fn suppress(world: &World, h: &mut History, name: &str) {
+    h.execute(world, EditOperationParams::with_suppressed(world, name, true).expect("suppress"));
+}
+
+#[test]
+fn a_strap_of_a_second_setup_in_the_same_hold_is_never_left_out() {
+    // Setup1 goes over the stock (Z 23) or cuts it to Z 11, and the strap of
+    // Setup2 is 1 or 1.5 mm in the block: refused or named, never silent.
+    for (cut_z, z0, own_block) in [(23.0, 11.0, true), (23.0, 11.0, false), (11.0, 10.5, true), (11.0, 10.5, false)] {
+        let (world, mut h) = job(cut_z);
+        second_setup(&world, &mut h, own_block);
+        bar(&world, &mut h, 100.0, z0, z0 + 10.0, "Setup2");
+        let report = posting::verification_report(&world);
+        let said = report.not_judged.unwrap_or_default();
+        assert!(said.contains("fixture 'bar' against the stock '"), "cut {cut_z}, strap {z0}, own block {own_block}: {said}");
+        // On the block it touches only, and there is nothing to say.
+        h.execute(&world, MoveFixture::new(&world, "bar", at(0.0, 0.0, 12.0 - z0)).expect("up"));
+        assert!(judge(&world).not_judged.is_none() && problems(&world).is_empty(), "on the stock: {:?}", judge(&world));
+    }
+}
+
+#[test]
+fn a_block_that_no_operation_of_the_program_cut_is_judged_in_the_second_setup() {
+    let stock_only = |world: &World, what: &str| {
+        let held = held(world);
+        assert!(held.len() == 1 && held[0].starts_with("setup 'Setup2': ") && held[0].contains("the stock '"), "{what}: {held:?}");
+        assert!(judge(world).not_judged.is_none(), "{what}");
+    };
+    // The cut of Setup1 is suppressed: it is not in the program.
+    let (world, mut h) = job(10.0);
+    second_setup(&world, &mut h, true);
+    bar(&world, &mut h, 100.0, 11.0, 21.0, "Setup2");
+    assert!(held(&world).is_empty(), "the block is cut");
+    suppress(&world, &mut h, "Face1");
+    stock_only(&world, "suppressed");
+    // Setup1 has a probe operation only.
+    let (world, mut h) = job(10.0);
+    suppress(&world, &mut h, "Face1");
+    let probe = catalog().into_iter().find(|(n, _)| *n == "PRB-0400").map(|(_, t)| t).expect("probe");
+    h.execute(&world, AddTool::new(&world, "PRB-0400", probe).expect("add probe"));
+    h.execute(&world, CreateOperation::new(&world, "Probe1", "PRB-0400", SrcRef::Stock, touch()).expect("probe op"));
+    h.execute(&world, GenerateOperation::new(&world, "Probe1").expect("generate probe"));
+    second_setup(&world, &mut h, true);
+    bar(&world, &mut h, 100.0, 11.0, 21.0, "Setup2");
+    stock_only(&world, "probe");
+}
+
+/// One touch on the top of the stock.
+fn touch() -> OpParams {
+    OpParams::Probe {
+        clearance_z: Height::fixed(40.0),
+        mode: ProbeMode::Face,
+        dir: ProbeDir::ZNeg,
+        dir_y: ProbeDir::YPos,
+        target: [0.0, 0.0, 12.0],
+        radius: 10.0,
+        size: [0.0, 0.0],
+        approach: 5.0,
+        overtravel: 1.0,
+        backoff: 1.0,
+        fast_feed: 300.0,
+        slow_feed: 30.0,
+        depth: 3.0,
+        inset: 5.0,
+        set_wcs: None,
+        tolerance: 0.5,
+    }
+}
+
+#[test]
+fn a_setup_with_only_suppressed_operations_is_not_in_the_program() {
+    let (world, mut h) = job(23.0);
+    second_setup(&world, &mut h, true);
+    bar(&world, &mut h, 100.0, 11.0, 21.0, "Setup1");
+    assert_eq!(problems(&world).len(), 1);
+    suppress(&world, &mut h, "Face1");
+    assert_eq!(problems(&world), Vec::<String>::new());
+}
+
+/// A bar `d` across and 60 long, turned `deg` about its axis, a round part
+/// of `part_d` with 256 sides in it, and chuck `kind` fitted on the bar.
+fn chucked(kind: &str, d: f64, part_d: f64, deg: f64) -> (World, History) {
+    let world = new_world();
+    let mut h = History::default();
+    h.execute(&world, ImportModel::from_mesh("part", cylinder(part_d, 60.0, 256)));
+    let turn = Location { pos: Point3::ZERO, rot: quat_from_euler(0.0, 0.0, deg.to_radians()) };
+    h.execute(&world, SetStock::new(&world, StockShape::Cylinder { diameter: d, height: 60.0 }, turn).expect("bar"));
+    let tool = catalog().into_iter().find(|(n, _)| *n == TOOL).map(|(_, t)| t).expect("tool");
+    h.execute(&world, AddTool::new(&world, TOOL, tool).expect("add tool"));
+    h.execute(&world, CreateSetup::new(&world, None, None).expect("Setup1"));
+    h.execute(&world, CreateOperation::new(&world, "Face1", TOOL, SrcRef::Stock, face(70.0)).expect("create"));
+    let mut chuck = Accessory::default_of(kind).expect("kind");
+    match &mut chuck {
+        Accessory::ThreeJawChuck(c) | Accessory::FourJawChuck(c) => c.body_diameter = 400.0,
+        Accessory::ColletChuck(c) => (c.nose_diameter, c.body_diameter) = (300.0, 320.0),
+        _ => panic!("no chuck"),
+    }
+    h.execute(&world, InsertAccessory::new(&world, &chuck, Some("Setup1"), AccessoryPlacement::OnStock).expect("fits"));
+    (world, h)
+}
+
+#[test]
+fn a_chuck_that_the_program_closed_on_the_bar_is_quiet() {
+    for kind in ["collet_chuck", "three_jaw_chuck", "four_jaw_chuck"] {
+        for d in [40.0, 84.0, 120.0, 200.0] {
+            for deg in [0.0, 3.0, 5.625] {
+                for part_d in [20.0, d] {
+                    let (world, _) = chucked(kind, d, part_d, deg);
+                    let found = judge(&world);
+                    assert!(
+                        found.problems.is_empty() && found.not_judged.is_none(),
+                        "{kind} on {d} mm, turned {deg}, part {part_d}: {found:?}"
+                    );
+                }
+            }
+        }
+    }
+}
+
+#[test]
+fn a_chuck_closed_into_the_bar_is_held() {
+    // 1.2 mm smaller than the bar: past each facet error of a 120 mm bar.
+    for kind in ["collet_chuck", "three_jaw_chuck", "four_jaw_chuck"] {
+        let (world, mut h) = chucked(kind, 120.0, 20.0, 3.0);
+        let (name, e) = camcraft_app::fixture::tagged(&world, Some("Setup1")).into_iter().next().expect("chuck");
+        let mut tight = camcraft_app::fixture::def_of(&world, &e).and_then(|d| d.accessory).expect("accessory");
+        match &mut tight {
+            Accessory::ThreeJawChuck(c) | Accessory::FourJawChuck(c) => c.grip_diameter = 118.8,
+            Accessory::ColletChuck(c) => c.collet_bore = 118.8,
+            _ => panic!("no chuck"),
+        }
+        h.execute(&world, SetAccessory::new(&world, &name, tight).expect("closed"));
+        let found = problems(&world);
+        assert!(found.len() == 1 && found[0].contains("the stock '"), "{kind}: {found:?}");
+    }
+}
+
+#[test]
+fn an_inside_out_bar_on_the_stock_only_touches() {
+    let inside_out = |z0: f64| {
+        let (world, mut h) = job(23.0);
+        let turned = cube(p(-10.0, -10.0, z0), p(10.0, 10.0, z0 + 10.0)).facets.iter().map(|t| Triangle::new(t.a, t.c, t.b)).collect();
+        h.execute(&world, ImportModel::from_mesh("bar", Mesh::from_facets(turned)));
+        h.execute(&world, TagFixture::new(&world, "bar", Some("Setup1")).expect("tag"));
+        problems(&world)
+    };
+    assert_eq!(inside_out(12.0), Vec::<String>::new());
+    assert_eq!(inside_out(11.0).len(), 1);
 }
 
 #[test]
