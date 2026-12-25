@@ -81,6 +81,7 @@ pub(super) fn emit_band_avoid(
         let ko_cut = avoid.keepout_region(z, z, pad).map_err(GenError::Invalid)?;
         let rz = lad.ring(li);
         let rzi = rz.iter().position(|q| q.to_bits() == z.to_bits()).unwrap_or(0);
+        let first_tabbed = rz.first().is_some_and(|&t| is_tabbed(t));
         let arc_top = wall_arc_top(p, rz, rzi, hop_z);
         let drop_hi = (if sink.first_entry || p.links.level == Link::Clearance { p.clearance_z } else { hop_z })
             .max(arc_top)
@@ -130,7 +131,7 @@ pub(super) fn emit_band_avoid(
                 };
                 for piece in pieces {
                     push_open_piece(
-                        b, &piece, z, hop_z, inside, tabbed, rzi == 0, p, band, &legal_cut, &legal_entry,
+                        b, &piece, z, hop_z, inside, (tabbed, first_tabbed), rzi == 0, p, band, &legal_cut, &legal_entry,
                         &ko_cut, &ko_entry, &center_avoid, &cert_avoid, &m, &mut prior_at_z.1, &mut dives, &mut last_leads, sink,
                     )?;
                 }
@@ -154,7 +155,7 @@ pub(super) fn emit_band_avoid(
                     sink.clipped_any = true;
                     unclipped_last[li] = false;
                     push_open_piece(
-                        b, &seated, z, hop_z, inside, tabbed, rzi == 0, p, band, &legal_cut, &legal_entry,
+                        b, &seated, z, hop_z, inside, (tabbed, first_tabbed), rzi == 0, p, band, &legal_cut, &legal_entry,
                         &ko_cut, &ko_entry, &center_avoid, &cert_avoid, &m, &mut prior_at_z.1, &mut dives, &mut last_leads, sink,
                     )?;
                     continue;
@@ -208,7 +209,7 @@ pub(super) fn emit_band_avoid(
                 }
             }
             // #7117: the fit measured the tabs without the leads a ride drops; here the hop links the cuts.
-            let (poly, walk, entry, mut lead, mut lead_off) = whole.leads(li, rzi.checked_sub(1).and_then(|i| rz.get(i)).copied(), window, (k, keeps.len()), (tabbed, rz.first().is_some_and(|&t| is_tabbed(t))), &mut sink.lead_notes);
+            let (poly, walk, entry, mut lead, mut lead_off) = whole.leads(li, rzi.checked_sub(1).and_then(|i| rz.get(i)).copied(), window, (k, keeps.len()), (tabbed, first_tabbed), &mut sink.lead_notes);
             if prog.is_some() && !segs_clear_of(entry, &lead, &ko_cut) {
                 return Err(contour_comp::refused_as(
                     p,
@@ -233,7 +234,7 @@ pub(super) fn emit_band_avoid(
                 sink.clipped_any = true;
                 unclipped_last[li] = false;
                 push_open_piece(
-                    b, &poly, z, hop_z, inside, tabbed, rzi == 0, p, band, &legal_cut, &legal_entry,
+                    b, &poly, z, hop_z, inside, (tabbed, first_tabbed), rzi == 0, p, band, &legal_cut, &legal_entry,
                     &ko_cut, &ko_entry, &center_avoid, &cert_avoid, &m, &mut prior_at_z.1, &mut dives, &mut last_leads, sink,
                 )?;
                 continue;
