@@ -79,7 +79,7 @@ pub(in crate::egui_app) fn editing(ui: &Ui) -> bool {
 /// The row whose text is no number, while its refusal line stands: the id of
 /// its field and the label of its row.
 fn refused_slot() -> Id {
-    Id::new("numeric_refused_row")
+    Id::unique("numeric_refused_row")
 }
 
 /// The label of that row, for what says that the field was not applied.
@@ -93,7 +93,7 @@ pub(in crate::egui_app) fn forget_refused(ctx: &egui::Context) {
 }
 
 fn note_refused(ui: &Ui, id: Id, refused: bool) {
-    let label = ui.ctx().data(|d| d.get_temp::<String>(Id::new("row_label"))).unwrap_or_else(|| "A number field".to_owned());
+    let label = ui.ctx().data(|d| d.get_temp::<String>(Id::unique("row_label"))).unwrap_or_else(|| "A number field".to_owned());
     ui.ctx().data_mut(|d| {
         if refused {
             d.insert_temp(refused_slot(), (id, label));

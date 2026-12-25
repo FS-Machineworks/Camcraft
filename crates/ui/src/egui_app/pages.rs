@@ -95,7 +95,7 @@ pub fn properties(ui: &mut Ui, state: &mut State, pal: &Tokens) {
     }
     let here = page_id::label(state);
     ui.push_id(&page, |ui| properties_inner(ui, state, pal));
-    state.op_page.typing_in = super::fields::numeric::editing(ui).then(|| (page, here));
+    state.op_page.typing_in = super::fields::numeric::editing(ui).then_some((page, here));
 }
 
 fn properties_inner(ui: &mut Ui, state: &mut State, pal: &Tokens) {

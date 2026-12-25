@@ -87,6 +87,9 @@ impl Fields {
     }
 }
 
+/// A door of the window that waits for the typed number.
+pub(crate) type HeldDoor = Box<dyn FnOnce(&mut State) + Send>;
+
 /// What the operation page keeps from one frame to the next. View state: never
 /// saved, never a command.
 #[derive(Default)]
@@ -115,7 +118,7 @@ pub(crate) struct PageState {
     /// Doors of the window (a ribbon cell, a menu row, a click on another
     /// page) that were pressed while a number was typed: they run in the frame
     /// after the field gave its number to the draft.
-    pub held: Vec<Box<dyn FnOnce(&mut State) + Send>>,
+    pub held: Vec<HeldDoor>,
     /// The field with the keys was on this page, as the last frame drew it.
     pub typing_in: Option<(String, String)>,
     /// The row whose text is no number, while its refusal line stands.
