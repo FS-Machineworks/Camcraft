@@ -282,3 +282,31 @@ fn the_proofs_read_the_moves_and_name_what_is_wrong() {
     let e = judged(good.clone(), |f| f.at.x += 0.01).expect_err("off the centre");
     assert!(e.contains("over the wall"), "{e}");
 }
+
+/// A core at the centre is a hole in the floor proof of its own: a helix of radius 3 read with a cutter of radius 2
+/// leaves 1 mm standing there, and each turn after it overlaps.
+#[test]
+fn a_core_at_the_centre_is_named_by_the_floor_proof() {
+    let p = CircularParams { entry: Entry3D::Helix, helix_radius: 3.0, stepover: 1.5, ..params() };
+    let moves = plan(&p).expect("planned").moves;
+    assert_eq!(judged(moves.clone(), |f| f.plunge = false), Ok(()));
+    let e = judged(moves, |f| (f.plunge, f.r) = (false, 2.0)).expect_err("a core");
+    assert!(e.contains("material on the floor at Z15.000, 0.000 mm from the centre"), "{e}");
+}
+
+/// The load stage reads the track itself: a turn of over the stepover is refused, and so is a wall circle that takes
+/// more than the stepover. The turns of [`track`] never are, so no job of the recipe shows this refusal.
+#[test]
+fn the_load_stage_refuses_a_turn_that_takes_more_than_the_stepover() {
+    let p = params();
+    let run = |t: &Track| {
+        let s = Shared::new(&p, Start::Plunge, t.clone(), 20.0, 22.0)?;
+        load(t, &s.area, 5.0, 3.0, Start::Plunge)
+    };
+    let (s, good) = made(20.0, 5.0, 3.0, Start::Plunge);
+    assert!(run(&good).is_ok());
+    let wide = track(Sizes { turns: 4.0, ..s }, 20.0, 5.0);
+    assert!(run(&wide).expect_err("turns of 4.7 mm").to_string().contains("above the step"));
+    let thick = track(Sizes { ring: Some(16.0), turns: 5.0, ..s }, 20.0, 5.0);
+    assert!(run(&thick).expect_err("4 mm on the wall").to_string().contains("above the step"));
+}

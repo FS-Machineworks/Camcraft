@@ -1,0 +1,117 @@
+## #4888 - Circular on the V2 path planner
+
+**Decided.**
+
+- Under `DEBUGGING V2 PATHS`, Circular plans with a recipe of its own over the
+  entry stage, the load stage (`load_limit`), the arc fit, the finish step and
+  the converter (`emit_levels`) of the kernel. No shared stage of
+  `crates/pathkernel` or `kernel_emit` changes. The old planner is the default
+  and its arm is not edited; the V2 arm never calls it. The level ladder
+  (`cut_levels_for`) and the parameter check of the old planner are reused:
+  they make no path.
+- **One level is one unbroken path, all G2/G3.** In near the centre, a spiral
+  outwards, one ring 0.2 mm short of the wall, a half circle onto the wall,
+  one full circle on it, a half circle away from it, one lift. The tool never
+  plunges, lifts or turns a corner on the wall.
+- **The spiral is made of exact half circles** about two centres on the X
+  axis, each tangent to the next, carried in one finish step. The radial step
+  of a turn is exactly the pitch, at most the stepover. It is the constant-step
+  spiral of the kernel in exact form. The spiral guide gives 3,600 chords a
+  turn, and a spiral cut is written as lines: about 25,000 blocks a level, the
+  fault of #1558.
+- **The final moves are the judge** (`circular_v2_check`): no move over the
+  wall, one full circle on the wall for each level, the whole floor on 720
+  rays, rates, order of the levels, each way down, each rapid. It never reads
+  the verdict of a stage.
+- **Plunge is planned** (it is the default of the window), near the centre and
+  only for a tool that cuts at its centre. A Helix is about the centre of the
+  hole, at the ramp angle, and its radius is never made smaller. When the
+  entry stage would give another kind of entry, the job is refused.
+- **The rapid down.** The converter feeds the whole way from the clearance
+  plane (#8782). The recipe makes the part of it down to 2 mm over the material
+  a rapid, only where each band of the tool stays inside the hole that the
+  levels above opened (`column_clear`), and the judge reads it again on the
+  final moves.
+- **Posting is held** (**Path kernel on main**), with the note and the gate of
+  #7774.
+
+**The shank and the holder.** A hole always has standing stock beside the tool,
+so this proof decides most real jobs. Each band above the flute that goes under
+the top of the stock must be no wider than the cutter; else the job is refused
+with the depth, the band and the overlap. The top is the top of the WHOLE
+stock (`raw_top`), never the top that an earlier operation left over the hole:
+that one is only read over the area under the path, and a rib can stand beside
+it. The first level does start at the lowered top. So a job can be refused for
+a rib that is farther away than the holder reaches: the safe side.
+
+| Job (in numbers) | What must happen |
+|---|---|
+| R25, 6 mm mill (flute 15, shank 8 mm), stock 22, to Z0 | refused at Z2: the shank stands 1 mm in the wall. The old path of this job strikes the wall |
+| R25, 10 mm mill, 60 deep / 64 deep (holder 44 mm wide from 62 mm up) | planned / refused: the holder |
+| Stock 17, a disc of R40 over the hole lowered to 15, 6 mm mill | refused at the top Z17; 10 mm mill: planned, first level Z10 |
+| The whole block at 15, 6 mm mill | planned |
+
+**The load.** The stage reads the radial WIDTH of new material, in mm, and it
+is at most the stepover. It does not read an angle. At the same width the
+contact angle in a hole is larger than on a straight wall, because the wall
+curves round the tool: with a stepover of the tool radius a straight wall gives
+90 degrees, and the second turn of the spiral (radius about 5 mm, 6 mm mill)
+gives 107; it falls towards 90 as the turns grow. The old rings go inwards and
+round a core that curves away from the tool: 86 degrees.
+The stage does not see material that was cut less than one tool diameter of
+path earlier, so it reads from the first turn whose half is one tool diameter
+long; before that turn its reading is higher than the cut is (3.26 for 3.0 on
+the default job). The turns before it are held by their radial step.
+
+**Considered and not taken: no ring** ("B"). The spiral could end on the wall,
+with one wall circle after it. Computed: about 206 mm a level shorter, about
+203 s for 265 s on the default job. The price: the wall circle takes from 0 up
+to one stepover round the hole in place of an even 0.2 mm, so the tool bends
+unevenly and the hole can come out less round. A Circular is used for a hole
+with a size, so the even last cut stays. A "finish lap" field on the page could
+offer the shorter path later; that is an issue of its own.
+
+**Old against V2**, by the independent measure, from the emitted moves (R25,
+stepover 3, stepdown 5, 20 deep, feed 800, plunge 200):
+
+| | 6 mm, old | 6 mm, V2 | 10 mm, old | 10 mm, V2 |
+|---|---|---|---|---|
+| Path at depth (mm) | 2315 | 3419 | 2768 | 3143 |
+| Fed down (mm) | 224 | 28 | 28 | 28 |
+| Feed time (s) | 240.8 | 264.8 | 216.0 | 244.1 |
+| Lifts | 32 | 4 | 4 | 4 |
+| Over 170 degrees of contact, a level (mm) | 131.2 | 1.2 | 114.0 | 0.8 |
+| Largest contact after the first turn (degrees) | 86 | 107 | 60 | 89 |
+| Corners on the wall | 4 | 0 | 4 | 0 |
+| Lifts straight from the wall | 4 | 0 | 0 | 0 |
+
+V2 is slower: see the PR body for the split.
+
+**Refused by name** (each with "turn DEBUGGING V2 PATHS off for the old
+planner"): a Vault floor, Outside as the pass start, a Ramp or Arc entry, start
+and exit picks, a typed helix pitch, a level transition that is not the entry,
+a stay-down link between levels, compensation in the control, a lead-out and
+the other approach settings, tilt, a rotated WCS, a DXF source, Boundary
+settings, "Do not touch" items, a tool with no flat bottom or with a diameter
+that is not its swept one, a plunge with a tool that does not cut at its
+centre, a helix that leaves a core or a dead centre, a stepover over the tool
+radius, a level deeper than the flute, a floor under the bottom of the stock,
+a fixture in reach, unread steel, an unknown stock top, and more work than
+2,000 turns a level or 20,000 turns.
+
+**Not on the page, so not planned:** a boss, spring passes and a helical wall.
+Bore has the last two.
+
+**New numbers.** Smallest room of the tool centre: 0.05 mm. Up to 0.3 mm of
+room a level has no spiral and no ring. A helix starts 0.5 mm over the
+material. The ring leaves 0.2 mm (the value of 2D Pocket), or the stepover when
+that is smaller.
+
+**Stale consequence.** Circular joins `V2_PLANNED`. A setting that V2 refuses by
+itself keeps the old path current under V2, as for 2D Pocket.
+
+**Gaps found in shared stages (not changed here).**
+
+- A spiral `Cut` of the kernel cannot hold more than one exact arc.
+- `load_limit` reads small turns too high (see "The load").
+- The converter feeds the whole descent from the clearance plane (#8782).
