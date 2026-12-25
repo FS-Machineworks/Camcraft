@@ -67,22 +67,32 @@ fn the_diff_of_8726_runs_each_suite_that_went_red_after_its_merge() {
     assert_eq!(suites(&p), every_suite(), "the whole app suite");
 }
 
+/// The rule alone, without the Gate maps: a whole plan takes seconds.
+fn ruled(file: &str) -> super::Picks {
+    let mut p = super::Picks::default();
+    super::map(&root(), &[file.to_string()], &mut p);
+    p
+}
+
 #[test]
 fn one_file_of_the_commands_or_of_the_post_gate_is_sufficient() {
     // The last one is not in the tree: a deleted rule is a changed rule.
     for f in ["crates/app/src/commands/mod.rs", "crates/app/src/posting.rs", "crates/app/src/posting_mounts.rs", "crates/app/src/commands/gone.rs"] {
-        let p = planned(&[f]);
-        assert_eq!(suites(&p), every_suite(), "{f}");
-        assert!(whole(&p, "ui suites: lib"), "{f}");
+        let p = ruled(f);
+        assert_eq!(p.whole, every_suite().iter().map(|s| format!("app:{s}")).collect(), "{f}");
+        assert_eq!(p.libs, BTreeSet::from(["app".to_string(), "ui".to_string()]), "{f}");
     }
 }
 
 #[test]
 fn an_app_change_beside_them_stays_small() {
-    for f in ["crates/app/src/plate/mount.rs", "crates/app/src/operation/stamp_salts.rs", "crates/app/tests/fixtures.rs"] {
-        let p = planned(&[f]);
-        let got = suites(&p);
-        assert!(!got.is_empty() && got.len() < every_suite().len() / 2, "{f}: {} suites", got.len());
-        assert!(step(&p, "ui suites: lib").is_none(), "{f} runs the whole UI lib suite");
+    for f in ["crates/app/src/operation/stamp_salts.rs", "crates/app/src/commands_note.md", "crates/app/tests/posting.rs", "crates/post/src/post/engine.rs"] {
+        let p = ruled(f);
+        assert!(p.whole.is_empty() && p.libs.is_empty() && p.why.is_empty(), "{f}");
     }
+    // The file of #8726 that is no command, through the whole plan.
+    let p = planned(&["crates/app/src/plate/mount.rs"]);
+    let got = suites(&p);
+    assert!(!got.is_empty() && got.len() < every_suite().len() / 2, "{} suites", got.len());
+    assert!(step(&p, "ui suites: lib").is_none(), "the whole UI lib suite");
 }
