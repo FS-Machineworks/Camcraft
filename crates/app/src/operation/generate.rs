@@ -1045,16 +1045,25 @@ fn run_job_arms(job: GenJob) -> Result<(Toolpath, Vec<Warning>), GenError> {
                         cp.links.approach.stock_top = Some(m);
                         lk = cp.links;
                     }
-                    let ((mut path, reach), mut refused) = super::contour_first_plan::first_plan(&cp, ls.may_read(&verify_prior), &run)?;
+                    let ((mut path, mut reach), mut refused) = super::contour_first_plan::first_plan(&cp, ls.may_read(&verify_prior), &run)?;
                     // A local predecessor may clear these bands while stock
                     // elsewhere stays taller. Credit their entire reach only.
                     if let Some(m) = ls.remaining(&reach, &mut verify_prior)
                         && cp.links.approach.stock_top != Some(m)
                     {
-                        cp.links.approach.stock_top = Some(m);
-                        lk = cp.links;
-                        (path, _) = run(&cp)?;
-                        refused = None;
+                        let raw = cp.links.approach.stock_top.replace(m);
+                        let (again, reach2) = run(&cp)?;
+                        // #9115: from the lower top, an arc can start further
+                        // out, over stock that still stands. A tool that may
+                        // not plunge keeps the new plan only where its own
+                        // travel reads no higher.
+                        if cp.links.approach.center_cutting {
+                            (path, refused, lk) = (again, None, cp.links);
+                        } else if ls.remaining(&reach2, &mut verify_prior).is_some_and(|z| z <= m + Z_TOL) {
+                            (path, reach, refused, lk) = (again, reach2, None, cp.links);
+                        } else {
+                            cp.links.approach.stock_top = raw;
+                        }
                     }
                     if let Some(e) = refused { return Err(e); } // #9115
                     if let Some(m) = ls.carry_need(&reach, &path, &mut verify_prior) {

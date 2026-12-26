@@ -121,3 +121,5 @@ fn the_same_job_posts_with_a_centre_cutting_tool_or_with_the_drop_in_air() {
 
 #[path = "contour_arc_faced_stock.rs"]
 mod contour_arc_faced_stock;
+#[path = "contour_arc_replan_reach.rs"]
+mod contour_arc_replan_reach;
