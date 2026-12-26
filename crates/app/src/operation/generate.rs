@@ -1056,8 +1056,10 @@ fn run_job_arms(job: GenJob) -> Result<(Toolpath, Vec<Warning>), GenError> {
                         // #9115: from the lower top, an arc can start further
                         // out, over stock that still stands. A tool that may
                         // not plunge keeps the new plan only where its own
-                        // travel reads no higher.
-                        if cp.links.approach.center_cutting {
+                        // travel reads no higher. Without an arc, only a plan
+                        // that ends a refusal is read: no path of it is saved.
+                        let read = !cp.links.approach.center_cutting && (refused.is_some() || super::stamp_9115::arc_descent(&params));
+                        if !read {
                             (path, refused, lk) = (again, None, cp.links);
                         } else if ls.remaining(&reach2, &mut verify_prior).is_some_and(|z| z <= m + Z_TOL) {
                             (path, reach, refused, lk) = (again, reach2, None, cp.links);

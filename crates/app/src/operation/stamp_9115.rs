@@ -15,14 +15,17 @@ use super::OpParams;
 use crate::machining3d::Entry3D;
 use crate::model;
 
+/// Whether `params` is a 2D Contour that goes down on an arc, at its entry or
+/// between two levels. The generator asks the same for its check of a new
+/// plan, so a path that the check can change always takes the salt.
+pub(in crate::operation) fn arc_descent(params: &OpParams) -> bool {
+    matches!(params, OpParams::Contour { entry, links, .. } if *entry == Entry3D::Arc || links.arm(*entry) == Entry3D::Arc)
+}
+
 /// Write the #9115 salt into `h` where an older build could post the plunge.
 pub(in crate::operation) fn write(world: &World, tool_name: &str, params: &OpParams, h: &mut std::hash::DefaultHasher) {
-    let OpParams::Contour { entry, links, .. } = params else {
-        return;
-    };
-    let arc = *entry == Entry3D::Arc || links.arm(*entry) == Entry3D::Arc;
     let may_not_plunge = || model::find_by_name(world, tool_name).and_then(|e| model::tool_of(world, &e)).is_some_and(|t| !t.center_cutting);
-    if arc && may_not_plunge() {
+    if arc_descent(params) && may_not_plunge() {
         h.write(b"contour-arc-drop-carried-stock-9115");
     }
 }
