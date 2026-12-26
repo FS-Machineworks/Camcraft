@@ -39,12 +39,18 @@ fn job(holds: Vec<Hold>) -> World {
     job_with(holds, |_, _| {})
 }
 
+/// Its flute is longer than the stock is high: no shank and no holder meets it.
+const LONG: &str = "EM-LONG";
+
 /// `prepare` runs with a setup in each place, before its operations.
 fn job_with(holds: Vec<Hold>, prepare: impl Fn(&World, &mut History)) -> World {
     let world = new_world();
     let mut h = History::default();
     h.execute(&world, ImportModel::from_mesh("casting", cube(Point3::new(-15.0, -15.0, 0.0), Point3::new(15.0, 15.0, 14.0))));
     add_tool(&world, &mut h, TOOL);
+    let mut long = catalog_tool(TOOL);
+    (long.flute_len, long.shank_len) = (70.0, long.shank_len + 60.0);
+    h.execute(&world, AddTool::new(&world, LONG, long).expect("long tool"));
     for name in ["PRB-0400", "TN-1600-0R8"] {
         h.execute(&world, AddTool::new(&world, name, catalog_tool(name)).expect("tool"));
     }
@@ -73,6 +79,7 @@ fn job_with(holds: Vec<Hold>, prepare: impl Fn(&World, &mut History)) -> World {
             let tool = match params {
                 OpParams::Probe { .. } => "PRB-0400",
                 OpParams::Facing { .. } => "TN-1600-0R8",
+                _ if op == "Long" => LONG,
                 _ => TOOL,
             };
             h.execute(&world, CreateOperation::new(&world, op, tool, SrcRef::Stock, params).expect("operation"));
@@ -134,6 +141,17 @@ fn a_setup_after_the_clipped_one_is_judged_against_the_block_it_stands_on() {
             assert_eq!(held.len(), 1 + n, "{unused:?}: {held:?}");
             assert!(held[n].contains("Face2") && held[n].contains("leaves standing to Z58"), "{held:?}");
         }
+    }
+}
+
+/// With no holder in the way it is the cut itself that is held.
+#[test]
+fn a_long_tool_is_held_for_its_cut() {
+    for turn in [[0.0; 3], [0.0, 0.0, 90.0]] {
+        let world = job(vec![first(), hold(StockShape::Box { dx: 40.0, dy: 30.0, dz: 15.0 }, Vec::new()), carried(turn, FULL, low("Long"))]);
+        names(&world, "Long", "Z58");
+        assert!(beside(&world)[0].contains("cuts at Z14"), "{:?}", beside(&world));
+        assert!(post(&world).is_err());
     }
 }
 
