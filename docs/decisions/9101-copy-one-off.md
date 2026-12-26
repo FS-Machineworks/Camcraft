@@ -18,11 +18,16 @@
   **Why:** the first cutting operation ahead is not the cause here, and a
   sentence without the folder sends the user to the wrong operation.
 - **Decided:** such a member does not excuse an old stock copy
-  (`setup_stock_copy`), and the sheet says that the incoming stock does not
-  have the cuts of its other copies.
-  **Why:** the incoming stock starts on the old copy when that member is left
-  out, so the post must name the copy. The other copies can cut the same block,
-  so "uncut" alone is not true.
+  (`setup_stock_copy`), and its setup still counts as a step of the program.
+  The copy is excused only when the real block comes past it with these members
+  and also without them.
+  **Why:** the incoming stock leaves the member out and can start on the old
+  copy. The rapids and the program simulation go through its setup, and can be
+  clipped to the old copy there. The post must hold in the two cases.
+- **Decided:** the sheet prints the incoming stock without the cuts of the other
+  copies, and one line names the operations that make them.
+  **Why:** the other copies can cut the same block, so "uncut" alone is not
+  true. A sheet that says only "not known" hides a height that the program has.
 - **Dropped:** to count the cut at the other copies as air for a later
   operation. It opens more jobs, and it is not necessary for a safe answer.
 - **Dropped:** to take the member out of the verdict and the picture of the

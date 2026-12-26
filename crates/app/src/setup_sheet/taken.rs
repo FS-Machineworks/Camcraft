@@ -97,15 +97,19 @@ pub(super) fn render(world: &World, name: &str, out: &mut String) -> bool {
     let Some((origin, _, _)) = setup_stock::carried_origin_stock(world, Some(name)) else { return false };
     let order = setup::names(world);
     let here = setup::rank(&order, Some(name));
-    // #9101: such an operation cuts at the other copies of its folder only, and the
-    // incoming stock has none of its cuts.
+    // #9101: such an operation cuts at the other copies of its folder only. The incoming
+    // stock has none of its cuts, and a line below the numbers says so.
     let off = crate::pattern_folder::off_their_place(world, None);
+    let mut beside: Vec<(String, usize)> = Vec::new();
     let ops: Vec<(String, usize, Cut)> = active_program::active(world)
         .into_iter()
         .filter_map(|(op_name, e)| {
             let rank = setup::rank(&order, program_entry::effective_setup(world, &e).as_deref());
             let cut = stock_sim::cut_of(world, &model::operation_of(world, &e)?);
-            let cut = if cut == Cut::Counted && off.contains(&op_name) { Cut::NotCounted } else { cut };
+            if cut != Cut::Nothing && off.contains(&op_name) {
+                beside.push((op_name.clone(), rank));
+                return Some((op_name, rank, Cut::Nothing));
+            }
             Some((op_name, rank, cut))
         })
         .collect();
@@ -115,7 +119,9 @@ pub(super) fn render(world: &World, name: &str, out: &mut String) -> bool {
     let walked = if counted.is_empty() { ranks(&[Cut::Nothing, Cut::NotCounted]) } else { counted.clone() };
     let from = |w: &Result<Way, String>| w.as_ref().map_or(0, |w| setup::rank(&order, Some(&w.block)));
     // The cuts that are left out are in the block too: this is the way with them.
-    let whole = from(&way(world, &order, &ranks(&[Cut::Counted, Cut::NotCounted]), here));
+    let is_cut = |op: &str, c: &Cut| *c != Cut::Nothing || beside.iter().any(|(b, _)| b == op);
+    let all: Vec<usize> = ops.iter().filter(|(op, _, c)| is_cut(op, c)).map(|(_, r, _)| *r).collect();
+    let whole = from(&way(world, &order, &all, here));
     let left_out = ops.iter().find(|(_, r, c)| *c == Cut::NotCounted && (whole..here).contains(r));
     let way = way(world, &order, &walked, here);
     let start = from(&way);
@@ -126,13 +132,7 @@ pub(super) fn render(world: &World, name: &str, out: &mut String) -> bool {
     let own = *base == origin || same_block(world, base, &origin);
     let comes_in = match &way {
         _ if left_out.is_some() => {
-            left_out.map(|(op, ..)| {
-                Err(if off.contains(op) {
-                    format!("'{op}' cuts only at the other copies of its pattern folder, and the incoming stock does not have those cuts")
-                } else {
-                    format!("'{op}' cuts the block, and the simulation does not count that cut")
-                })
-            })
+            left_out.map(|(op, ..)| Err(format!("'{op}' cuts the block, and the simulation does not count that cut")))
         }
         Err(why) => Some(Err(why.clone())),
         Ok(w) if !cut && own && w.clips.is_empty() => None,
@@ -167,6 +167,10 @@ pub(super) fn render(world: &World, name: &str, out: &mut String) -> bool {
             size(r, out);
             out.push_str(&format!("  uncut    {}\n", ends(r)));
         }
+    }
+    let beside: Vec<String> = beside.iter().filter(|(_, r)| (whole..here).contains(r)).map(|(op, _)| format!("'{op}'")).collect();
+    if !beside.is_empty() {
+        out.push_str(&format!("  not in these numbers: what {} cuts at the other copies of a pattern folder\n", beside.join(", ")));
     }
     if let Ok(turn) = turn {
         words(world, base, turn, out);

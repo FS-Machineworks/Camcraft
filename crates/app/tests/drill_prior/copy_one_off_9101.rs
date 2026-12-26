@@ -314,8 +314,8 @@ fn a_later_setup_takes_over_the_stock_that_copy_1_did_not_cut() {
     job.generate("Drill1");
     assert!((incoming(&job) - 30.0).abs() < 1e-6, "{}", incoming(&job));
     assert!(sheet(&job).contains("Y 40.000  Z 30.000"), "{}", sheet(&job));
-    let said = "incoming not known: 'Face1' cuts only at the other copies of its pattern folder";
-    assert!(sheet(&job).contains(said) && sheet(&job).contains("  uncut    min"), "{}", sheet(&job));
+    let said = "not in these numbers: what 'Face1' cuts at the other copies of a pattern folder";
+    assert!(sheet(&job).contains(said) && !sheet(&job).contains("  incoming "), "{}", sheet(&job));
     let problems = carried_fixture_problems(&job.world);
     assert!(problems.iter().any(|p| p.contains("Jaw")), "{problems:?}");
     let refusal = job.posted().expect_err("a jaw in the stock");
@@ -324,7 +324,7 @@ fn a_later_setup_takes_over_the_stock_that_copy_1_did_not_cut() {
 
 /// Copy 2 cuts the same block, 60 mm beside copy 1. The incoming stock does not
 /// have that cut, so the sheet names the operation and does not say only that
-/// nothing cut the block.
+/// nothing cut the block. The height that a Face in no folder leaves stays.
 #[test]
 fn the_sheet_names_a_cut_of_copy_2_in_the_same_block() {
     let mut job = Job::new();
@@ -333,8 +333,13 @@ fn the_sheet_names_a_cut_of_copy_2_in_the_same_block() {
     let folder = job.folder(&row, &["Slot1"]);
     job.setup2();
     let sheet = |job: &Job| setup_sheet::render(&job.world, Some("Setup2")).expect("sheet");
-    let said = "incoming not known: 'Slot1' cuts only at the other copies of its pattern folder";
-    assert!(!sheet(&job).contains("incoming not known"), "each copy on: {}", sheet(&job));
+    let said = "not in these numbers: what 'Slot1' cuts at the other copies of a pattern folder";
+    assert!(!sheet(&job).contains("not in these numbers"), "each copy on: {}", sheet(&job));
     job.copy_one(&folder, false);
-    assert!(sheet(&job).contains(said), "copy 1 off: {}", sheet(&job));
+    assert!(sheet(&job).contains(said) && sheet(&job).contains("  uncut    min"), "copy 1 off: {}", sheet(&job));
+
+    job.history.execute(&job.world, ActivateSetup::new(&job.world, Some("Setup1")).expect("activate"));
+    job.add("Face1", "Mill", SrcRef::Stock, face());
+    let text = sheet(&job);
+    assert!(text.contains(said) && text.contains("  incoming min") && text.contains("Y 40.000  Z 26.000"), "with a Face: {text}");
 }
