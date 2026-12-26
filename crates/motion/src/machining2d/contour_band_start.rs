@@ -15,13 +15,13 @@ use crate::geo2d::Point2;
 use crate::links::Link;
 
 use super::arcs::push_segs;
-use super::contour_arc_lane::{lane_open, lift_plane, stock_ceiling};
-use super::contour_avoid_start::{RingCut, Stepped};
+use super::contour_arc_lane::{lane_open, lift_plane, rapid_top, stock_ceiling};
+use super::contour_avoid_start::{RingCut, Stepped, slope_repeats};
 use super::contour_avoid_stock::{Opened, stock_planes};
 use super::contour_comp;
 use super::contour_entry::{Engage, OpenedArc, flatten, say, wall_arc_to, wall_arc_top};
 use super::contour_entry_arc::wall_arc_fit;
-use super::contour_params::ContourParams;
+use super::contour_params::{ContourParams, Lead};
 use super::contour_step::{Said, Step, engage_level};
 use super::face::GenError;
 use super::ring::dist;
@@ -43,6 +43,14 @@ pub(super) fn open_band_start(
     notes: &mut Vec<String>,
     arc: &mut Option<OpenedArc>,
 ) -> Result<Option<Stepped>, GenError> {
+    // A tilted frame has stock over the entry's top that only `rapid_top`
+    // knows: each descent of a pass stops its rapid over that (#4131).
+    let raised = (rapid_top(eng.p) > eng.p.entry_top()).then(|| {
+        let mut p = eng.p.clone();
+        p.links.approach.material_top = Some(rapid_top(eng.p));
+        p
+    });
+    let eng = &Engage { p: raised.as_ref().unwrap_or(eng.p), ..*eng };
     let p = eng.p;
     let (Some(&start), Some(&end)) = (c.poly.first(), c.poly.last()) else {
         return Ok(None);
@@ -51,7 +59,12 @@ pub(super) fn open_band_start(
         return Ok(None);
     }
     opened.read(b.moves());
-    let paths = [flatten(c.e2, c.lead), flatten(end, c.out), arc_lane(b.moves(), eng, c, first, hop_z)];
+    // The stock proof reads a sloped cut at its higher end. A lead-in that a
+    // band above cut on the same slope, one stepdown higher, left a ridge:
+    // the dive over it (`Ridges::enter`) goes down that slope again (#8953).
+    let slope = RingCut { arm: Entry3D::Plunge, lead_top: c.z + p.links.approach.lead_height, ..*c };
+    let lead = if slope_repeats(b, &slope, p.stepdown) { Vec::new() } else { flatten(c.e2, c.lead) };
+    let paths = [lead, flatten(end, c.out), arc_lane(b.moves(), eng, c, first, hop_z)];
     let paths: Vec<&[Point2]> = paths.iter().filter(|l| !l.is_empty()).map(Vec::as_slice).collect();
     let mut planes = stock_planes(opened, stock_ceiling(p), p.stepdown, p.tool_diameter * 0.5, &paths, c.z);
     planes.pop();
@@ -84,8 +97,9 @@ pub(super) fn open_band_start(
     let mut prev = None;
     for &z in &planes {
         let arced = c.arm == Entry3D::Arc
+            && p.lead != Lead::None
             && !c.lead.is_empty()
-            && wall_arc_to(b, eng, arc, c.e2, z, wall_arc_top(p, &[z], 0, hop_z), 1, hop_z, c.lead.first()).is_ok();
+            && wall_arc_to(b, eng, arc, c.e2, z, wall_arc_top(p, &[z], 0, lift_plane(p, hop_z)), 1, hop_z, c.lead.first()).is_ok();
         if !arced {
             let step = Step {
                 arm: c.arm,
@@ -131,11 +145,13 @@ pub(super) fn band_arm(p: &ContourParams, first: bool, after_ring: bool) -> Entr
 /// stepdown over the level.
 fn arc_lane(moves: &[Move], eng: &Engage, c: &RingCut, first: bool, hop_z: f64) -> Vec<Point2> {
     let p = eng.p;
-    if band_arm(p, first, false) != Entry3D::Arc {
-        return Vec::new(); // after another ring, only a transition Arc posts one
+    // After another ring, only a transition Arc posts one; with no lead-in the
+    // arc stands down (#3132).
+    if band_arm(p, first, false) != Entry3D::Arc || p.lead == Lead::None {
+        return Vec::new();
     }
     let cut = c.lead.first().or(c.walk.first());
-    match wall_arc_fit(eng, c.e2, c.z, wall_arc_top(p, &[c.z], 0, hop_z), cut) {
+    match wall_arc_fit(eng, c.e2, c.z, wall_arc_top(p, &[c.z], 0, lift_plane(p, hop_z)), cut) {
         Ok(arc) if !lane_open(moves, &arc, c.e2, c.z, stock_ceiling(p), p.stepdown) => vec![c.e2, arc.start],
         _ => Vec::new(),
     }
