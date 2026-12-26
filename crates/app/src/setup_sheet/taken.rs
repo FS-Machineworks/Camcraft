@@ -97,11 +97,15 @@ pub(super) fn render(world: &World, name: &str, out: &mut String) -> bool {
     let Some((origin, _, _)) = setup_stock::carried_origin_stock(world, Some(name)) else { return false };
     let order = setup::names(world);
     let here = setup::rank(&order, Some(name));
+    // #9101: such an operation cuts at the other copies of its folder only: here nothing.
+    let off = crate::pattern_folder::off_their_place(world, None);
     let ops: Vec<(String, usize, Cut)> = active_program::active(world)
         .into_iter()
         .filter_map(|(op_name, e)| {
             let rank = setup::rank(&order, program_entry::effective_setup(world, &e).as_deref());
-            Some((op_name, rank, stock_sim::cut_of(world, &model::operation_of(world, &e)?)))
+            let cut = stock_sim::cut_of(world, &model::operation_of(world, &e)?);
+            let cut = if off.contains(&op_name) { Cut::Nothing } else { cut };
+            Some((op_name, rank, cut))
         })
         .collect();
     let ranks = |of: &[Cut]| -> Vec<usize> { ops.iter().filter(|(_, _, c)| of.contains(c)).map(|(_, r, _)| *r).collect() };

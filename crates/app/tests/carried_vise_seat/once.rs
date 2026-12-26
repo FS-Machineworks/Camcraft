@@ -4,7 +4,8 @@
 
 use super::*;
 
-use camcraft_app::commands::MoveFixture;
+use camcraft_app::commands::{CreatePatternFolder, MoveFixture, SetPatternInstanceEnabled};
+use camcraft_app::schema::{PatternKind, PatternOrder};
 use camcraft_app::seat_check::judgements;
 
 /// The faced job in a right vise with a cut in Setup2.
@@ -34,4 +35,28 @@ fn one_post_judges_the_document_once() {
     let asked = judgements();
     let _ = seat_check::findings(&world);
     assert_eq!(judgements() - asked, 1, "the stock changed");
+}
+
+/// #9101: the face of Setup1 is in a pattern folder. A switch of copy 1 changes
+/// the stock under the vise and no path, so the kept answer must not be used,
+/// also when nobody asks between the switch and the new path of Setup2.
+#[test]
+fn a_switched_copy_1_is_judged_again() {
+    let (world, mut h) = job(false, Some(AlignPreset::FlipX));
+    let row = PatternKind::Linear { dir: [1.0, 0.0, 0.0], count: 2, spacing: 200.0 };
+    let folder = CreatePatternFolder::new(&world, &row, PatternOrder::ByTool, &["Top".to_owned()]).expect("folder");
+    let key = folder.name().to_owned();
+    h.execute(&world, folder);
+    let switch = |h: &mut History, on: bool| {
+        h.execute(&world, SetPatternInstanceEnabled::new(&world, &key, 1, on).expect("copy 1"));
+        h.execute(&world, GenerateOperation::new(&world, "Outline").expect("Outline"));
+    };
+    vise_on_raw(&world, &mut h, 12.0);
+    op(&world, &mut h, "Outline", part(), contour(27.0, 15.0));
+    for (on, holds) in [(false, 0), (true, 1), (false, 0)] {
+        switch(&mut h, on);
+        assert_eq!(of(&world, Level::Hold).len(), holds, "copy 1 on: {on}");
+        seat_check::forget();
+        assert_eq!(of(&world, Level::Hold).len(), holds, "copy 1 on: {on}, with no kept answer");
+    }
 }

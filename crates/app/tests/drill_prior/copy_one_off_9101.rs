@@ -10,6 +10,7 @@
 //!
 //! Gate map (#9101): covers app::pattern_folder (off_their_place), app::rest
 //! (ahead, stale, drills_ahead, across), app::held_stock, app::fixture_carried,
+//! app::stock_sim (carry, plan), app::setup_stock (incoming), app::setup_sheet (taken),
 //! app::posting (the gate).
 //! Lane shape: all tests here run in seconds.
 
@@ -27,7 +28,7 @@ use camcraft_app::setup_stock::StockSource;
 use camcraft_app::stock::StockShape;
 use camcraft_app::tools::{Tool, catalog};
 use camcraft_app::verify::Warning;
-use camcraft_app::{held_stock, model, posting, rest};
+use camcraft_app::{held_stock, model, posting, rest, setup_sheet, setup_stock};
 use flecs_ecs::prelude::World;
 
 fn catalog_tool(name: &str) -> Tool {
@@ -289,7 +290,7 @@ fn a_hole_of_the_other_copies_is_no_drilled_hole_here() {
 
 /// Setup2 takes the stock of Setup1, where a Face takes the top off. With copy
 /// 1 off that top stands: the drill of Setup2 reads Stale, a jaw in the top is
-/// named, and a vise closes on the whole block.
+/// named, a vise closes on the whole block, and the sheet prints that block.
 #[test]
 fn a_later_setup_takes_over_the_stock_that_copy_1_did_not_cut() {
     let mut job = Job::new();
@@ -300,13 +301,19 @@ fn a_later_setup_takes_over_the_stock_that_copy_1_did_not_cut() {
     job.history.execute(&job.world, TagFixture::new(&job.world, "Jaw", Some("Setup2")).expect("jaw"));
     job.drill_from(40.0);
     let top = |job: &Job| held_stock::box_to_hold(&job.world, Some("Setup2"), "the vise to").expect("held").max.z;
+    let incoming = |job: &Job| setup_stock::incoming(&job.world, "Setup2").expect("incoming").max[2];
+    let sheet = |job: &Job| setup_sheet::render(&job.world, Some("Setup2")).expect("sheet");
     assert_eq!(carried_fixture_problems(&job.world), Vec::<String>::new(), "the top is off");
+    assert!((incoming(&job) - 26.0).abs() < 1e-6, "{}", incoming(&job));
+    assert!(sheet(&job).contains("Y 40.000  Z 26.000"), "{}", sheet(&job));
     assert!((top(&job) - 26.0).abs() < 1e-6, "{}", top(&job));
 
     job.copy_one(&folder, false);
     assert_eq!(job.status("Drill1").0, OpStatus::Stale);
     assert!((top(&job) - 30.0).abs() < 1e-6, "{}", top(&job));
     job.generate("Drill1");
+    assert!((incoming(&job) - 30.0).abs() < 1e-6, "{}", incoming(&job));
+    assert!(sheet(&job).contains("Y 40.000  Z 30.000"), "{}", sheet(&job));
     let problems = carried_fixture_problems(&job.world);
     assert!(problems.iter().any(|p| p.contains("Jaw")), "{problems:?}");
     let refusal = job.posted().expect_err("a jaw in the stock");
