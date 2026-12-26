@@ -352,5 +352,22 @@ mod tests {
         )
         .expect_err("unknown infeed_plan.dips field is refused");
         assert!(err.contains("unknown field infeed_plan.dips.not_a_real_field"), "{err}");
+
+        for empty in [json!([]), json!(""), json!({})] {
+            let err = patched_with(
+                &base,
+                &json!({ "infeed_plan": { "not_a_real_field": empty } }),
+                None,
+            )
+            .expect_err("unknown empty-value infeed_plan field is refused");
+            assert!(err.contains("unknown field infeed_plan.not_a_real_field"), "{err}");
+            let err = patched_with(
+                &base,
+                &json!({ "infeed_plan": { "dips": { "not_a_real_field": empty } } }),
+                None,
+            )
+            .expect_err("unknown empty-value infeed_plan.dips field is refused");
+            assert!(err.contains("unknown field infeed_plan.dips.not_a_real_field"), "{err}");
+        }
     }
 }

@@ -123,7 +123,9 @@ fn merged(base: &OpParams, patch: &Value) -> Result<OpParams, String> {
     }
     // #4783: `lost` does not see into a list; a key there is probed.
     let reads = |probe: &Map<String, Value>| {
-        let mut fields = Value::Object(fields_of(base));
+        let mut base_fields = fields_of(base);
+        fields::prepare_infeed_plan_patch(base, probe, &mut base_fields);
+        let mut fields = Value::Object(base_fields);
         merge(&mut fields, &Value::Object(probe.clone()));
         project::params_from_json(&json!({ key.as_str(): fields })).is_ok()
     };
