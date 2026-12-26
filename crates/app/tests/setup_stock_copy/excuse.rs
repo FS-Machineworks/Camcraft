@@ -244,6 +244,9 @@ fn a_cut_that_only_the_other_copies_make_does_not_excuse_the_copy() {
     h.execute(&world, SetPatternInstanceEnabled::new(&world, &key, 1, false).expect("copy 1"));
     h.execute(&world, RegenerateProgram::new(&world));
     assert_held(&world, "Setup2", "Setup1", "Setup3", "20 mm in +Z", "copy 1 off");
+    // The carry starts on the copy now, and the Face is before it: the sheet names it too.
+    let sheet = camcraft_app::setup_sheet::render(&world, Some("Setup3")).expect("sheet");
+    assert!(sheet.contains("not in these numbers: what 'Face1' cuts at the other copies"), "{sheet}");
 }
 
 /// #9101: Setup3 and Setup5 are turned, and the Face of Setup3 is in a folder. The
