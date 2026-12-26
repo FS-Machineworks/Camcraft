@@ -29,7 +29,8 @@ as before.
 (`stamp_9122.rs`). Its saved path reads Stale one time and does not post until
 it is generated again. The depth of a thread is known only at generation (a
 stated bottom, a step, the break-through, the pitch of the mill), so the salt
-does not try to find the shallow ones.
+does not try to find the shallow ones. The stamp of the Thread in the example
+`2d/hole-work` is renewed; its program is the same.
 
 **V2.** The V2 Thread of #8937 is not on `main`. It calls the same
 validation, so it refuses the same threads when it merges.
