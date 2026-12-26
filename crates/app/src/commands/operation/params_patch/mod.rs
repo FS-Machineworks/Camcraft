@@ -49,6 +49,7 @@ fn merged(base: &OpParams, patch: &Value) -> Result<OpParams, String> {
     project::migrate_legacy_patch(&key, &mut patch_owned);
     let patch = &patch_owned;
     fields::prepare_links_patch(base, patch, &mut fields)?;
+    fields::prepare_infeed_plan_patch(base, patch, &mut fields);
     probe_wcs::check(&key, patch)?;
     if patch.contains_key("pass_start") {
         let reason = match base {
