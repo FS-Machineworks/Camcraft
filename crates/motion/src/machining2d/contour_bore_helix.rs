@@ -75,8 +75,9 @@ pub(super) fn helix_onto(
         if let Some((d, c)) = placed {
             // #9163: turns are a whole number, so the real drop of one turn is
             // not the same on each level. Over the floor of a turn that drops
-            // `up`, a turn that drops `own` cuts up to `stepdown + up - own`,
-            // and never more than `own`. That is over one stepdown only where
+            // `up`, the last turn of a helix that drops `own` cuts up to
+            // `stepdown + up - own`, and never more than `own` (its first turn
+            // cuts no deeper). That is over one stepdown only where
             // `up > own > stepdown`; a turn of one stepdown is safe there.
             let own = (from - z) / t;
             let steep = own > p.stepdown + 1e-6 && floor_drop(b.moves(), prior, d, c, z).is_some_and(|up| up > own + 1e-6);

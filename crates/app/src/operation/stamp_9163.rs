@@ -1,14 +1,15 @@
-//! The scoped salt of #9163: the second helix of a 2D Contour with a Helix
-//! entry could meet the steep floor of the first one and cut more than one
-//! stepdown (4.40 mm with a 4 mm stepdown) under `OpStatus::Ok`. A cache made
-//! before reads Stale once.
+//! The scoped salt of #9163: a helix of a 2D Contour could meet the steep
+//! floor of the helix one level up and cut more than one stepdown (4.40 mm
+//! with a 4 mm stepdown) under `OpStatus::Ok`. A cache made before reads
+//! Stale once.
 //!
 //! Scope, read from the motion code: `contour_bore_helix::helix_onto` changes
 //! a turn only over the floor of an earlier helix on the same orbit, so the
-//! entry and the transition are both a helix. After another entry the first
-//! helix drops at most one stepdown in each turn (#8835) and no later one is
-//! changed. The bore side is a side that is not Outside or a chain row set to
-//! Inside, as for #8835.
+//! later levels go down by a helix. The entry does not matter: after another
+//! entry #8835 holds only the first helix to one stepdown in each turn, and
+//! the helix of the fourth level can meet a steep floor of the third. The bore
+//! side is a side that is not Outside or a chain row set to Inside, as for
+//! #8835.
 //! Provenance: our own staleness design (`stamp`, the #3704 law, the #8835
 //! pattern); no vendor material.
 
@@ -23,9 +24,9 @@ pub(super) fn applies(params: &OpParams) -> bool {
     let OpParams::Contour { side, entry, links, chain_overrides, .. } = params else {
         return false;
     };
-    let two_helixes = *entry == Entry3D::Helix && links.arm(*entry) == Entry3D::Helix;
+    let later_helix = links.arm(*entry) == Entry3D::Helix;
     let bore = *side != Side::Outside || chain_overrides.iter().any(|o| o.side == Some(ChainSide::Inside));
-    two_helixes && bore
+    later_helix && bore
 }
 
 /// Write the #9163 salt into `h` where [`applies`] holds.
@@ -74,7 +75,7 @@ mod tests {
 
     /// The operation's own stamp moves with the salt, and only in its scope.
     #[test]
-    fn only_a_bore_side_contour_with_two_helixes_reads_stale() {
+    fn only_a_bore_side_contour_with_a_helix_onto_its_later_levels_reads_stale() {
         let world = crate::world::new_world();
         let mut h = History::default();
         h.execute(&world, ImportModel::from_mesh("part", cube(Point3::new(-30.0, -30.0, 0.0), Point3::new(30.0, 30.0, 20.0))));
@@ -99,7 +100,9 @@ mod tests {
         }
         assert!(!stale(&contour(Side::Inside, Entry3D::Helix, ramp, false)), "a Ramp transition: one helix only");
         for e in [Entry3D::Ramp, Entry3D::Plunge, Entry3D::Arc] {
-            assert!(!stale(&contour(Side::Inside, e, helix, false)), "{e:?}: the first helix drops one stepdown (#8835)");
+            assert!(stale(&contour(Side::Inside, e, helix, false)), "{e:?}: the helix of the fourth level can change");
+            assert!(!stale(&contour(Side::Outside, e, helix, false)), "{e:?}: the wall side flies no helix");
+            assert!(!stale(&contour(Side::Inside, e, None, false)), "{e:?}: no helix");
         }
         assert!(!stale(&seed_params(OpType::Pocket.ordinal())), "another kind keeps its stamp");
     }

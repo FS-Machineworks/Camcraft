@@ -34,15 +34,31 @@ const HALF: f64 = 35.0;
 const HOLE: f64 = 20.0;
 
 struct Job {
+    entry: Entry3D,
+    levels: f64,
+    plunge_height: f64,
+    /// The Retract plane over Top Z where the level link is Retract.
+    retract: Option<f64>,
     transition: Option<Entry3D>,
     pitch: f64,
     radius: f64,
     stepdown: f64,
 }
 
-/// The path of `job` two stepdowns deep with stock `carried` mm over Top Z (the
-/// shank of the tool meets the stock one level deeper). The job posts, and its
-/// verdict has no warning.
+/// The Helix entry at plunge height 5, two stepdowns deep: one level deeper the
+/// shank of the tool meets the stock.
+const HELIX: Job = Job {
+    entry: Entry3D::Helix,
+    levels: 2.0,
+    plunge_height: 5.0,
+    retract: None,
+    transition: None,
+    pitch: 0.0,
+    radius: 3.0,
+    stepdown: 4.0,
+};
+
+/// The path of `job` with stock `carried` mm over Top Z. The job posts.
 fn path(job: &Job, carried: f64) -> Toolpath {
     let world = new_world();
     let mut h = History::default();
@@ -70,16 +86,16 @@ fn path(job: &Job, carried: f64) -> Toolpath {
         .collect();
     assert!(!rim.is_empty(), "the edges of the hole");
     let src = SrcRef::Selection(rim);
-    let mut links = Links { transition: job.transition, level: Link::Clearance, ..Links::PLANAR };
+    let mut links = Links { transition: job.transition, level: if job.retract.is_some() { Link::Retract } else { Link::Clearance }, ..Links::PLANAR };
     links.helix_pitch = job.pitch;
-    links.approach.plunge_height = 5.0;
+    links.approach.plunge_height = job.plunge_height;
     links.approach.helix_min_radius = 0.0;
     let op = OpParams::Contour {
         stock_to_leave: 0.0,
         clearance_z: Height::fixed(35.0),
-        retract_z: Height::fixed(26.0),
+        retract_z: Height::fixed(TOP + job.retract.unwrap_or(6.0)),
         top_z: Height::fixed(TOP),
-        bottom_z: Height::fixed(TOP - 2.0 * job.stepdown),
+        bottom_z: Height::fixed(TOP - job.levels * job.stepdown),
         stepdown: job.stepdown,
         feed: 800.0,
         plunge_feed: 200.0,
@@ -90,7 +106,7 @@ fn path(job: &Job, carried: f64) -> Toolpath {
         tab_count: 0,
         tab_width: 5.0,
         tab_height: 1.0,
-        entry: Entry3D::Helix,
+        entry: job.entry,
         helix_radius: job.radius,
         blend_turns: false,
         blend_radius: None,
@@ -147,7 +163,7 @@ fn bites(t: &Toolpath, stock: f64) -> [f64; 2] {
 fn assert_one_stepdown(job: &Job, carried: f64) {
     let t = path(job, carried);
     let [feed, rapid] = bites(&t, TOP + carried);
-    let label = format!("radius {}, stepdown {}, pitch {}, stock +{carried}", job.radius, job.stepdown, job.pitch);
+    let label = format!("{:?} entry, radius {}, stepdown {}, pitch {}, stock +{carried}", job.entry, job.radius, job.stepdown, job.pitch);
     assert!(feed > 1.0, "{label}: the path cuts the stock");
     assert!(feed <= job.stepdown + 1e-3, "{label}: {feed:.3} mm deep; notes {:?}", t.notes);
     assert!(rapid <= 1e-3, "{label}: a rapid {rapid:.3} mm in stock; notes {:?}", t.notes);
@@ -159,12 +175,32 @@ fn assert_one_stepdown(job: &Job, carried: f64) {
 fn the_second_helix_cuts_one_stepdown_under_stock_over_top_z() {
     for radius in [3.0, 4.0] {
         for carried in [1.0, 2.0, 3.0, 3.5, 4.0] {
-            assert_one_stepdown(&Job { transition: None, pitch: 0.0, radius, stepdown: 4.0 }, carried);
+            assert_one_stepdown(&Job { radius, ..HELIX }, carried);
         }
     }
 }
 
 #[test]
 fn the_second_helix_with_its_own_pitch_cuts_one_stepdown() {
-    assert_one_stepdown(&Job { transition: Some(Entry3D::Helix), pitch: 4.0, radius: 3.5, stepdown: 2.0 }, 0.0);
+    assert_one_stepdown(&Job { transition: Some(Entry3D::Helix), pitch: 4.0, radius: 3.5, stepdown: 2.0, ..HELIX }, 0.0);
+}
+
+/// After another entry #8835 holds only the helix onto the second level. The
+/// Retract plane caps the start of the third one, so it goes down in one steep
+/// turn, and the fourth one cut 3.623 mm (the pre-reads of the pull request).
+#[test]
+fn the_helix_onto_the_fourth_level_cuts_one_stepdown_after_each_other_entry() {
+    for entry in [Entry3D::Plunge, Entry3D::Ramp, Entry3D::Arc] {
+        let job = Job {
+            entry,
+            levels: 4.0,
+            plunge_height: 8.0,
+            retract: Some(1.0),
+            transition: Some(Entry3D::Helix),
+            radius: 4.5,
+            stepdown: 2.5,
+            ..HELIX
+        };
+        assert_one_stepdown(&job, 0.0);
+    }
 }

@@ -117,3 +117,16 @@ fn an_item_leaves_the_second_helix_within_one_stepdown() {
     }
     assert_none(faults);
 }
+
+/// A helix over a floor that is not steeper than its own turn keeps its turns:
+/// one turn of 9 mm on the later levels, two arcs each.
+#[test]
+fn a_helix_that_cuts_one_stepdown_keeps_its_turns() {
+    let mut p = helix(4.0, 3.0, 4.5);
+    p.links.transition = Some(Entry3D::Helix);
+    p.links.helix_pitch = 9.0;
+    let t = contour(&square(20.0), &p).expect("one turn on each level");
+    let drops: Vec<f64> = t.moves.iter().filter(|m| m.arc.is_some() && m.to.z < m.from.z).map(|m| m.from.z - m.to.z).collect();
+    assert_eq!(drops, vec![4.5; 6], "three levels of one turn");
+    assert_eq!(fault(&t, &p, 0.0), None);
+}
