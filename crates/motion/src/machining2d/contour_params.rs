@@ -305,6 +305,19 @@ impl ContourParams {
         self.links.approach.entry_top(self.top_z)
     }
 
+    /// The lowest Z that the path's first level can have: Top Z itself with
+    /// stock carried over it, else one stepdown lower (#9043). Only a feed
+    /// down to here can meet stock that no level above could cut. It reads
+    /// the stock as `levels::cut_levels_under` does.
+    pub(super) fn first_cut_z(&self) -> f64 {
+        let tol = (self.top_z - self.bottom_z).max(0.0) * 1e-9;
+        if super::levels::stock_over(self.top_z, self.links.approach.stock_top, tol) {
+            self.top_z
+        } else {
+            self.top_z - self.stepdown
+        }
+    }
+
     /// Safe traverse plane over carried stock (`entry_top + plunge_height`,
     /// capped at `clearance_z`), never below `plane` (#8810).
     pub(super) fn carried_hop(&self, plane: f64) -> f64 {
