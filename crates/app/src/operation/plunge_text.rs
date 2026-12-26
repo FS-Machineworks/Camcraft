@@ -24,14 +24,14 @@ pub fn plunge_named(w: &Warning, op: &Operation, path: &Toolpath) -> String {
     // A Helix orbits and a Ramp leans, so a convicted move is never the
     // entry move of an operation that selects one (a Ramp's first level
     // falls back to a plunge - and that plunge is exactly a descent the
-    // entry did not remove). The refusal says so, and names what does
-    // help: a tool that cuts at its centre.
+    // entry did not remove). The refusal says so, and names what helps:
+    // a tool that cuts at its centre, or a hole drilled ahead (#7469).
     match op_entry(&op.params) {
         Some(crate::machining3d::Entry3D::Helix) => {
-            format!("{named} - the Helix entry does not remove this plunge: a centre-cutting tool does")
+            format!("{named} - the Helix entry does not remove this plunge: a centre-cutting tool permits it")
         }
         Some(crate::machining3d::Entry3D::Ramp) => {
-            format!("{named} - the Ramp entry does not remove this plunge: a centre-cutting tool does")
+            format!("{named} - the Ramp entry does not remove this plunge: a centre-cutting tool permits it")
         }
         _ => named,
     }

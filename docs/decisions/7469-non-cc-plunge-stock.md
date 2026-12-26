@@ -245,3 +245,81 @@ jobs that main posts. The repair, taken as measured:
   centre-cutting tool ahead, then a Zigzag Pocket with Stock to leave
   0.5 and the other tool) is recorded here for a follow-up, not taken
   before the push.
+
+**Review repair (ORDER 189089, corrected by ORDER 189415).** The review
+of the draft head named four points; the fix set below was taken in the
+tree before the second push, each one fail-closed:
+
+- **The proved-holes staging is behind one strict gate in all four
+  arms** (`generate.rs`, helper `proved_holes_stageable`): the condition
+  is `!holes.is_empty() && yaw.is_none() && prior.sure().is_some()`, and
+  the cheap conditions run first so a job with no proved hole never pays
+  the sure grid read. The Pocket arm had staged on `yaw_ctx.is_none()`
+  alone - a carried stock has no sure grid (#7236), so its holes were
+  staged and its acquittals could stand down a plunge that main refuses.
+  With the gate in all four arms (Pocket, Adaptive2D, Pocket3D, Slot), a
+  carried stock stages nothing and every conviction stands as on `main`.
+  **The cost is named in the changelog line and the PR body** (ORDER
+  189415): on a carried stock, a plunge down a hole that the SAME setup
+  drilled is refused. The gate was option 1 of tank-jay's three
+  (comment 8086185116): fail closed now, and the follow-up issue (filed
+  with this PR) carries option 2 - the proof reads only same-setup
+  drills (`ahead_of` filters same-setup), so a later change can relax
+  the gate on that record alone.
+- **The thin-stock read is split by zone** (`thin_stock.rs`): the missed
+  zone (#5681) is judged with the rapid's own disc `d` - main's disc and
+  main's verdict, no rim margin - for rapid and feed alike; the prism
+  footprint is judged with the feed's margin disc (`FEED_RIM_MARGIN`).
+  Two footprint calls, one per zone: filtering one call's samples by
+  zone would move the rim-sliver pin's geometry. With no missed zone the
+  read is the prism footprint alone, and the rapid's verdicts stay byte
+  identical to `main`. The margin is the prism footprint's alone.
+- **The acquittals stop at the missed zone** (`prior_center_cut.rs` new
+  `MissedZone`, threaded through `prior_reread.rs`): a dive or a proved
+  hole whose own footprint (`MissedZone::blocks`, the rapid's disc)
+  touches the missed zone keeps its conviction - the zone keeps `main`'s
+  stricter reading. A plunge into a flange in a hole drilled ahead is
+  therefore refused as on `main` (ORDER 189415 pin). Three new pins:
+  `reach_laws thin_stock the_missed_zone_keeps_main_s_disc_and_a_disc_away_from_it_stays_clean`
+  (the zone read and the prism read, both directions),
+  `prior_center_cut_tests a_dive_standing_on_the_missed_zone_keeps_its_conviction`,
+  `prior_reread_tests a_plunge_into_a_flange_in_a_hole_drilled_ahead_is_refused_as_on_main`.
+- **The refusal text names what helps** (`warning_text.rs`,
+  `plunge_text.rs`): the CenterCutPlunge text now ends "use a ramp or
+  helix entry, a centre-cutting tool, or a pre-drilled hole", and the
+  Helix/Ramp branches read "the Helix entry does not remove this
+  plunge: a centre-cutting tool permits it" - a helix does not make a
+  non-centre-cutting plunge safe, the tool or the hole does. The MCP pin
+  and the CLI fixture (`non_cc_plunge_7469`) follow the new text.
+- **The shape statement is the measured one** (ORDER 189415 correction
+  of ORDER 189089 item 4): round Zigzag pockets DO post (4 of 4
+  measured); turned squares and triangles are often refused. tank-jay's
+  rows (comment 8086185116) are the evidence: 0 unsafe jobs; all 17
+  post-repair refusals are Zigzag; Waterline 0 refused. The PR body
+  carries this statement, not a claim that all pockets refuse.
+
+**The carried-stock world test was built, measured, and removed.** The
+review's blocker (a Zigzag Pocket on carried stock with a Drill ahead
+staging its holes) was built as a world fixture
+(`carried_predrilled_pocket.rs`, DR-0900 drill + EM-0800-4FL - the very
+tool of #7469; m3-agy's proposed EM-0400-4FL does not exist in the
+catalog). Two measurements killed it:
+
+- The reseat does fire - the entry lands at (30.00, 31.01), inside the
+  proved hole - but the Zigzag entry descent is **lateral** (one move
+  spans dx = 2.0), so law (d4)'s axial test (`arc.is_none()` and the
+  lateral offset within `cx.z_tol`, `thin_stock.rs`) never fires on it:
+  the descent is not read as a plunge at all.
+- The width rule keeps the fixture from mattering even if it were axial:
+  `proved_holes` requires `h.radius >= tool_r + CLEARANCE` (0.1), so a
+  re-seated plunge's disc (radius tool_r - 0.02) stands strictly inside
+  the proved hole - no metal under the disc, no conviction, and the
+  strict gate would be a no-op for it.
+
+The world test cannot exercise the gate, so it was removed with its
+`files_c.rs` registration instead of pinning nothing. tank-jay's
+measured rows (comment 8086185116) stay the carried-stock evidence, and
+the strict gate is held by the unit pins above plus the fail-closed
+reading itself. The deviation from m3-agy's proposal (the catalog has no
+EM-0400-4FL; the built fixture used DR-0900 + EM-0800-4FL) is recorded
+here so the removal reads as measured, not skipped.

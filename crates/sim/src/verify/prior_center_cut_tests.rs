@@ -5,6 +5,7 @@
 
 use super::*;
 use crate::cl::Move;
+use crate::geo2d::Loop;
 use crate::geometry::Point3;
 use crate::stock_sim::Dexel;
 
@@ -58,7 +59,7 @@ fn a_center_cut_plunge_down_a_hole_the_prior_cleared_is_acquitted() {
     // at Z 16 over the pocket floor (Z 15) the earlier op left: the
     // whole disc stands over air, and the conviction falls.
     let mut w = vec![Warning::CenterCutPlunge { at: 1 }];
-    acquit_center_cut_by_prior(&feed_dive(35.0, 16.0), &Columns::of_grid(&pocketed()), 2.0, 1e-3, &mut w);
+    acquit_center_cut_by_prior(&feed_dive(35.0, 16.0), &Columns::of_grid(&pocketed()), 2.0, 1e-3, None, &mut w);
     assert!(w.is_empty(), "{w:?}");
 }
 
@@ -67,7 +68,7 @@ fn a_center_cut_plunge_that_ends_below_the_prior_floor_stands() {
     // The tip at Z 14 is below the floor Z 15 the earlier op left:
     // metal stands for a tool with no edge at its centre to cut.
     let mut w = vec![Warning::CenterCutPlunge { at: 1 }];
-    acquit_center_cut_by_prior(&feed_dive(35.0, 14.0), &Columns::of_grid(&pocketed()), 2.0, 1e-3, &mut w);
+    acquit_center_cut_by_prior(&feed_dive(35.0, 14.0), &Columns::of_grid(&pocketed()), 2.0, 1e-3, None, &mut w);
     assert_eq!(w, vec![Warning::CenterCutPlunge { at: 1 }]);
 }
 
@@ -77,7 +78,7 @@ fn a_center_cut_plunge_whole_disc_must_stand_over_air() {
     // its core but not its rim - the rim meets the raw top Z 25, and the
     // conviction stands.
     let mut w = vec![Warning::CenterCutPlunge { at: 1 }];
-    acquit_center_cut_by_prior(&feed_dive(35.0, 16.0), &Columns::of_grid(&pocketed()), 6.0, 1e-3, &mut w);
+    acquit_center_cut_by_prior(&feed_dive(35.0, 16.0), &Columns::of_grid(&pocketed()), 6.0, 1e-3, None, &mut w);
     assert_eq!(w, vec![Warning::CenterCutPlunge { at: 1 }]);
 }
 
@@ -89,7 +90,7 @@ fn a_lateral_center_cut_conviction_keeps_its_word() {
         m.to.x = 3.0;
     }
     let mut w = vec![Warning::CenterCutPlunge { at: 1 }];
-    acquit_center_cut_by_prior(&p, &Columns::of_grid(&pocketed()), 2.0, 1e-3, &mut w);
+    acquit_center_cut_by_prior(&p, &Columns::of_grid(&pocketed()), 2.0, 1e-3, None, &mut w);
     assert_eq!(w, vec![Warning::CenterCutPlunge { at: 1 }]);
 }
 
@@ -103,9 +104,33 @@ fn a_center_cut_conviction_off_the_grid_or_past_the_end_stands() {
         m.to.y = 100.0;
     }
     let mut w = vec![Warning::CenterCutPlunge { at: 1 }];
-    acquit_center_cut_by_prior(&off, &Columns::of_grid(&pocketed()), 2.0, 1e-3, &mut w);
+    acquit_center_cut_by_prior(&off, &Columns::of_grid(&pocketed()), 2.0, 1e-3, None, &mut w);
     assert_eq!(w, vec![Warning::CenterCutPlunge { at: 1 }], "off the grid the prior is the raw stock");
     let mut w = vec![Warning::CenterCutPlunge { at: 99 }];
-    acquit_center_cut_by_prior(&feed_dive(35.0, 16.0), &Columns::of_grid(&pocketed()), 2.0, 1e-3, &mut w);
+    acquit_center_cut_by_prior(&feed_dive(35.0, 16.0), &Columns::of_grid(&pocketed()), 2.0, 1e-3, None, &mut w);
     assert_eq!(w, vec![Warning::CenterCutPlunge { at: 99 }], "a move no path holds acquits nothing");
+}
+
+#[test]
+fn a_dive_standing_on_the_missed_zone_keeps_its_conviction() {
+    // #7469 review: the acquittals are the prism footprint's alone - a
+    // dive whose disc stands on the missed zone is never acquitted, and
+    // is refused as on main, even where the earlier op cleared everything
+    // under it. The same dive the `None`-zone call above acquits stands
+    // here, because the zone covers its centre.
+    let region = match Loop::new(vec![
+        Point2::new(-5.0, -5.0),
+        Point2::new(5.0, -5.0),
+        Point2::new(5.0, 5.0),
+        Point2::new(-5.0, 5.0),
+    ])
+    .and_then(|l| Region::new(vec![l]))
+    {
+        Ok(r) => r,
+        Err(e) => panic!("region: {e:?}"),
+    };
+    let zone = MissedZone { region: &region, disc: 2.0 };
+    let mut w = vec![Warning::CenterCutPlunge { at: 1 }];
+    acquit_center_cut_by_prior(&feed_dive(35.0, 16.0), &Columns::of_grid(&pocketed()), 2.0, 1e-3, Some(zone), &mut w);
+    assert_eq!(w, vec![Warning::CenterCutPlunge { at: 1 }], "the missed zone keeps main's verdict");
 }

@@ -10,16 +10,17 @@
 //! a sample outside that footprint is air to it. Where the context names
 //! the thin stock it misses ([`ThinStock`]), a rapid that goes down into
 //! metal there is convicted [`Warning::RapidInStock`]. A feed plunge of a
-//! tool that is not centre-cutting is read against the whole stock - the
-//! missed zone and the prism footprint alike: metal the cuts before it
-//! left standing ([`Rest::surface_before`]) between the move's start and
-//! its tip convicts [`Warning::CenterCutPlunge`], the tool having no edge
-//! at its centre to cut that metal. The feed descent's disc keeps a rim
-//! margin wider than the planner's own wall margin ([`FEED_RIM_MARGIN`]),
-//! so the sliver a Zigzag row leaves at the wall hand-off is not
-//! convicted (#7469 pre-check). A rapid reads the missed zone only
-//! (law (d) has its say over the prism footprint), so a centre-cutting
-//! tool's verdicts of a prism stock stay byte-identical.
+//! tool that is not centre-cutting is read against the whole stock: the
+//! missed zone with the rapid's own disc (main's verdict, no rim margin)
+//! and the prism footprint with a margin disc ([`FEED_RIM_MARGIN`]). Metal
+//! the cuts before it left standing ([`Rest::surface_before`]) between the
+//! move's start and its tip convicts [`Warning::CenterCutPlunge`], the
+//! tool having no edge at its centre to cut that metal. The margin keeps
+//! the sliver a Zigzag row leaves at the wall hand-off from conviction
+//! (#7469 pre-check), and only in the prism footprint - a flange in the
+//! missed zone keeps main's stricter reading. A rapid reads the missed
+//! zone only (law (d) has its say over the prism footprint), so a
+//! centre-cutting tool's verdicts of a prism stock stay byte-identical.
 
 use super::laws::xy;
 use super::probe::Cutter;
@@ -49,14 +50,16 @@ pub struct ThinStock<'a> {
 
 /// The stock depth (mm) a descent may graze before it is convicted.
 const GRAZE: f64 = 0.01;
-/// The rim margin (mm) a feed descent's read keeps clear of the stock,
-/// wider than the planner's own wall margin: a Zigzag Pocket's rows end
-/// 0.01 mm short of the wall in X and in Y (0.0142 mm across), so the
-/// wall pass's dive at its start stands on a sliver of at most that
-/// width which no row reached. Convicting that sliver refuses programs
-/// that post on `main` (#7469 pre-check, measured). A real plunge into
-/// standing stock is far wider than the margin removes: the dive of
-/// #7469 still stands 3.60 mm2 of metal at this margin.
+/// The rim margin (mm) a feed descent's prism read keeps clear of the
+/// stock, wider than the planner's own wall margin: a Zigzag Pocket's
+/// rows end 0.01 mm short of the wall in X and in Y (0.0142 mm across),
+/// so the wall pass's dive at its start stands on a sliver of at most
+/// that width which no row reached. Convicting that sliver refuses
+/// programs that post on `main` (#7469 pre-check, measured). A real
+/// plunge into standing stock is far wider than the margin removes: the
+/// dive of #7469 still stands 3.60 mm2 of metal at this margin. The
+/// margin is the prism footprint's alone (#7469 review): the missed
+/// zone is read with the rapid's disc, no margin (main's verdict).
 const FEED_RIM_MARGIN: f64 = 0.02;
 /// A tiny fixed offset of each vertical line, off the mesh's edges and
 /// vertices, so the crossing count is read off faces only.
@@ -93,17 +96,22 @@ pub(super) fn thin_stock(path: &Toolpath, cx: &VerifyContext, rest: &Rest, cutte
         if !axial || m.to.z >= m.from.z - cx.z_tol {
             continue;
         }
-        let hit = footprint(b, if rapid { d } else { d_feed }).any(|(q, rho)| {
-            // A rapid is judged in the missed zone only: outside it the
-            // prism stock's law (d) has its say. A feed descent reads
-            // the stock wherever it stands under the disc (#7469).
-            if rapid && !ts.missed.is_some_and(|m| m.contains(q)) {
-                return false;
-            }
-            let tip = m.to.z + cutter.lift_at(rho);
-            let top = m.from.z.min(rest.surface_before(q, i));
-            metal_between(ts.facets, q, tip, top)
-        });
+        // The read is split by zone (#7469 review): the missed zone is
+        // judged with the rapid's own disc `d` - main's verdict, no rim
+        // margin - and the prism footprint with the feed's margin disc.
+        // Two footprint calls, one per zone: filtering one call's
+        // samples by zone would move the rim-sliver pin's geometry.
+        let read = |disc: f64, in_missed: bool| {
+            footprint(b, disc).any(|(q, rho)| {
+                if ts.missed.is_some_and(|r| r.contains(q)) != in_missed {
+                    return false;
+                }
+                let tip = m.to.z + cutter.lift_at(rho);
+                let top = m.from.z.min(rest.surface_before(q, i));
+                metal_between(ts.facets, q, tip, top)
+            })
+        };
+        let hit = read(d, true) || (!rapid && read(d_feed, false));
         if hit {
             warns.push(if rapid { Warning::RapidInStock { at: i } } else { Warning::CenterCutPlunge { at: i } });
         }

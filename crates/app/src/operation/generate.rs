@@ -40,6 +40,16 @@ mod edge_trace_op;
 mod path_warnings;
 pub use path_warnings::{cleanup_engagement_warning, entry_not_recommended, strategy_fallback};
 
+/// #7469: whether the drill-proved holes stage into the law (d4)
+/// acquittal list. The cheap conditions are read first: `prior.sure()`
+/// is the expensive read (it cuts the whole program's grid), and a job
+/// with no proved hole never pays it. A carried stock has no sure grid
+/// (#7236), so its plunges stage nothing and their convictions stand
+/// as on `main` - fail closed (the strict gate of #7469's review).
+fn proved_holes_stageable<T>(yaw: &Option<T>, prior: &mut super::drill_prior::PriorCell, holes: &[crate::machining2d::PreHole]) -> bool {
+    !holes.is_empty() && yaw.is_none() && prior.sure().is_some()
+}
+
 /// [`run_job`]'s body: every arm, unchanged.
 fn run_job_arms(job: GenJob) -> Result<(Toolpath, Vec<Warning>), GenError> {
     let GenJob {
@@ -1109,9 +1119,10 @@ fn run_job_arms(job: GenJob) -> Result<(Toolpath, Vec<Warning>), GenError> {
             // proof. The typed point proves no hole open (#1449: a tool
             // that is not centre-cutting goes down only a proved hole),
             // so the pre-typed list is the one the law reads. A yawed
-            // path the law reads in another frame: nothing is staged, the
-            // convictions stand.
-            if yaw_ctx.is_none() {
+            // path the law reads in another frame, or a carried stock
+            // with no sure grid (#7236, the strict gate): nothing is
+            // staged, the convictions stand as on main.
+            if proved_holes_stageable(&yaw_ctx, &mut verify_prior, &holes) {
                 proved_plunge_holes = holes.iter().map(|h| (h.at, h.floor)).collect();
             }
             // #1449: "pre-drilled only" with no proved hole is refused
@@ -1397,10 +1408,9 @@ fn run_job_arms(job: GenJob) -> Result<(Toolpath, Vec<Warning>), GenError> {
             };
             // #7469: the law (d4) acquits a plunge in these proved holes
             // (the Pocket arm holds the pattern); a yawed path is read in
-            // another frame - nothing is staged, the convictions stand.
-            // #7469 review: a carried stock has no sure grid (#7236):
-            // no proof, no staging.
-            if yaw_ctx.is_none() && verify_prior.sure().is_some() {
+            // another frame, or a carried stock has no sure grid (#7236,
+            // the strict gate): nothing is staged, the convictions stand.
+            if proved_holes_stageable(&yaw_ctx, &mut verify_prior, &holes) {
                 proved_plunge_holes = holes.iter().map(|h| (h.at, h.floor)).collect();
             }
             let adaptive = |pp: &PocketParams| match (rest, method, avoid_spec.as_ref()) {
@@ -1734,10 +1744,9 @@ fn run_job_arms(job: GenJob) -> Result<(Toolpath, Vec<Warning>), GenError> {
                 super::predrilled_entry::rough3d(lk.approach.predrilled, &unread, &drills_ahead, d * 0.5, || verify_prior.get(), frame.is_some());
             // #7469: the law (d4) acquits a plunge in these proved holes
             // (the Pocket arm holds the pattern); a yawed path is read in
-            // another frame - nothing is staged, the convictions stand.
-            // #7469 review: a carried stock has no sure grid (#7236):
-            // no proof, no staging.
-            if yaw_ctx.is_none() && verify_prior.sure().is_some() {
+            // another frame, or a carried stock has no sure grid (#7236,
+            // the strict gate): nothing is staged, the convictions stand.
+            if proved_holes_stageable(&yaw_ctx, &mut verify_prior, &holes) {
                 proved_plunge_holes = holes.iter().map(|h| (h.at, h.floor)).collect();
             }
             let ladder = |pp: &Pocket3DParams| match &avoid_spec {
@@ -3219,12 +3228,12 @@ fn run_job_arms(job: GenJob) -> Result<(Toolpath, Vec<Warning>), GenError> {
             };
             // #7469: the law (d4) acquits a plunge in these proved holes
             // (the Pocket arm holds the pattern); a yawed path is read in
-            // another frame - nothing is staged, the convictions stand.
-            // #7469 review: a carried stock has no sure grid (#7236):
-            // no proof, no staging. A curved or round-floor slot stages
-            // holes the read path never reads (slot_round holds its own
-            // entry), so it stages none.
-            if yaw_ctx.is_none() && verify_prior.sure().is_some() && curve.is_none() && *floor_radius <= 0.0 {
+            // another frame, or a carried stock has no sure grid (#7236,
+            // the strict gate): nothing is staged, the convictions stand.
+            // A curved or round-floor slot stages holes the read path
+            // never reads (slot_round holds its own entry), so it stages
+            // none - the cheap shape conditions read first.
+            if curve.is_none() && *floor_radius <= 0.0 && proved_holes_stageable(&yaw_ctx, &mut verify_prior, &holes) {
                 proved_plunge_holes = holes.iter().map(|h| (h.at, h.floor)).collect();
             }
             let mut path = if let Some(c) = &curve {
@@ -4969,13 +4978,19 @@ fn run_job_arms(job: GenJob) -> Result<(Toolpath, Vec<Warning>), GenError> {
             );
             // #1091, #5448: a dive or a band law (c4) held under the stock's highest point, re-read under the tool and the band.
             super::stock_top_law::acquit_both(&path, &ctx, &material, judged_stock.filter(|_| stock_fidelity_known), super::stock_top_law::kerf_stock(judged_stock, &src, &material.facets).filter(|_| stock_fidelity_known), &mut warns);
+            // #7469 review: the acquittals are the prism footprint's
+            // alone - the missed zone (#5681) keeps main's disc and its
+            // verdict, so a plunge down there (a flange in a hole
+            // drilled ahead included) is refused as on main.
+            let missed_zone = thin_missed.as_ref().map(|region| verify::MissedZone { region, disc: ctx.tool.radius - ctx.tightened(ctx.gouge_tol) });
             // The program ahead cut too (#96 review): a convicted dive, feed plunge and steep entry (#5447) are re-read on the
             // sure prior grid (#6260). The verifier re-reads law (c)'s own reach warnings before joining the laws above.
-            super::prior_reread::acquit_dives(&path, &mut verify_prior, geom.radius, &mut warns);
+            super::prior_reread::acquit_dives(&path, &mut verify_prior, geom.radius, missed_zone, &mut warns);
             // #7469: a feed plunge that goes entirely down a hole a drill
             // ahead proved open for this tool cuts only air the program
-            // proved; the law (d4) conviction for it stands down.
-            super::prior_reread::acquit_plunges_in_proved_holes(&path, &proved_plunge_holes, &mut warns);
+            // proved; the law (d4) conviction for it stands down - but
+            // not in the missed zone (above).
+            super::prior_reread::acquit_plunges_in_proved_holes(&path, &proved_plunge_holes, missed_zone, &mut warns);
             super::prior_reread::acquit_ramps(&path, &ctx, &mut verify_prior, &mut warns);
             // #1444: an undercut answers to the part's solid with the
             // cutter's real head and neck (a stock source: the kept

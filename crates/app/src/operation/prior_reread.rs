@@ -27,7 +27,7 @@ use super::ENTRY_CLEARANCE;
 /// not named. The rapid law, which holds the post, keeps its conviction -
 /// and so does the non-centre-cutting plunge of #7469, which holds it
 /// too: an unjudged plunge over carried stock is never clean.
-pub(super) fn acquit_dives(path: &Toolpath, prior: &mut PriorCell, tool_r: f64, warns: &mut Vec<Warning>) {
+pub(super) fn acquit_dives(path: &Toolpath, prior: &mut PriorCell, tool_r: f64, zone: Option<verify::MissedZone<'_>>, warns: &mut Vec<Warning>) {
     if !warns
         .iter()
         .any(|w| matches!(w, Warning::RapidInStock { .. } | Warning::PlungeTooDeep { .. } | Warning::CenterCutPlunge { .. }))
@@ -38,7 +38,7 @@ pub(super) fn acquit_dives(path: &Toolpath, prior: &mut PriorCell, tool_r: f64, 
         let prior = Columns::of_grid(dex);
         verify::acquit_by_prior(path, &prior, tool_r, Z_TOL, warns);
         verify::acquit_plunge_by_prior(path, &prior, tool_r, Z_TOL, warns);
-        verify::acquit_center_cut_by_prior(path, &prior, tool_r, Z_TOL, warns);
+        verify::acquit_center_cut_by_prior(path, &prior, tool_r, Z_TOL, zone, warns);
         return;
     }
     if !warns.iter().any(|w| matches!(w, Warning::PlungeTooDeep { .. })) {
@@ -61,8 +61,12 @@ pub(super) fn acquit_dives(path: &Toolpath, prior: &mut PriorCell, tool_r: f64, 
 /// spoke to. A typed entry point proves no hole open (#1449), so it is
 /// not in the list. The list is staged only where the grid the program
 /// ahead surely left can be read (#7236: the generate site gates the
-/// staging on the sure grid). Empty list: nothing stands down.
-pub(super) fn acquit_plunges_in_proved_holes(path: &Toolpath, holes: &[(Point2, f64)], warns: &mut Vec<Warning>) {
+/// staging on the sure grid). Empty list: nothing stands down. A dive
+/// whose disc stands on the missed zone ([`verify::MissedZone`]) keeps
+/// its conviction (#7469 review): the acquittals are the prism
+/// footprint's alone, so a flange in a hole drilled ahead is refused
+/// as on `main`.
+pub(super) fn acquit_plunges_in_proved_holes(path: &Toolpath, holes: &[(Point2, f64)], zone: Option<verify::MissedZone<'_>>, warns: &mut Vec<Warning>) {
     if holes.is_empty() {
         return;
     }
@@ -74,7 +78,9 @@ pub(super) fn acquit_plunges_in_proved_holes(path: &Toolpath, holes: &[(Point2, 
                 && m.arc.is_none()
                 && dx * dx + dy * dy <= Z_TOL * Z_TOL
                 && m.to.z < m.from.z;
+            let in_zone = zone.is_some_and(|z| z.blocks(Point2::new(m.to.x, m.to.y)));
             let proved = descent
+                && !in_zone
                 && holes.iter().any(|(centre, floor)| {
                     (m.to.x - centre.x).hypot(m.to.y - centre.y) <= ENTRY_CLEARANCE && m.to.z >= floor - Z_TOL
                 });

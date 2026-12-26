@@ -53,11 +53,11 @@ fn descent(x: f64, kind: MoveKind) -> Toolpath {
 fn a_dive_into_a_sub_cell_ridge_is_not_acquitted() {
     let dive = vec![Warning::RapidInStock { at: 1 }];
     let mut w = dive.clone();
-    acquit_dives(&descent(0.0, MoveKind::Rapid), &mut ridge(), 1.0, &mut w);
+    acquit_dives(&descent(0.0, MoveKind::Rapid), &mut ridge(), 1.0, None, &mut w);
     assert_eq!(w, dive, "the dive ends 4 mm inside the ridge");
     // The control: the same dive beside the ridge, over the faced floor.
     let mut w = dive;
-    acquit_dives(&descent(-2.0, MoveKind::Rapid), &mut ridge(), 1.0, &mut w);
+    acquit_dives(&descent(-2.0, MoveKind::Rapid), &mut ridge(), 1.0, None, &mut w);
     assert!(w.is_empty(), "{w:?}");
 }
 
@@ -65,10 +65,10 @@ fn a_dive_into_a_sub_cell_ridge_is_not_acquitted() {
 fn a_feed_plunge_into_a_sub_cell_ridge_is_not_acquitted() {
     let plunge = vec![Warning::PlungeTooDeep { at: 1, mm: 9.0, limit_mm: 2.0 }];
     let mut w = plunge.clone();
-    acquit_dives(&descent(0.0, MoveKind::Plunge), &mut ridge(), 1.0, &mut w);
+    acquit_dives(&descent(0.0, MoveKind::Plunge), &mut ridge(), 1.0, None, &mut w);
     assert_eq!(w, plunge, "the plunge bites 4 mm into the ridge, over its 2 mm limit");
     let mut w = plunge;
-    acquit_dives(&descent(-2.0, MoveKind::Plunge), &mut ridge(), 1.0, &mut w);
+    acquit_dives(&descent(-2.0, MoveKind::Plunge), &mut ridge(), 1.0, None, &mut w);
     assert!(w.is_empty(), "{w:?}");
 }
 
@@ -126,7 +126,7 @@ fn a_plunge_down_a_proved_hole_stands_down_and_anywhere_else_stands() {
     let hole = (crate::geo2d::Point2::new(0.0, 0.0), 5.0);
     // A plunge down the hole (tip Z 6, above the proved floor) stands down.
     let mut w = vec![Warning::CenterCutPlunge { at: 1 }];
-    acquit_plunges_in_proved_holes(&descent(0.0, MoveKind::Plunge), &[hole], &mut w);
+    acquit_plunges_in_proved_holes(&descent(0.0, MoveKind::Plunge), &[hole], None, &mut w);
     assert!(w.is_empty(), "{w:?}");
     // A tip below the proved floor keeps its conviction.
     let deep = Toolpath::new(vec![
@@ -134,16 +134,31 @@ fn a_plunge_down_a_proved_hole_stands_down_and_anywhere_else_stands() {
         mv(MoveKind::Plunge, (0.0, 0.0, 15.0), (0.0, 0.0, 4.0)),
     ]);
     let mut w = vec![Warning::CenterCutPlunge { at: 1 }];
-    acquit_plunges_in_proved_holes(&deep, &[hole], &mut w);
+    acquit_plunges_in_proved_holes(&deep, &[hole], None, &mut w);
     assert_eq!(w.len(), 1, "the tip at Z 4 is below the proved floor at Z 5: {w:?}");
     // Beside the hole, a rapid, and no proof all keep the conviction.
     let mut w = vec![Warning::CenterCutPlunge { at: 1 }];
-    acquit_plunges_in_proved_holes(&descent(1.0, MoveKind::Plunge), &[hole], &mut w);
+    acquit_plunges_in_proved_holes(&descent(1.0, MoveKind::Plunge), &[hole], None, &mut w);
     assert_eq!(w.len(), 1, "x = 1 is outside the clearance ring of the hole: {w:?}");
     let mut w = vec![Warning::CenterCutPlunge { at: 1 }];
-    acquit_plunges_in_proved_holes(&descent(0.0, MoveKind::Rapid), &[hole], &mut w);
+    acquit_plunges_in_proved_holes(&descent(0.0, MoveKind::Rapid), &[hole], None, &mut w);
     assert_eq!(w.len(), 1, "a rapid is not a plunge the proof acquits: {w:?}");
     let mut w = vec![Warning::CenterCutPlunge { at: 1 }];
-    acquit_plunges_in_proved_holes(&descent(0.0, MoveKind::Plunge), &[], &mut w);
+    acquit_plunges_in_proved_holes(&descent(0.0, MoveKind::Plunge), &[], None, &mut w);
     assert_eq!(w.len(), 1, "no proof, no stand-down: {w:?}");
+}
+
+#[test]
+fn a_plunge_into_a_flange_in_a_hole_drilled_ahead_is_refused_as_on_main() {
+    // #7469 review: the acquittals are the prism footprint's alone. A
+    // hole drilled ahead in a flange: the missed zone (#5681) reaches
+    // the plunge's disc, so the proved-hole proof does not stand the
+    // conviction down - the same plunge the zone-free call above acquits
+    // is refused here, as on main.
+    let hole = (crate::geo2d::Point2::new(0.0, 0.0), 5.0);
+    let region = block_region();
+    let zone = verify::MissedZone { region: &region, disc: 1.0 };
+    let mut w = vec![Warning::CenterCutPlunge { at: 1 }];
+    acquit_plunges_in_proved_holes(&descent(0.0, MoveKind::Plunge), &[hole], Some(zone), &mut w);
+    assert_eq!(w.len(), 1, "the flange keeps main's verdict: {w:?}");
 }

@@ -223,3 +223,49 @@ fn a_feed_dive_over_a_rim_sliver_is_clean_and_metal_inside_the_margin_still_conv
     assert!(judged_band(1.985, 1.999).is_empty(), "the planner's wall-hand-off sliver is not the plunge's fault");
     assert_eq!(judged_band(1.975, 1.999), vec![Warning::CenterCutPlunge { at: 0 }], "real metal inside the rim margin still convicts");
 }
+
+/// A rectangular region from its bounds, for the missed-zone pins.
+fn strip_region(x0: f64, x1: f64, y0: f64, y1: f64) -> Region {
+    let l = Loop::new(vec![Point2::new(x0, y0), Point2::new(x1, y0), Point2::new(x1, y1), Point2::new(x0, y1)]);
+    match l.and_then(|l| Region::new(vec![l])) {
+        Ok(r) => r,
+        Err(e) => panic!("strip: {e:?}"),
+    }
+}
+
+/// #7469 review: the zone split. The missed zone is read with the
+/// rapid's own disc (no rim margin) - main's verdict - and the prism
+/// footprint with the margin disc. The rim sliver band (radii
+/// 1.985..1.999) that the prism read's margin clears is convicted where
+/// the missed zone reaches the disc's rim (the ring-8 sample at
+/// (1.99, 0)); a zone the disc never reaches convicts nothing. The
+/// same band with `missed: None` stays clean (the pin above).
+#[test]
+fn the_missed_zone_keeps_main_s_disc_and_a_disc_away_from_it_stays_clean() {
+    let facets = cube(Point3::new(1.985, -0.2, 0.0), Point3::new(1.999, 0.2, 20.0)).facets.to_vec();
+    let p = Toolpath { moves: vec![at(MoveKind::Plunge, (0.0, 0.0, 25.0), (0.0, 0.0, 5.0))], cycles: Vec::new(), notes: Vec::new(), comps: Vec::new(), threads: Vec::new(), probes: Vec::new(), breaks: Vec::new(), plasma: None, skipped: 0, lost: Vec::new() };
+    let (region, footprint) = (rect(40.0), rect(8.0));
+    let tool = ToolGeom { radius: 2.0, nose_radius: 0.0, flute_len: 30.0, shank_radius: 2.0, shank_len: 20.0, holder_radius: 2.0, holder_len: 1.0 };
+    let judged_with = |missed: &Region| -> Vec<Warning> {
+        let cx = VerifyContext {
+            region: &region,
+            stock: Some(&footprint),
+            tool: &tool,
+            mode: Mode::Area,
+            stock_top_z: 20.0,
+            clearance_z: 46.0,
+            gouge_tol: 0.01,
+            z_tol: 1e-6,
+            thin_stock: Some(ThinStock { facets: &facets, missed: Some(missed), center_cutting: false }),
+            ..Default::default()
+        };
+        verify(&p, &cx).into_iter().filter(|w| matches!(w, Warning::RapidInStock { .. } | Warning::CenterCutPlunge { .. })).collect()
+    };
+    // The strip covers the disc's rim sample at (1.99, 0): main's disc,
+    // read without the margin, meets the sliver and convicts.
+    let strip = strip_region(1.4, 3.1, -1.0, 1.0);
+    assert_eq!(judged_with(&strip), vec![Warning::CenterCutPlunge { at: 0 }], "the missed zone keeps main's disc: the sliver there convicts");
+    // A zone the disc never reaches convicts nothing.
+    let far = strip_region(10.0, 30.0, -1.0, 1.0);
+    assert!(judged_with(&far).is_empty(), "a missed zone the disc stays clear of convicts nothing");
+}

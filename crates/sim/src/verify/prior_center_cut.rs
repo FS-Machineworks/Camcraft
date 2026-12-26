@@ -3,11 +3,33 @@
 //! notes; no vendor material consulted.
 
 use super::prior::prior_surface;
+use super::rapids::footprint;
 use super::types::Warning;
 
 use crate::cl::{MoveKind, Toolpath};
-use crate::geo2d::Point2;
+use crate::geo2d::{Point2, Region};
 use crate::stock_sim::Columns;
+
+/// #7469 review: the missed zone (#5681) keeps main's disc and its
+/// conviction - the rim margin and the acquittals are the prism
+/// footprint's alone. A descent whose disc stands on the zone is never
+/// acquitted here: it is refused as on `main` (a flange in a hole
+/// drilled ahead included).
+#[derive(Clone, Copy, Debug)]
+pub struct MissedZone<'a> {
+    /// The stock's silhouette less its sliced footprint.
+    pub region: &'a Region,
+    /// The disc radius law (d4) reads the missed zone at (#5681).
+    pub disc: f64,
+}
+
+impl MissedZone<'_> {
+    /// Whether any sample of the descent's disc, centred at `c`, stands
+    /// in the missed zone.
+    pub fn blocks(&self, c: Point2) -> bool {
+        footprint(c, self.disc).any(|(q, _)| self.region.contains(q))
+    }
+}
 
 /// `warns` without the convictions of law (d4)'s feed plunge of a tool
 /// that is not centre-cutting (#7469) that the program ahead of this
@@ -27,8 +49,10 @@ use crate::stock_sim::Columns;
 /// cell whose height is not a number, leaves the conviction standing -
 /// an unknown prior is the raw stock. A carried stock has no sure grid
 /// (#7236), and this finding holds the post, so its conviction stands
-/// there as the rapid law's does.
-pub fn acquit_center_cut_by_prior(path: &Toolpath, prior: &Columns<'_>, tool_r: f64, z_tol: f64, warns: &mut Vec<Warning>) {
+/// there as the rapid law's does. A dive whose disc stands on the
+/// missed zone ([`MissedZone`]) is never acquitted (#7469 review): the
+/// zone keeps main's verdict.
+pub fn acquit_center_cut_by_prior(path: &Toolpath, prior: &Columns<'_>, tool_r: f64, z_tol: f64, zone: Option<MissedZone<'_>>, warns: &mut Vec<Warning>) {
     warns.retain(|w| {
         let Warning::CenterCutPlunge { at } = *w else { return true };
         let Some(m) = path.moves.get(at) else { return true };
@@ -38,6 +62,9 @@ pub fn acquit_center_cut_by_prior(path: &Toolpath, prior: &Columns<'_>, tool_r: 
             && m.to.z < m.from.z - z_tol;
         if !feed_descent {
             return true; // not the plunge law's shape: keep the word
+        }
+        if zone.is_some_and(|z| z.blocks(Point2::new(m.to.x, m.to.y))) {
+            return true; // the missed zone keeps main's verdict (#7469)
         }
         // The `partial_cmp` form is the law's own fail-closed
         // `!(.. <= ..)`: a height no number can read is no acquittal.
