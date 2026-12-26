@@ -44,9 +44,11 @@
   fixture with a cut that clears the disc posts the fallback at the
   plunge feed; the lift_swept crossing test (renamed
   `a_crossing_low_return_falls_back_to_a_full_retract`) pins the
-  fallback's shape. The proved-high return stays allowed exactly as
-  before (`a_rapid_landing_on_a_sub_cell_wall_strip_is_refused` keeps
-  its shape: the high branch is untouched).
+  fallback's shape. The proved-high return stays allowed
+  (`a_rapid_landing_on_a_sub_cell_wall_strip_is_refused` keeps its
+  shape: the high branch keeps its landing proof and its traverse, and
+  its final dive changed - it now runs at the plunge feed through the
+  plunge law's guards).
 
 **Why.**
 
@@ -87,8 +89,10 @@
   landing over uncleared strip stock.
 - Promoting the return to `high` at post time: dropped - the
   `LinkLaw::high` proof lives in the planner; flipping the flag in the
-  microlift module would bypass it. The high branch keeps its
-  proven shape untouched.
+  microlift module would bypass it. The high branch keeps its landing
+  proof and its traverse; only its final dive changed: it now runs at
+  the plunge feed through the plunge law's guards, which can refuse a
+  non-centre-cutting tool.
 - Probing the high branch's landing too: not done - its shape is
   planner-proved, and a new test there could refuse cases that are
   green today. The high branch and the tiny-gap branch do share the
