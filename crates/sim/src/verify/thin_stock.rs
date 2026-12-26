@@ -1,17 +1,22 @@
-//! Law (d4), #5681: an axial descent into stock that the stock's sliced
-//! prism footprint misses (a thin flange or skirt between two slices) -
-//! the real stock read along vertical lines through the tool disc (the
-//! winding rule of a closed solid's faces, computational geometry
-//! textbook material) on our own rest model; no vendor source.
+//! Law (d4), #5681: an axial descent read against the real stock - the
+//! thin flange or skirt the stock's sliced prism footprint misses (#5681),
+//! and, for a feed plunge of a tool that is not centre-cutting, the whole
+//! stock under its disc (#7469). The real stock is read along vertical
+//! lines through the tool disc (the winding rule of a closed solid's
+//! faces, computational geometry textbook material) on our own rest
+//! model; no vendor source.
 //!
 //! The rapid law (d) reads the stock as the prism of [`VerifyContext::stock`]:
 //! a sample outside that footprint is air to it. Where the context names
-//! the thin stock it misses ([`ThinStock`]), this law reads that zone
-//! against the real stock: a rapid that goes down into metal there, or a
-//! feed plunge of a tool that is not centre-cutting, is convicted - metal
-//! the cuts before it left standing ([`Rest::surface_before`]) between the
-//! move's start and its tip. Elsewhere it stands down, so every verdict of
-//! a prism stock is byte-identical.
+//! the thin stock it misses ([`ThinStock`]), a rapid that goes down into
+//! metal there is convicted [`Warning::RapidInStock`]. A feed plunge of a
+//! tool that is not centre-cutting is read against the whole stock - the
+//! missed zone and the prism footprint alike: metal the cuts before it
+//! left standing ([`Rest::surface_before`]) between the move's start and
+//! its tip convicts [`Warning::CenterCutPlunge`], the tool having no edge
+//! at its centre to cut that metal. A rapid reads the missed zone only
+//! (law (d) has its say over the prism footprint), so a centre-cutting
+//! tool's verdicts of a prism stock stay byte-identical.
 
 use super::laws::xy;
 use super::probe::Cutter;
@@ -23,14 +28,17 @@ use crate::cl::{MoveKind, Toolpath};
 use crate::geo2d::{Point2, Region};
 use crate::geometry::Triangle;
 
-/// The real stock where its sliced footprint misses it (#5681).
+/// The real stock law (d4) reads (#5681, #7469).
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct ThinStock<'a> {
     /// The stock solid, in the path's frame (a closed mesh).
     pub facets: &'a [Triangle],
-    /// The stock's silhouette less its sliced footprint: the only zone
-    /// this law reads.
-    pub missed: &'a Region,
+    /// The stock's silhouette less its sliced footprint: the zone a rapid
+    /// reads. `None` is a prism stock (a box, a cylinder, any prism) -
+    /// law (d) reads its footprint and nothing is missed; a feed plunge
+    /// of a tool that is not centre-cutting still reads the whole stock
+    /// (#7469).
+    pub missed: Option<&'a Region>,
     /// Whether the tool cuts at its centre: one that does may plunge into
     /// stock, one that does not (a face mill) may not.
     pub center_cutting: bool,
@@ -47,7 +55,14 @@ const JITTER: (f64, f64) = (1.3e-7, 2.9e-7);
 /// centre-cutting, at most one per move.
 pub(super) fn thin_stock(path: &Toolpath, cx: &VerifyContext, rest: &Rest, cutter: &Cutter, warns: &mut Vec<Warning>) {
     let Some(ts) = cx.thin_stock else { return };
-    if cx.mode != Mode::Area || ts.missed.is_empty() {
+    if cx.mode != Mode::Area {
+        return;
+    }
+    // A centre-cutting tool reads the missed zone only, for its rapids.
+    // A tool that is not centre-cutting also reads every feed descent
+    // against the whole stock, missed zone and prism footprint alike
+    // (#7469).
+    if ts.center_cutting && ts.missed.is_none_or(Region::is_empty) {
         return;
     }
     let d = cx.tool.radius - cx.tightened(cx.gouge_tol);
@@ -62,7 +77,10 @@ pub(super) fn thin_stock(path: &Toolpath, cx: &VerifyContext, rest: &Rest, cutte
             continue;
         }
         let hit = footprint(b, d).any(|(q, rho)| {
-            if !ts.missed.contains(q) {
+            // A rapid is judged in the missed zone only: outside it the
+            // prism stock's law (d) has its say. A feed descent reads
+            // the stock wherever it stands under the disc (#7469).
+            if rapid && !ts.missed.is_some_and(|m| m.contains(q)) {
                 return false;
             }
             let tip = m.to.z + cutter.lift_at(rho);

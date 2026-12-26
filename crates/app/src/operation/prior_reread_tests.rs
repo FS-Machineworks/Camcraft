@@ -119,3 +119,31 @@ fn a_steep_entry_into_a_sub_cell_ridge_is_not_acquitted() {
     acquit_ramps(&descent(-2.0, MoveKind::Feed), &cx, &mut ridge(), &mut w);
     assert!(w.is_empty(), "{w:?}");
 }
+
+#[test]
+fn a_plunge_down_a_proved_hole_stands_down_and_anywhere_else_stands() {
+    // #7469: the hole at x = 0 is proved open to Z 5 for this tool.
+    let hole = (crate::geo2d::Point2::new(0.0, 0.0), 5.0);
+    // A plunge down the hole (tip Z 6, above the proved floor) stands down.
+    let mut w = vec![Warning::CenterCutPlunge { at: 1 }];
+    acquit_plunges_in_proved_holes(&descent(0.0, MoveKind::Plunge), &[hole], &mut w);
+    assert!(w.is_empty(), "{w:?}");
+    // A tip below the proved floor keeps its conviction.
+    let deep = Toolpath::new(vec![
+        mv(MoveKind::Rapid, (-10.0, 0.0, 15.0), (0.0, 0.0, 15.0)),
+        mv(MoveKind::Plunge, (0.0, 0.0, 15.0), (0.0, 0.0, 4.0)),
+    ]);
+    let mut w = vec![Warning::CenterCutPlunge { at: 1 }];
+    acquit_plunges_in_proved_holes(&deep, &[hole], &mut w);
+    assert_eq!(w.len(), 1, "the tip at Z 4 is below the proved floor at Z 5: {w:?}");
+    // Beside the hole, a rapid, and no proof all keep the conviction.
+    let mut w = vec![Warning::CenterCutPlunge { at: 1 }];
+    acquit_plunges_in_proved_holes(&descent(1.0, MoveKind::Plunge), &[hole], &mut w);
+    assert_eq!(w.len(), 1, "x = 1 is outside the clearance ring of the hole: {w:?}");
+    let mut w = vec![Warning::CenterCutPlunge { at: 1 }];
+    acquit_plunges_in_proved_holes(&descent(0.0, MoveKind::Rapid), &[hole], &mut w);
+    assert_eq!(w.len(), 1, "a rapid is not a plunge the proof acquits: {w:?}");
+    let mut w = vec![Warning::CenterCutPlunge { at: 1 }];
+    acquit_plunges_in_proved_holes(&descent(0.0, MoveKind::Plunge), &[], &mut w);
+    assert_eq!(w.len(), 1, "no proof, no stand-down: {w:?}");
+}

@@ -380,7 +380,7 @@ pub use finish::verify_finish_envelope;
 pub use flute_reach::{flute_note, flute_reach};
 pub use thread_bore::{CHORD_CREDIT, ThreadBore};
 pub use air::cuts_no_material;
-pub use prior::{acquit_by_prior, acquit_plunge_by_prior, prior_ball_surface, prior_material_top, prior_surface};
+pub use prior::{acquit_by_prior, acquit_center_cut_by_prior, acquit_plunge_by_prior, prior_ball_surface, prior_material_top, prior_surface};
 pub use prior_mark::acquit_marks_by_prior;
 pub use ramp_limit::acquit_ramp_by_prior;
 pub use undercut::acquit_undercut_by_prior;

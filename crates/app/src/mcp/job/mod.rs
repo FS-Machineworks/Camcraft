@@ -269,6 +269,15 @@ pub(super) fn verify(env: &mut Env, a: &Map<String, Value>) -> Result<Value, Str
                     if absent {
                         f["blocks_post"] = json!(false);
                     }
+                    // #7469: a non-centre-cutting plunge names its tool
+                    // and the place of the move, as the post's refusal does.
+                    if let crate::verify::Warning::CenterCutPlunge { .. } = w {
+                        let named = model::operation_of(env.session.world(), &e)
+                            .and_then(|op| model::toolpath_of(env.session.world(), &e).map(|cache| operation::plunge_named(w, &op, &cache.path)));
+                        if let (Some(extra), Some(msg)) = (named, f.get("message").and_then(Value::as_str)) {
+                            f["message"] = json!(format!("{msg}{extra}"));
+                        }
+                    }
                     f
                 }),
         );

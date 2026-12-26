@@ -115,7 +115,7 @@ fn with_the_choice_the_pocket_plunges_down_the_typed_hole_at_the_plunge_feed() {
 }
 
 #[test]
-fn a_tool_that_cannot_cut_at_its_centre_keeps_the_asked_helix_over_a_typed_hole() {
+fn a_tool_that_cannot_cut_at_its_centre_keeps_the_asked_helix_and_is_refused() {
     // The same Ø4 end mill, but not centre-cutting: a wrong "the hole
     // exists" would feed it into solid, so only a hole a drill ahead
     // proves carries it down (#1449) - the typed hole is not plunged.
@@ -136,7 +136,20 @@ fn a_tool_that_cannot_cut_at_its_centre_keeps_the_asked_helix_over_a_typed_hole(
     assert!(noted(t, "the asked entry stands"), "{:?}", t.notes);
     assert!(!noted(t, "down the pre-drilled hole"), "{:?}", t.notes);
     assert!(!noted(t, "rides the user's choice"), "{:?}", t.notes);
-    assert!(tp.warnings.iter().all(|w| !w.blocks_post()), "{:?}", tp.warnings);
+    // #7469: the typed hole proves no hole open, so the straight descents
+    // of the entry go down into the standing stock and the law (d4)
+    // refuses the program before the post - the refusal names the fault.
+    assert!(
+        tp.warnings
+            .iter()
+            .any(|w| matches!(w, camcraft_app::verify::Warning::CenterCutPlunge { .. })),
+        "the law convicts the straight descent: {:?}",
+        tp.warnings
+    );
+    let nc = std::env::temp_dir().join(format!("camcraft-predrilled-typed-{}.nc", std::process::id()));
+    let err = posting::post_script(&world, &nc, FANUC).expect_err("the law holds the post");
+    let _ = std::fs::remove_file(&nc);
+    assert!(err.contains("not centre-cutting"), "the refusal names the fault: {err}");
     // Under "pre-drilled only" the typed point never stands in for a drill:
     // with no drill ahead the pocket is refused, never plunged.
     let (world, mut h) = super::world();

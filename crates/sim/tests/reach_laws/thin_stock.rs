@@ -70,7 +70,7 @@ fn judged_on(moves: Vec<Move>, center_cutting: bool, named: bool, facets: Vec<Tr
         clearance_z: 46.0,
         gouge_tol: 0.01,
         z_tol: 1e-6,
-        thin_stock: named.then_some(ThinStock { facets: &facets, missed: &missed, center_cutting }),
+        thin_stock: named.then_some(ThinStock { facets: &facets, missed: Some(&missed), center_cutting }),
         ..Default::default()
     };
     verify(&p, &cx).into_iter().filter(|w| matches!(w, Warning::RapidInStock { .. } | Warning::CenterCutPlunge { .. })).collect()
@@ -139,4 +139,52 @@ fn a_plunge_that_grazes_the_skirt_top_is_clean_and_a_deeper_one_is_not() {
     };
     assert!(judged(to(21.6 - 0.005), false, true).is_empty());
     assert_eq!(judged(to(21.6 - 0.010), false, true), vec![Warning::CenterCutPlunge { at: 1 }]);
+}
+
+/// #7469: the stock is a prism - a box, no missed zone. The law still
+/// reads every feed descent of a tool that is not centre-cutting against
+/// the whole footprint: a plunge into the middle of the stock convicts,
+/// a centre-cutting tool's plunge stays clean, and a plunge where an
+/// earlier cut cleared the disc stays clean. A rapid is law (d)'s word
+/// over the prism footprint, never this law's.
+#[test]
+fn a_feed_plunge_into_prism_stock_is_read_against_the_whole_stock() {
+    let prism = |center_cutting: bool, moves: Vec<Move>| -> Vec<Warning> {
+        let facets = skirted();
+        let p = Toolpath { moves, cycles: Vec::new(), notes: Vec::new(), comps: Vec::new(), threads: Vec::new(), probes: Vec::new(), breaks: Vec::new(), plasma: None, skipped: 0, lost: Vec::new() };
+        let (region, footprint) = (rect(40.0), rect(15.0));
+        let tool = ToolGeom { radius: 5.0, nose_radius: 0.0, flute_len: 30.0, shank_radius: 5.0, shank_len: 20.0, holder_radius: 5.0, holder_len: 1.0 };
+        let cx = VerifyContext {
+            region: &region,
+            stock: Some(&footprint),
+            tool: &tool,
+            mode: Mode::Area,
+            stock_top_z: 26.0,
+            clearance_z: 46.0,
+            gouge_tol: 0.01,
+            z_tol: 1e-6,
+            thin_stock: Some(ThinStock { facets: &facets, missed: None, center_cutting }),
+            ..Default::default()
+        };
+        verify(&p, &cx).into_iter().filter(|w| matches!(w, Warning::RapidInStock { .. } | Warning::CenterCutPlunge { .. })).collect()
+    };
+    let dive = || vec![at(MoveKind::Plunge, (0.0, 0.0, 25.0), (0.0, 0.0, 10.0))];
+    assert_eq!(prism(false, dive()), vec![Warning::CenterCutPlunge { at: 0 }], "the #7469 dive: a feed down into the middle of a prism stock");
+    assert!(prism(true, dive()).is_empty(), "a centre-cutting tool may plunge into the prism stock");
+    let cleared = vec![
+        at(MoveKind::Feed, (-20.0, 0.0, 10.0), (20.0, 0.0, 10.0)),
+        at(MoveKind::Plunge, (0.0, 0.0, 25.0), (0.0, 0.0, 10.0)),
+    ];
+    assert!(prism(false, cleared).is_empty(), "a plunge where an earlier cut cleared the disc is clean");
+}
+
+/// #7469 permission: a plunge into air. A descent that stops above the
+/// stock, and one where no facet of the stock stands under its disc,
+/// are clean for a tool that is not centre-cutting alike.
+#[test]
+fn a_face_mill_plunge_into_air_is_clean() {
+    let above = vec![at(MoveKind::Plunge, (0.0, 0.0, 46.0), (0.0, 0.0, 30.0))];
+    assert!(judged(above, false, true).is_empty(), "a descent that stops above the stock cuts air");
+    let beside = vec![at(MoveKind::Plunge, (35.0, 35.0, 25.0), (35.0, 35.0, 10.0))];
+    assert!(judged(beside, false, true).is_empty(), "no stock stands under the disc at (35, 35)");
 }
