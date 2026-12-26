@@ -36,6 +36,8 @@ mod excuse;
 mod no_cut_between;
 #[path = "setup_stock_copy/probe.rs"]
 mod probe;
+#[path = "setup_stock_copy/left_out.rs"]
+mod left_out;
 
 const TOOL: &str = "EM-0400-2FL";
 

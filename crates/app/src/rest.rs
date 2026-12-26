@@ -71,7 +71,7 @@ pub(crate) use stock_state::reset as reset_stock_chain;
 pub(crate) use stock_state::tests as stock_chain_test_fixtures;
 pub use pilots::{drills_ahead, turned_ahead, DrillAhead, TurnedAhead};
 pub use staged::{prior_simulations, stage as stage_prior, StagedPrior};
-pub use across::{REST_CARRY_REFUSAL, carried_digest, carried_stock_block, crosses_setup, cuts_ahead, clipped_digest, standing_stock, bounds_in, carried_stock_body, entered_body, entered_upright_body};
+pub use across::{REST_CARRY_REFUSAL, carried_digest, carried_stock_block, crosses_setup, cuts_ahead, clipped_digest, standing_stock, bounds_in, carried_stock_body, entered_body, entered_upright_body, suppressed_cuts_carried_in};
 pub use carried_cache::{CAP as CARRIED_CACHE_CAP, clear as clear_carried_cache, computes as carried_body_computes};
 use across::{carried_grid, chain_of};
 use ahead::{ahead_of, digest_of, Ahead};
@@ -151,9 +151,16 @@ pub fn prior_digest(world: &World, name: &str, setup: Option<&str>) -> Option<u6
 /// The refusal a rest reading of `name` meets (#318): `Some` when the
 /// stock its setup starts from has to be carried across a boundary the
 /// carry refuses. Generation refuses every op of that setup (#319).
+/// #9143: with no step ahead the chain has no such boundary, but the setup
+/// still takes its stock across one, so its own refusal is the reason.
 #[must_use]
 pub fn carry_refusal(world: &World, name: &str, setup: Option<&str>) -> Option<String> {
-    chain_of(world, name, setup, false).err()
+    chain_of(world, name, setup, false).err().or_else(|| {
+        let unknown = crate::setup_stock::uses_carried_stock(world, setup)
+            && crate::setup_stock::carried_origin_stock(world, setup).is_none();
+        let why = unknown.then(|| crate::setup_stock::carry_refusal_for(world, setup)).flatten()?;
+        Some(format!("{REST_CARRY_REFUSAL}: {why}"))
+    })
 }
 
 /// The suppressed operations (#110) ahead of `name` in its setup that
@@ -171,12 +178,7 @@ pub fn suppressed_cuts_ahead(world: &World, name: &str, setup: Option<&str>) -> 
         .map(across::Chain::into_ops)
         .unwrap_or_else(|_| ahead_of(world, name, setup, false))
         .into_iter()
-        .filter(|a| a.cut)
-        .filter(|a| {
-            crate::model::find_by_name(world, &a.name)
-                .and_then(|e| crate::model::operation_of(world, &e))
-                .is_some_and(|op| op.suppressed)
-        })
+        .filter(|a| a.cut && a.suppressed)
         .map(|a| a.name)
         .collect()
 }

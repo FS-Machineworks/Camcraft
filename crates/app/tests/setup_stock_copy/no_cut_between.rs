@@ -1,5 +1,5 @@
 //! #9143: a setup between that holds only operations which the simulation leaves
-//! out (a probe, a suppressed Face, a wire or torch tool) does not hide an old
+//! out (a probe, a suppressed Face) does not hide an old
 //! copy. The checks of the last setup stand on the real block, as if that setup
 //! had no operation.
 //! Gate map: covers app::rest (across, steps, ahead), app::setup_stock_copy.

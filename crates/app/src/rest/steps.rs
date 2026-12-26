@@ -9,10 +9,12 @@
 //! (`setup_stock_copy`) carry the real block past.
 //!
 //! - **An operation that is no step and cut nothing is not in the chain.**
-//! - **One that is no step and has a cut on record** (a suppressed operation)
-//!   stays while the chain reaches its cut: the post is held for that cut by
-//!   name (`rest::suppressed_cuts_ahead`). When the chain ends after it, the
-//!   chain does not read the cut, and goes past its setup.
+//! - **One that is no step and has a cut on record** stays while the chain
+//!   reaches its cut. When the chain ends after it, the chain does not read the
+//!   cut, and goes past its setup. This is a suppressed operation, and the post
+//!   is held for its cut by name (`active_program::suppressed_dependencies`).
+//!   It is a waterjet or laser operation too: the stock verdict of a program
+//!   with one is refused.
 //! - **An operation of the sim that has no credit here** (an undercut head) is
 //!   a step in both.
 //!
@@ -20,7 +22,7 @@
 
 use flecs_ecs::prelude::World;
 
-use super::{Ahead, Segment};
+use super::{chain_of, Ahead, Segment};
 use crate::rest::ahead::all_ahead;
 
 /// The program ahead of `name`, one segment for each setup that the stock
@@ -61,4 +63,14 @@ pub(super) fn skip_before(segments: &mut [Segment], start: usize) -> bool {
     let Some(last) = last.filter(|s| s.ops.iter().all(|a| !a.step)) else { return false };
     last.ops.clear();
     true
+}
+
+/// The suppressed operations (#110) whose cut is in the body that the setup of
+/// `name` is entered with. A tilted operation reads this body (#319), and it
+/// does not read the cuts of its own setup. A refused carry refuses generation.
+#[must_use]
+pub fn suppressed_cuts_carried_in(world: &World, name: &str, setup: Option<&str>) -> Vec<String> {
+    let Ok(mut chain) = chain_of(world, name, setup, false) else { return Vec::new() };
+    chain.segments.pop();
+    chain.into_ops().into_iter().filter(|a| a.cut && a.suppressed).map(|a| a.name).collect()
 }
