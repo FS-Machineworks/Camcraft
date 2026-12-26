@@ -61,6 +61,8 @@ pub(super) struct Ahead {
     /// finished (0 for none, or a number that is not one).
     pub(super) leave: f64,
     pub(super) cut: bool,
+    /// #9143: the program sim stops in its setup, also when `cut` is false.
+    pub(super) step: bool,
     pub(super) moves: Vec<Move>,
     /// The operation's effective setup (#318: the chain across setups
     /// groups the program by it).
@@ -191,6 +193,7 @@ fn collect(world: &World, name: &str, with_moves: bool, keep: impl Fn(&Option<St
                 .filter(|l| l.is_finite() && *l > 0.0)
                 .unwrap_or(0.0),
             cut,
+            step: !op.suppressed && stock_sim::cut_of(world, &op) == stock_sim::Cut::Counted,
             moves,
             setup,
         });

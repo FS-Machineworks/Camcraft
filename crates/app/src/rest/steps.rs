@@ -1,0 +1,64 @@
+//! The setups that the rest chain goes through (#318), and the ones that it
+//! does not stop at (#9143).
+//!
+//! The program sim goes from cut to cut. An operation that it leaves out (a
+//! probe, a torch, a wire, a suppressed operation) is no step of it, so the
+//! stock does not stop in a setup that has only such operations. The chain
+//! follows the same steps. If it stopped there, it could end at the own block
+//! of a later setup, where the sim and the check of the old copies
+//! (`setup_stock_copy`) carry the real block past.
+//!
+//! - **An operation that is no step and cut nothing is not in the chain.**
+//! - **One that is no step and has a cut on record** (a suppressed operation)
+//!   stays while the chain reaches its cut: the post is held for that cut by
+//!   name (`rest::suppressed_cuts_ahead`). When the chain ends after it, the
+//!   chain does not read the cut, and goes past its setup.
+//! - **An operation of the sim that has no credit here** (an undercut head) is
+//!   a step in both.
+//!
+//! Provenance: our own design; the steps are the ones of the program sim.
+
+use flecs_ecs::prelude::World;
+
+use super::{Ahead, Segment};
+use crate::rest::ahead::all_ahead;
+
+/// The program ahead of `name`, one segment for each setup that the stock
+/// passes; the last one is the consumer's. A setup with no operation has an
+/// empty segment.
+pub(super) fn segments_of(world: &World, name: &str, setup: Option<&str>, with_moves: bool) -> Vec<Segment> {
+    let ahead = all_ahead(world, name, with_moves).into_iter().filter(|a| a.step || a.cut).collect();
+    passed(world, ahead, crate::setup::effective(world, setup))
+}
+
+/// [`segments_of`] for the operations `ahead`, in program order.
+pub(super) fn passed(world: &World, ahead: Vec<Ahead>, consumer: Option<String>) -> Vec<Segment> {
+    let mut segments: Vec<Segment> = Vec::new();
+    for a in ahead {
+        match segments.last_mut() {
+            Some(s) if s.setup == a.setup => s.ops.push(a),
+            _ => segments.push(Segment { setup: a.setup.clone(), turn: None, ops: vec![a] }),
+        }
+    }
+    if segments.last().is_none_or(|s| s.setup != consumer) {
+        segments.push(Segment { setup: consumer, turn: None, ops: Vec::new() });
+    }
+    let mut passed: Vec<Segment> = Vec::with_capacity(segments.len());
+    for s in segments {
+        let mut way = crate::stock_sim::route::route(world, passed.last().and_then(|p| p.setup.as_deref()), s.setup.as_deref());
+        way.pop();
+        passed.extend(way.into_iter().map(|setup| Segment { setup, turn: None, ops: Vec::new() }));
+        passed.push(s);
+    }
+    passed
+}
+
+/// Takes out the operations of the last setup before `start`, where the chain
+/// ends, when none of them is a step of the program sim. `true` when it did:
+/// the way of the stock is then another one, and the caller asks again.
+pub(super) fn skip_before(segments: &mut [Segment], start: usize) -> bool {
+    let last = segments.iter_mut().take(start).rfind(|s| !s.ops.is_empty());
+    let Some(last) = last.filter(|s| s.ops.iter().all(|a| !a.step)) else { return false };
+    last.ops.clear();
+    true
+}

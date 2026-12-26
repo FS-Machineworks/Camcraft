@@ -32,6 +32,8 @@ use camcraft_app::world::new_world;
 mod chain;
 #[path = "setup_stock_copy/excuse.rs"]
 mod excuse;
+#[path = "setup_stock_copy/no_cut_between.rs"]
+mod no_cut_between;
 #[path = "setup_stock_copy/probe.rs"]
 mod probe;
 
