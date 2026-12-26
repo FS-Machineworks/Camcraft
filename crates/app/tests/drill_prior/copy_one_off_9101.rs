@@ -314,6 +314,7 @@ fn a_later_setup_takes_over_the_stock_that_copy_1_did_not_cut() {
     job.generate("Drill1");
     assert!((incoming(&job) - 30.0).abs() < 1e-6, "{}", incoming(&job));
     assert!(sheet(&job).contains("Y 40.000  Z 30.000"), "{}", sheet(&job));
+    assert!(sheet(&job).contains("  uncut    min") && !sheet(&job).contains("  incoming "), "nothing cut it: {}", sheet(&job));
     let problems = carried_fixture_problems(&job.world);
     assert!(problems.iter().any(|p| p.contains("Jaw")), "{problems:?}");
     let refusal = job.posted().expect_err("a jaw in the stock");
