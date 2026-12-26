@@ -25,6 +25,9 @@ impl State {
             *self.status = String::from("document close refused: finish or cancel the running work first");
             return;
         }
+        if !self.discard_confirmed && !self.flush_open_page("the document stays open") {
+            return;
+        }
         if self.history.is_dirty() && !self.discard_confirmed {
             if self.unsaved_prompt.is_none() {
                 self.unsaved_prompt = Some(CommandKind::CloseDocument(id));
@@ -109,6 +112,8 @@ impl State {
             documents.quit_approved.clear();
             self.documents = documents;
             outgoing.ai_chat.shutdown();
+            // The blank document behind the Home page starts as each new one.
+            self.start_with_setup();
             self.home_page = Some(self.doc_version);
             *self.status = String::from("closed document");
             drop(outgoing);

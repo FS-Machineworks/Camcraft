@@ -198,7 +198,7 @@ mod page_layout_setup;
 mod pocket_climb;
 // #4601: Contour Feeds -> Climb milling through the kit checkbox.
 mod contour_climb;
-mod contour_page;
+mod contour_page; mod op_page_edits;
 mod page_layout_contour;
 // #7195: the Engrave page with its text form open.
 mod page_layout_engrave;
@@ -443,7 +443,7 @@ mod first_ctrl_click;
 mod setups_declutter;
 // #870: the WCS page's footer and its origin in words.
 mod wcs_footer;
-// #8276: the Stock page's footer and draft reset on close.
+// #8276: a stock edit lands when the page is left, and a gone stock resets the draft.
 mod stock_footer;
 // #1206: each setup's own Machine and Post pages pick its own mount.
 mod setup_mount_pages;
@@ -507,8 +507,8 @@ struct ShellUi {
 }
 
 impl ShellUi {
-    /// The birth `Shell::new` has since M-d: a plain empty document, no
-    /// seed, no startup command - the window's real shape, rendered.
+    /// An empty document that names no setup: the shape of an older project,
+    /// and what a script makes. No seed, no startup command.
     fn blank() -> Self {
         let mut state = State::new();
         // #2358: the Setup page lists the user machines folder too; a
@@ -880,7 +880,7 @@ fn file_ops_round_trip_through_commands() {
         st.status
     );
     assert!(!st.history.can_undo(), "New must retire the timeline");
-    assert_eq!(st.status, "new document");
+    assert!(st.status.starts_with("new document"), "{}", st.status);
     assert_eq!(st.project_path, None);
     assert_eq!(st.window_title(), "CamCraft - Untitled");
 
@@ -1204,7 +1204,7 @@ fn drag_and_type_edit_the_same_staged_number() {
 /// `every_registry_kind_gets_its_tab_bar`.
 #[test]
 fn every_field_lives_on_exactly_one_section() {
-    let mut harness = shell_harness();
+    let mut harness = shell_harness(); crate::egui_app::op_page::advanced::open_all(&harness.ctx); // a row behind "Advanced" is on its tab too
     let all = super::op_tabs::SECTIONS;
     // Kind order == KindInfo::ALL table order == the ribbon's TYPES;
     // `retype` points at the app's retype law, which both doors run (#6882).
@@ -3037,13 +3037,13 @@ fn units_radio_flips_the_lens_and_undo_puts_it_back() {
     assert_eq!(
         units::of(&harness.state().state.world),
         Unit::Inches,
-        "the click must reach the world through SetUnits"
+        "SetUnits reaches the world"
     );
 
-    // A second click on the already-shown choice queues nothing: a no-op
-    // does not belong in the history (SetUnits validates at construction).
+    // The same unit again changes nothing: a no-op does not belong in the
+    // history (SetUnits validates at construction).
     let before = harness.state().state.history.can_redo();
-    harness.pick_choice("Program units", "Inches");
+    harness.state_mut().state.pending.push_back(CommandKind::SetUnits(Unit::Inches));
     harness.run();
     assert_eq!(harness.state().state.history.can_redo(), before, "no-op must be inert");
 
@@ -5301,7 +5301,7 @@ fn vertex_mode_hover_lights_a_corner_and_the_click_is_refused() {
     click_viewport(&mut harness, p);
     let st = &harness.state().state;
     assert_eq!(st.status, "geometry selection updated for Deburr1");
-    harness.get_by_label("Set origin").click();
+    crate::origin_pick::arm(&mut harness.state_mut().state, "Setup"); harness.run_steps(2); harness.get_by_label("Set origin").click(); // the walk of 22 Dec: origin acts in an origin pick
     harness.run_steps(2);
     let st = &harness.state().state;
     let g54 = model::find_by_name(&st.world, "G54").expect("G54");

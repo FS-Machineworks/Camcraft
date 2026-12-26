@@ -90,7 +90,7 @@ pub(crate) enum Fix {
     /// #6300: open the setup's Settings page, where its stock source is set.
     ShowStockSource(String),
     /// #8305: seat the fixture at the stock again; or the part hangs in it at this height. #8329: the gap under a fixture is right.
-    SeatFixture(String), ConfirmHang(String), ConfirmHeld(String), ConfirmSeat(String), ConfirmGap(String),
+    SeatFixture(String), ConfirmHang(String), ConfirmHeld(String), ConfirmSeat(String), ConfirmGap(String), CheckStock(String), // CheckStock: open the stock that is only proposed
 }
 
 impl Fix {
@@ -117,6 +117,7 @@ impl Fix {
             Fix::Reselect(_) => "Choose geometry",
             Fix::ShowStockSource(_) => "Show stock source",
             Fix::SeatFixture(_) => "Seat on the stock", Fix::ConfirmHang(_) => "Part hangs here", Fix::ConfirmHeld(_) => "Held by something else", Fix::ConfirmSeat(_) => "I checked the seat", Fix::ConfirmGap(_) => "Gap is right",
+            Fix::CheckStock(_) => "Check stock",
         }
     }
 }
@@ -132,6 +133,9 @@ fn field_label(key: &str) -> &'static str {
     }
 }
 
+/// The word of a row that waits for a choice of the user.
+pub(crate) const WAITS: &str = "Waits for you";
+
 /// What a row says besides its cause (flow design 2.7).
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub(crate) struct Say {
@@ -144,6 +148,8 @@ pub(crate) struct Say {
     pub(crate) facts: String,
     /// The post is refused while this row stands.
     pub(crate) stops: bool,
+    /// The row waits for a choice of the user: nothing failed.
+    pub(crate) waits: bool,
     /// The row only reports: it stands in the list and does not count.
     pub(crate) quiet: bool,
     /// The findings grouped by cause, listed in the opened row.
@@ -156,9 +162,14 @@ impl Say {
         Self { stops: true, state: Some(Word::PostRefused), ..Self::default() }
     }
 
+    /// A choice that the user did not make yet, and that the post waits for.
+    pub(super) fn waits() -> Self {
+        Self { stops: true, waits: true, ..Self::default() }
+    }
+
     pub(super) fn state(word: Word, title: String, facts: String) -> Self {
         let stops = matches!(word, Word::Blocked | Word::PostRefused | Word::Failed | Word::Stale);
-        Self { title: Some(title), state: Some(word), facts, stops, quiet: false, groups: Arc::default() }
+        Self { title: Some(title), state: Some(word), facts, stops, waits: false, quiet: false, groups: Arc::default() }
     }
 }
 
@@ -183,7 +194,7 @@ impl IssueRow {
 
     /// The second line: the state word, then the count and the remedy.
     pub(crate) fn subtitle(&self) -> String {
-        let word = self.say.state.map_or(self.level.word(), Word::text);
+        let word = if self.say.waits { WAITS } else { self.say.state.map_or(self.level.word(), Word::text) };
         if self.say.facts.is_empty() { word.to_owned() } else { format!("{word} \u{b7} {}", self.say.facts) }
     }
 
@@ -212,7 +223,7 @@ impl IssueRow {
             | Fix::OpenSettings
             | Fix::Dismiss(_)
             | Fix::ToolLibrary(_)
-            | Fix::ShowStockSource(_)
+            | Fix::ShowStockSource(_) | Fix::CheckStock(_)
             // #6387: the row of a lost selection names its operation in `op`.
             | Fix::Reselect(_) => None,
         })
@@ -222,7 +233,7 @@ impl IssueRow {
     /// the post. `None` for the implicit setup.
     pub(crate) fn subject(&self) -> Option<&str> {
         self.operation().or(match &self.fix {
-            Fix::ChooseMachine(s) | Fix::ChoosePost(s) | Fix::ChooseOffset(s) | Fix::ShowStockSource(s) => Some(s.as_str()).filter(|s| !s.is_empty()),
+            Fix::ChooseMachine(s) | Fix::ChoosePost(s) | Fix::ChooseOffset(s) | Fix::ShowStockSource(s) | Fix::CheckStock(s) => Some(s.as_str()).filter(|s| !s.is_empty()),
             Fix::ShowRefusal => Some("Post"),
             Fix::ToolLibrary(site) => Some(site.as_str()),
             Fix::ShowFixture(n) | Fix::ShowModel(n) | Fix::ConfirmGap(n) | Fix::SeatFixture(n) | Fix::ConfirmHang(n) | Fix::ConfirmHeld(n) | Fix::ConfirmSeat(n) => Some(n),
