@@ -21,9 +21,10 @@ Where the text says "this file", it means `AGENTS.md` and all its layers in
     host goes through one queue: `buildq`, or a program that does the same
     (one line, shared threads, a check of memory and disk). The queue
     decides how many builds run. Our rules set no number, and a number for
-    this host in an older setup record does not count. Each session runs one
-    build at one time, and gives no `-j` to a command that it starts with
-    `buildq`. A build that waits in the line is not started a second time.
+    this host in an older setup record does not count. Each agent (a
+    session, or a worker subagent of a session) runs one build at one time,
+    and gives no `-j` to a command that it starts with `buildq`. A
+    build that waits in the line is not started a second time.
   - **A host without one.** The limit is the number in the setup record,
     which the owner of the host sets. Without a record it is 1. The sessions
     count the builds that run (`self-assess-compute` skill, section 1).

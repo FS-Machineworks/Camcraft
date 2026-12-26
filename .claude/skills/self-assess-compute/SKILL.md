@@ -58,7 +58,7 @@ take the first whose condition is true. `free places` is:
 | `NONE` | budget `low`; or free disk under 5 GB | nothing new. Finish or hand over what you hold (section 5) |
 | `REVIEW-ONLY` | no free place; or load at or above `cores`; or free disk under 20 GB | work without a local build: a review that the PR test runner builds, a delta review of a remerge-diff, a quick pass, reads, issue triage, a docs or process change |
 | `ONE-BUILD` | one free place or more; load under `cores`; free disk 20 GB or more | the above, and one local build at one time: one issue, or one review with a local build, or one gate |
-| `FULL` | two free places or more; load under half of `cores`; free disk 40 GB or more | the above, and more than one task with a build. With a queue, each session still runs one build at one time. Without one, builds up to the free places, never more than the limit of the host. Never more than the lanes of AGENTS.md **Two lanes, two issues each** |
+| `FULL` | two free places or more; load under half of `cores`; free disk 40 GB or more | the above, and more than one task with a build. With a queue, each agent (a session, or a worker subagent of a session) still runs one build at one time. Without one, builds up to the free places, never more than the limit of the host. Never more than the lanes of AGENTS.md **Two lanes, two issues each** |
 
 - Take no work above your level. Refuse a `REQ` or an `ORDER` above it with
   `refused: self-assess-compute <level>`: an order sets no level.
@@ -74,7 +74,8 @@ xtask gate` step that compiles a crate: more than about 2 minutes.
 **Host with a shared build queue.** Put `buildq` before each build, long or
 short: `buildq cargo test -p <crate>`, `buildq cargo xtask gate quick`.
 
-- Give no `-j`. Start one build at one time for each session.
+- Give no `-j`. Start one build at one time for each agent (a session, or a
+  worker subagent of a session).
 - If `buildq` says that it waits, let it wait. Do not start the build again.
   The wait counts in the time limit of your tool: run a long build in the
   background.
