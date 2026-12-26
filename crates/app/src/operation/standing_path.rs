@@ -18,8 +18,9 @@
 //! - **A feed** may take away stock up to the top that the operation (or the
 //!   setup's own block) states. Stock above that is not in its plan.
 //! - **The shank and the holder** may touch no column that stands.
-//! - **What cannot be read is held by name**: a tilted or rotary move below the
-//!   top of the standing stock, and standing stock that no carry can give.
+//! - **What cannot be read is held by name**: a tilted tool that comes to a
+//!   standing column, a rotary path below the top of the standing stock, and
+//!   standing stock that no carry can give.
 //!
 //! Not judged here: turning operations and a stock that turning left (the
 //! program sim names both as not judged), and jets, torches, wires and sinker
@@ -33,6 +34,7 @@ use flecs_ecs::prelude::{Entity, World};
 use crate::cl::{Move, MoveKind};
 use crate::model;
 use crate::stock_sim::carry::{Entry, Held, entry, walk};
+use camcraft_tools::holder_profile::HolderBand;
 use crate::stock_sim::{Backend, Cut, Dexel, OwnBlock, Planned, Rim, RimAtom, RimTool, cut_of, first_posed, plan_ops, stock_grid};
 
 /// Two heights nearer than this are one height.
@@ -189,11 +191,20 @@ fn of_operation(world: &World, name: &str, e: &Entity, setup: Option<&str>, rim:
         return None;
     }
     let moves = &cache.path.moves;
-    let turned = planned.as_ref().is_some_and(|p| p.rotary.is_some());
-    if turned || !cache.path.is_prismatic() {
+    if planned.as_ref().is_some_and(|p| p.rotary.is_some()) || moves.iter().any(|m| m.rotary.is_some()) {
+        // The part turns, and the standing stock with it.
         let low = moves.iter().map(|m| m.from.z.min(m.to.z)).fold(f64::INFINITY, f64::min);
         return (low < rim.top() - TOL).then(|| {
-            format!("a tilted or rotary path goes to {}, below the stock that the setup before leaves standing to {} beside this setup's own stock, and cannot be judged against it", z(low), z(rim.top()))
+            format!("a rotary path goes to {}, below the stock that the setup before leaves standing to {} beside this setup's own stock, and cannot be judged against it", z(low), z(rim.top()))
+        });
+    }
+    if !cache.path.is_prismatic() {
+        bands.push(HolderBand { above: 0.0, len: geom.flute_len.max(0.0), r: tool.diameter * 0.5 });
+        return moves.iter().enumerate().find_map(|(i, m)| match rim.leans_into(m, &bands) {
+            Ok(top) => top.map(|top| {
+                format!("the tilted tool comes, in move {i} at {}, to stock that the setup before leaves standing to {} beside this setup's own stock, and cannot be judged against it", z(m.from.z.min(m.to.z)), z(top))
+            }),
+            Err(why) => Some(format!("move {i} cannot be judged against the stock beside this setup's own stock ({why})")),
         });
     }
     let tool = RimTool { atom: planned.as_ref().and_then(atom_of), radius: tool.diameter * 0.5, bands };

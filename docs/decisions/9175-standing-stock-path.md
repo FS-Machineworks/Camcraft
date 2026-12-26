@@ -35,8 +35,10 @@ edge that covers a part of a standing column meets it. Beside an own cut only th
 centres are read, so an overlap below half a column (1/16 of the tool radius on small
 stock) with the wall of an own cut is not seen.
 
-**Held, because it cannot be judged.** A tilted or rotary path that goes below the
-standing top. The columns stand upright.
+**Held, because it cannot be judged.** A tilted tool that comes to a standing column:
+each part of the tool is read at its lowest height over the strip that it sweeps, so a
+near miss is held. A tilted path away from that stock posts. A rotary path below the
+standing top is held, because the stock turns with the part.
 
 **Not covered.**
 - Turning operations, and a stock that a turning operation left. The simulation names

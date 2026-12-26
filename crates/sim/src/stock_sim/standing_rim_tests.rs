@@ -51,6 +51,21 @@ fn the_holder_meets_the_stock_beside_a_deep_pocket_of_the_block() {
     assert_eq!(rim(2.0).take(&down(18.0), &t).expect("judged"), RimMet::default(), "the holder rides on the top");
 }
 
+/// The tool leans by 30 degrees to +X. Its tip is in the block, 10 mm from the
+/// stock at X20, and its shank is over that stock from 20 mm above the tip on.
+#[test]
+fn a_leaning_tool_meets_the_stock_only_where_it_comes_to_it() {
+    let lean = |axis: [f64; 3], z: f64| {
+        let m = Move { axis: Some(axis), ..go(MoveKind::Feed, (10.0, -5.0, z), (10.0, 5.0, z)) };
+        rim(2.0).leans_into(&m, &[HolderBand { above: 0.0, len: 10.0, r: 2.0 }, HolderBand { above: 10.0, len: 40.0, r: 2.0 }]).expect("judged")
+    };
+    let half = 3.0_f64.sqrt() * 0.5;
+    assert_eq!(lean([0.5, 0.0, half], 10.0), Some(58.0));
+    assert_eq!(lean([-0.5, 0.0, half], 10.0), None, "to the other side it ends in the block");
+    assert_eq!(lean([0.5, 0.0, half], 51.0), None, "the shank passes over the top");
+    assert_eq!(lean([0.0, 0.0, 1.0], 10.0), None, "upright in the block");
+}
+
 /// The clip reads the centre of a column. A coarse one across the edge of the
 /// block lost its part outside.
 #[test]

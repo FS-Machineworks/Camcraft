@@ -221,6 +221,43 @@ impl Rim {
         Ok(taken.into_iter().chain(edge).fold(None, higher))
     }
 
+    /// The highest column that a leaning tool can come to in `m`. `bands` are the
+    /// whole tool from the tip up, the cutter too. Each band is read as the strip
+    /// that it sweeps seen from above, all of it at its lowest height: a near
+    /// miss counts, a cut never passes. Nothing is cut.
+    ///
+    /// # Errors
+    /// A move or an axis that is not finite.
+    pub fn leans_into(&self, m: &Move, bands: &[HolderBand]) -> Result<Option<f64>, StockError> {
+        let [x, y, up] = m.axis.unwrap_or([0.0, 0.0, 1.0]);
+        let long = (x * x + y * y + up * up).sqrt();
+        if !m.is_finite() || !(long.is_finite() && long > 0.0) {
+            return Err(StockError::Invalid("a move or its tool axis is not finite".into()));
+        }
+        let (x, y, up) = (x / long, y / long, up / long);
+        let grid = self.grid()?;
+        let mut met = None;
+        for (a, b) in m.segments3(CHORD) {
+            for band in bands {
+                let (t0, t1) = (band.above, band.above + band.len);
+                let at = |p: Point3, t: f64| Point2::new(p.x + t * x, p.y + t * y);
+                let strip = [at(a, t0), at(b, t0), at(b, t1), at(a, t1)];
+                let low = a.z.min(b.z) + (t0 * up).min(t1 * up) - band.r * x.hypot(y);
+                let r = band.r + grid.cell;
+                let far = |f: fn(f64, f64) -> f64| {
+                    let [p, rest @ ..] = strip;
+                    rest.iter().fold(p, |q, s| Point2::new(f(q.x, s.x), f(q.y, s.y)))
+                };
+                self.each(grid, (far(f64::min), far(f64::max)), r, low, |_, c, top, _| {
+                    if top > low + TOL && strip_distance(c, &strip) < r {
+                        met = higher(met, top);
+                    }
+                });
+            }
+        }
+        Ok(met)
+    }
+
     /// The highest column that a band of the shank or the holder stands in.
     fn body(&self, ways: &[(Point3, Point3)], bands: &[HolderBand]) -> Result<Option<f64>, StockError> {
         let grid = self.grid()?;
@@ -303,6 +340,17 @@ fn distance(q: Point2, a: Point2, b: Point2) -> f64 {
     let l2 = dx * dx + dy * dy;
     let t = if l2 > 0.0 { (((q.x - a.x) * dx + (q.y - a.y) * dy) / l2).clamp(0.0, 1.0) } else { 0.0 };
     (q.x - a.x - t * dx).hypot(q.y - a.y - t * dy)
+}
+
+/// From `q` to a parallelogram, 0 in it.
+fn strip_distance(q: Point2, strip: &[Point2; 4]) -> f64 {
+    let edges = [(0, 1), (1, 2), (2, 3), (3, 0)].map(|(i, k)| (strip[i], strip[k]));
+    let side = edges.map(|(a, b)| (b.x - a.x) * (q.y - a.y) - (b.y - a.y) * (q.x - a.x));
+    // With no area each side is 0 or has two signs: the edges answer.
+    if side.iter().all(|s| *s > 0.0) || side.iter().all(|s| *s < 0.0) {
+        return 0.0;
+    }
+    edges.iter().map(|(a, b)| distance(q, *a, *b)).fold(f64::INFINITY, f64::min)
 }
 
 /// From the chord to the square of half edge `h` round `c`, for a chord that
