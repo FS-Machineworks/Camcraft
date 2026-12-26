@@ -50,6 +50,9 @@ fn assert_one_stepdown(what: &str, region: &Region, p: &ContourParams, carried: 
 
 /// `(count, height)` of the tabs.
 type Tabs = (u32, f64);
+/// Name, shape, turn, stepdown, Bottom Z, Blend turns, equal steps, tabs,
+/// climb, stock to leave.
+type Row<'a> = (&'a str, &'a [(f64, f64)], f64, f64, f64, bool, bool, Tabs, bool, f64);
 
 #[test]
 fn the_arc_transition_into_a_new_column_steps_down_from_the_top_of_the_stock() {
@@ -60,7 +63,7 @@ fn the_arc_transition_into_a_new_column_steps_down_from_the_top_of_the_stock() {
             (r * c, r * s)
         })
         .collect();
-    let rows: [(&str, &[(f64, f64)], f64, f64, f64, bool, bool, Tabs, bool, f64); 7] = [
+    let rows: [Row; 7] = [
         ("zigzag 4", &ZIGZAG, 0.0, 4.0, 28.5, true, true, (3, 1.0), false, 0.0),
         ("zigzag 2", &ZIGZAG, 0.0, 2.0, 28.5, true, false, (3, 2.5), false, 0.0),
         ("L", &ELL, 17.0, 2.0, 32.0, false, false, (0, 0.0), true, 0.3),
