@@ -6,7 +6,8 @@
 //!
 //! - **The block is the one that the setup stands on.** A setup that takes what
 //!   the one before it leaves does not read its own block: its block is the one
-//!   of the setup where that stock begins, turned into this hold.
+//!   of the setup where that stock begins, turned into this hold. The stock can
+//!   go past a setup in one carry (#8830), and then past the block of it too.
 //! - **What cannot be cut stands.** A tilted or rotary operation, and a clip that
 //!   the sim refuses, leave their material: more stock, never less.
 //! - **Each setup on the way counts**, also one with no operation that can be
@@ -18,20 +19,21 @@
 use flecs_ecs::prelude::{Entity, World};
 
 use crate::geo2d::Point2;
-use crate::geometry::{Aabb, Point3, transform_point};
+use crate::geometry::{Aabb, Mesh, Point3, Triangle, transform_point};
 use crate::model;
 use crate::schema::Location;
 use crate::setup_stock;
 use crate::stock::StockShape;
 use crate::stock_sim::carry::{Entry, Held, clip_to_setup_stock, entry, first_held, one_machine};
+use crate::stock_sim::route::carries_past;
 use crate::stock_sim::{Dexel, OwnBlock, Planned, SimOp, first_posed, plan_ops, stock_grid};
 
 /// The block that `setup` is planned on, seen from above, and the height over
 /// which stock on it is stock of an earlier setup. `standing` is the stock that
-/// it is read beside.
-pub(super) fn own_block(world: &World, setup: Option<&str>, standing: &Dexel, radius: f64) -> Result<(OwnBlock, f64), String> {
+/// it is read beside, and `before` the operations that it comes from.
+pub(super) fn own_block(world: &World, before: &[(String, Entity)], setup: Option<&str>, standing: &Dexel, radius: f64) -> Result<(OwnBlock, f64), String> {
     if setup_stock::uses_carried_stock(world, setup) {
-        return carried_block(world, setup, standing.cell);
+        return carried_block(world, before, setup, standing.cell);
     }
     let (shape, at) = placed(world, setup)?;
     let axis = transform_point(Point3::new(0.0, 0.0, 1.0), Point3::ZERO, at.rot);
@@ -53,15 +55,36 @@ fn placed(world: &World, setup: Option<&str>) -> Result<(StockShape, Location), 
     crate::stock_follow::sim_frame(&shape, model::transform_of(world, &e).unwrap_or_default())
 }
 
+/// The setup whose block the stock of `setup` begins on.
+fn origin_of(world: &World, before: &[(String, Entity)], setup: &str) -> Option<String> {
+    let mut to = setup.to_owned();
+    for (_, e) in before.iter().rev() {
+        let Some(from) = crate::program_entry::effective_setup(world, e).filter(|from| *from != to) else { continue };
+        if !carries_past(world, &from, &to) {
+            break;
+        }
+        to = from;
+        if !setup_stock::uses_carried_stock(world, Some(&to)) {
+            return Some(to);
+        }
+    }
+    setup_stock::carried_origin_stock(world, Some(&to)).map(|(origin, _, _)| origin)
+}
+
 /// The block that the stock of `setup` begins on, in the hold of `setup`.
-fn carried_block(world: &World, setup: Option<&str>, cell: f64) -> Result<(OwnBlock, f64), String> {
-    let (origin, b, t) = setup_stock::carried_origin_stock(world, setup).ok_or("the block that its stock begins on cannot be read")?;
+fn carried_block(world: &World, before: &[(String, Entity)], setup: Option<&str>, cell: f64) -> Result<(OwnBlock, f64), String> {
+    let to = crate::setup::effective(world, setup).ok_or("no setup")?;
+    let origin = origin_of(world, before, &to).ok_or("the block that its stock begins on cannot be read")?;
+    let t = crate::setup_relative::transform_between(world, &origin, &to)?;
     // A body that was read again along a new axis is up to a cell and a half
     // larger on each side (`side_on_note`). That is no stock beside the block.
-    let slack = if read_again(world, &origin, setup)? { 2.0 * cell } else { 0.0 };
+    let slack = if read_again(world, &origin, &to) { 2.0 * cell } else { 0.0 };
     let (shape, at) = placed(world, Some(&origin))?;
     let turned = |p: Point3| transform_point(p, t.pos, t.rot);
-    let facets = setup_stock::effective_stock_facets(world, setup).ok_or("the block that its stock begins on has no surface")?;
+    let e = crate::setup::stock_entity(world, Some(&origin)).ok_or("the setup has no stock")?;
+    let mut facets = model::world_facets(world, &e).ok_or("the block that its stock begins on has no surface")?;
+    facets.iter_mut().for_each(|f| *f = Triangle::new(turned(f.a), turned(f.b), turned(f.c)));
+    let b = Mesh::from_facets(facets.clone()).bounds().ok_or("the block that its stock begins on has no surface")?;
     let block = match shape {
         StockShape::Box { .. } if facets.iter().flat_map(|f| [f.a, f.b, f.c]).all(|p| at_a_corner(p, &b)) => {
             OwnBlock::Box { lo: Point2::new(b.min.x - slack, b.min.y - slack), hi: Point2::new(b.max.x + slack, b.max.y + slack) }
@@ -90,19 +113,14 @@ fn at_a_corner(p: Point3, b: &Aabb) -> bool {
     end(p.x, b.min.x, b.max.x) && end(p.y, b.min.y, b.max.y)
 }
 
-/// Whether a carry between `origin` and `setup` reads the stock again.
-fn read_again(world: &World, origin: &str, setup: Option<&str>) -> Result<bool, String> {
-    let mut to = crate::setup::effective(world, setup).ok_or("no setup")?;
-    let mut again = false;
-    for _ in 0..crate::setup::names(world).len() {
-        if to == origin {
-            break;
-        }
-        let from = setup_stock::previous(world, &to).ok_or("no setup before it")?;
-        again |= matches!(entry(world, Some(&from), Some(&to))?, Entry::Carry(turn) if turn.re_read());
-        to = from;
-    }
-    Ok(again)
+/// Whether a carry between `origin` and `to` reads the stock again, in one step
+/// or from setup to setup.
+fn read_again(world: &World, origin: &str, to: &str) -> bool {
+    let again = |from: &str, to: &str| matches!(entry(world, Some(from), Some(to)), Ok(Entry::Carry(turn)) if turn.re_read());
+    let names = crate::setup::names(world);
+    let at = |name: &str| names.iter().position(|n| n == name);
+    let way = at(origin).zip(at(to)).and_then(|(a, b)| names.get(a..=b)).unwrap_or_default();
+    again(origin, to) || way.windows(2).any(|w| again(&w[0], &w[1]))
 }
 
 /// The stock on its way through the setups.

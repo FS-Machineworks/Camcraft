@@ -32,7 +32,8 @@ less. The stock goes through each setup between, also one with no operation that
 read, and only a new block ends what was before it.
 
 **A setup that takes what the clipped setup leaves.** Its own block is not used, so the
-clause reads the block where its stock begins, turned into its hold. Stock of an earlier
+clause reads the block where its stock begins, turned into its hold. That stock can go past a
+setup in one carry (#8830), and then past the block of it too. Stock of an earlier
 setup can then stand over that block too. A body that is read again on a new axis can be
 a cell and a half too large. Thus two cells round and over the block are not read as stock
 of an earlier setup, and one more round a block with no closed form.

@@ -89,7 +89,7 @@ fn of_setup(world: &World, before: &[(String, Entity)], ops: &[(String, Entity)]
         },
     };
     let radius = ops.iter().filter_map(|(_, e)| tool_radius(world, e)).fold(f64::INFINITY, f64::min);
-    let rim = own_block(world, setup, &standing, radius).and_then(|(own, top)| Rim::new(&standing, own, top, radius).map_err(|e| e.to_string()));
+    let rim = own_block(world, before, setup, &standing, radius).and_then(|(own, top)| Rim::new(&standing, own, top, radius).map_err(|e| e.to_string()));
     let mut rim = match rim {
         Ok(Some(rim)) => rim,
         Ok(None) => return,
