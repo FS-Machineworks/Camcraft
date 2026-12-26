@@ -84,6 +84,8 @@ fn a_stated_break_through_under_the_climb_is_named() {
     assert!((low - 1.25).abs() < 0.0015, "the stated break-through is kept: Z{low}");
     let made = made.to_string();
     assert!(made.contains("last 1.250 mm") && made.contains("has no thread") && made.contains("at least 2.500 mm"), "{made}");
+    // The note of #9122 on the same thread stays beside it: 3.75 mm of a 10 mm lead.
+    assert!(made.contains("has 0.37 of one turn"), "{made}");
     // Enough: not named.
     let (made, low) = ride(&mut c, &nc, 8, Some(2.5));
     assert!(low.abs() < 0.0015, "Z{low}");

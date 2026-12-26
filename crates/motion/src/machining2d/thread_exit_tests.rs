@@ -55,6 +55,47 @@ fn each_start_count_is_threaded_to_the_exit_by_default() {
     }
 }
 
+/// How far above the exit the helix of each start begins. The starts are
+/// told apart by the angle at which a ride joins its helix, `360 / starts`
+/// degrees from one to the next, so one start that stops high is seen next
+/// to others that do not.
+fn above_exit_per_start(p: &ThreadParams) -> std::collections::BTreeMap<i64, f64> {
+    let path: Toolpath = thread_mill(p).expect("a through thread");
+    let c = p.holes[0].xy;
+    let whole = i64::from(p.passes.starts) * 1000;
+    let mut low = std::collections::BTreeMap::new();
+    let mut start = None;
+    for m in &path.moves {
+        let about = m.arc.is_some_and(|a| (a.center.x - c.x).hypot(a.center.y - c.y) < 1e-9);
+        if !about || (m.to.z - m.from.z).abs() <= 1e-9 {
+            start = None;
+            continue;
+        }
+        let turn = (m.from.y - c.y).atan2(m.from.x - c.x) / std::f64::consts::TAU;
+        // Thousandths of the step between two starts.
+        let k = start.get_or_insert((turn * whole as f64).round() as i64).rem_euclid(whole);
+        let z = low.entry(k).or_insert(f64::INFINITY);
+        *z = f64::min(*z, m.from.z.min(m.to.z) - p.holes[0].floor_z);
+    }
+    low
+}
+
+#[test]
+fn every_start_by_itself_reaches_the_exit() {
+    for rows in [1, 4] {
+        for hand in ThreadHand::ALL {
+            for starts in [1, 2, 4, 5, 8] {
+                let low = above_exit_per_start(&through(rows, hand, starts, None));
+                let want: Vec<i64> = (0..i64::from(starts)).map(|k| k * 1000).collect();
+                assert_eq!(low.keys().copied().collect::<Vec<_>>(), want, "{rows} rows, {hand:?}: {starts} starts, evenly turned");
+                for (k, at) in &low {
+                    assert!(*at < 1e-5, "{rows} rows, {hand:?}, {starts} starts: start {k} begins {at} above the exit");
+                }
+            }
+        }
+    }
+}
+
 /// The limit from its two sides: 4 starts climb one pitch and keep the run
 /// that they had, 5 starts climb more and run as far as they climb.
 #[test]
@@ -74,7 +115,7 @@ fn a_stated_break_through_under_the_climb_says_what_is_not_threaded() {
     let short = through(1, ThreadHand::Right, 5, Some(1.5));
     assert!((above_exit(&short) - 0.375).abs() < 1e-5, "the stated run is kept");
     let note = thread_exit_note(&short, Unit::Millimeters).expect("named");
-    for words in ["last 0.375 mm", "7.500 mm lead", "Break-through is 1.500 mm", "at least 1.875 mm"] {
+    for words in ["last 0.375 mm", "7.500 mm lead", "Break-through is 1.500 mm", "at least 1.875 mm", "read at the tool tip"] {
         assert!(note.contains(words), "{words}: {note}");
     }
     let inch = thread_exit_note(&short, Unit::Inches).expect("named");

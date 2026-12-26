@@ -36,5 +36,9 @@ stated break-through takes a scoped salt in its stamp (`stamp_9142.rs`): its
 saved path reads Stale one time. The note alone changes no move, so it takes
 no salt: a saved operation gets it when it is generated again.
 
+**Read at the tool tip.** The note ends with the words of #9122: its lengths
+are read at the tool tip, the lowest tooth stands higher, and no tool record
+has that height. The default does not add it, because it is not known.
+
 **Cost to change later.** Low: `thread_exit_law.rs` has the default and the
 note. A different default needs a new salt.

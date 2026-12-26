@@ -6,7 +6,7 @@
 
 use crate::units::{self, Unit};
 
-use super::thread_depth_law::hole_climb;
+use super::thread_depth_law::{hole_climb, AT_TIP};
 use super::thread_mill::ThreadParams;
 
 /// A missing length that rounds to nothing in a posted millimetre
@@ -47,7 +47,7 @@ pub fn thread_exit_note(p: &ThreadParams, unit: Unit) -> Option<String> {
     let len = |v: f64| format!("{} {}", units::len(v, unit, 3), unit.suffix());
     Some(format!(
         "the last {} of each through hole has no thread: the lead-in arc of a {} lead climbs {} before the thread starts, and the \
-         Break-through is {}. Set the Break-through to at least {} to thread the holes to their exit",
+         Break-through is {}. Set the Break-through to at least {} to thread the holes to their exit ({AT_TIP})",
         len(bare),
         len(p.lead()),
         len(climb),
