@@ -14,11 +14,11 @@ use camcraft_app::stock::StockShape;
 use camcraft_app::stock_sim::{Backend, FIELD_BAND, with_carry_engine};
 use flecs_ecs::prelude::World;
 
-const TOOL: &str = "EM-0400-2FL";
-const OWN: StockShape = StockShape::Box { dx: 40.0, dy: 40.0, dz: 15.0 };
+pub(super) const TOOL: &str = "EM-0400-2FL";
+pub(super) const OWN: StockShape = StockShape::Box { dx: 40.0, dy: 40.0, dz: 15.0 };
 
 /// A Face with its clearance `over` the top of its stock.
-fn face(over: f64, cut_z: f64, top_z: Option<f64>) -> OpParams {
+pub(super) fn face(over: f64, cut_z: f64, top_z: Option<f64>) -> OpParams {
     OpParams::Face {
         floor_stock: 0.0, holes: Default::default(), blend_turns: false, blend_radius: None, tilt: None, stepover: 3.0,
         clearance_z: Height::of(HeightReference::TopOfStock, over), cut_z: Height::fixed(cut_z), top_z: top_z.map(Height::fixed),
@@ -55,7 +55,7 @@ fn beside(stands: f64, own: StockShape, faces: &[(&str, OpParams)]) -> World {
     world
 }
 
-fn post(world: &World) -> Result<String, String> {
+pub(super) fn post(world: &World) -> Result<String, String> {
     static N: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(0);
     let n = N.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
     let file = std::env::temp_dir().join(format!("camcraft-9175-{}-{n}.nc", std::process::id()));
@@ -65,14 +65,14 @@ fn post(world: &World) -> Result<String, String> {
 }
 
 /// The problems of the carried stock clause.
-fn held(world: &World) -> Vec<String> {
+pub(super) fn held(world: &World) -> Vec<String> {
     let report = posting::verification_report(world);
     let kinds = report.kind_names();
     report.problems.iter().zip(kinds).filter(|(_, k)| *k == Some("carried_stock")).map(|(p, _)| p.clone()).collect()
 }
 
 #[track_caller]
-fn names_the_stock(world: &World, op: &str) {
+pub(super) fn names_the_stock(world: &World, op: &str) {
     let held = held(world);
     assert_eq!(held.len(), 1, "{held:?}");
     assert!(held[0].contains(op) && held[0].contains("rapids at Z17") && held[0].contains("Z58"), "{}", held[0]);

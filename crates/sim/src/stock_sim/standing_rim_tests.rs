@@ -7,7 +7,7 @@ use super::*;
 fn rim(radius: f64) -> Rim {
     let standing = Dexel::block(-30.0, -30.0, 30.0, 30.0, 58.0, radius * 0.125).expect("grid");
     let own = OwnBlock::Box { lo: Point2::new(-20.0, -20.0), hi: Point2::new(20.0, 20.0) };
-    Rim::new(&standing, own, radius).expect("lattice").expect("a rim stands")
+    Rim::new(&standing, own, f64::INFINITY, radius).expect("lattice").expect("a rim stands")
 }
 
 fn mill(radius: f64, ball: bool) -> RimTool {
@@ -57,7 +57,8 @@ fn the_holder_meets_the_stock_beside_a_deep_pocket_of_the_block() {
 fn a_leaning_tool_meets_the_stock_only_where_it_comes_to_it() {
     let lean = |axis: [f64; 3], z: f64| {
         let m = Move { axis: Some(axis), ..go(MoveKind::Feed, (10.0, -5.0, z), (10.0, 5.0, z)) };
-        rim(2.0).leans_into(&m, &[HolderBand { above: 0.0, len: 10.0, r: 2.0 }, HolderBand { above: 10.0, len: 40.0, r: 2.0 }]).expect("judged")
+        let bands = [HolderBand { above: 0.0, len: 10.0, r: 2.0 }, HolderBand { above: 10.0, len: 40.0, r: 2.0 }];
+        rim(2.0).leans_into(&Toolpath { moves: vec![m], ..Toolpath::default() }, &bands).expect("judged").map(|(_, top)| top)
     };
     let half = 3.0_f64.sqrt() * 0.5;
     assert_eq!(lean([0.5, 0.0, half], 10.0), Some(58.0));
@@ -74,7 +75,7 @@ fn a_coarse_column_across_the_edge_loses_no_stock() {
     let own = Dexel::block(-20.0, -20.0, 20.0, 20.0, 15.0, 0.25).expect("own");
     crate::stock_sim::clip_columns_under(&mut standing, &own);
     let own = OwnBlock::Box { lo: Point2::new(-20.0, -20.0), hi: Point2::new(20.0, 20.0) };
-    let mut rim = Rim::new(&standing, own, 0.5).expect("lattice").expect("a rim stands");
+    let mut rim = Rim::new(&standing, own, f64::INFINITY, 0.5).expect("lattice").expect("a rim stands");
     let down = go(MoveKind::Rapid, (-20.3, 0.0, 60.0), (-20.3, 0.0, 17.0));
     assert_eq!(rim.take(&down, &mill(0.5, false)).expect("judged").cut, Some(58.0));
 }
@@ -85,6 +86,72 @@ fn no_stock_outside_the_block_gives_no_rim() {
     let square = OwnBlock::Box { lo: Point2::new(-20.0, -20.0), hi: Point2::new(20.0, 20.0) };
     let round = OwnBlock::Round { center: Point2::new(0.0, 0.0), radius: 30.0 };
     for own in [square, round] {
-        assert!(Rim::new(&standing, own, 2.0).expect("lattice").is_none());
+        assert!(Rim::new(&standing, own, f64::INFINITY, 2.0).expect("lattice").is_none());
     }
+}
+
+/// The tip is at Z80 over the edge of the block, and under Z58 only in it.
+#[test]
+fn a_slope_is_read_where_the_tool_is_over_the_stock() {
+    let mut t = mill(2.0, false);
+    t.bands = vec![HolderBand { above: 5.0, len: 30.0, r: 6.0 }];
+    let down = |kind, z| rim(2.0).take(&go(kind, (-60.0, 0.0, z), (10.0, 0.0, 20.0)), &t).expect("judged");
+    for kind in [MoveKind::Rapid, MoveKind::Feed] {
+        assert_eq!(down(kind, 160.0), RimMet::default());
+        assert_eq!(down(kind, 80.0).cut, Some(58.0));
+    }
+    // The tip passes over the stock, and a wide band above it does not.
+    t.bands = vec![HolderBand { above: 5.0, len: 30.0, r: 16.0 }];
+    let met = rim(2.0).take(&go(MoveKind::Feed, (-60.0, 0.0, 160.0), (10.0, 0.0, 20.0)), &t).expect("judged");
+    assert_eq!(met, RimMet { cut: None, body: Some(58.0) });
+}
+
+/// Seen from above the tool points to Y+ at one end of the move and to Y- at
+/// the other. Between the two it points to X+, through the stock at X20.
+#[test]
+fn a_tool_that_turns_is_read_at_the_poses_between() {
+    let standing = Dexel::block(-30.0, -15.0, 30.0, 15.0, 58.0, 0.25).expect("grid");
+    let own = OwnBlock::Box { lo: Point2::new(-20.0, -15.0), hi: Point2::new(20.0, 15.0) };
+    let rim = Rim::new(&standing, own, f64::INFINITY, 2.0).expect("lattice").expect("a rim stands");
+    let pose = |a: f64| crate::cl::angles_to_axis([a, 60.0, 0.0]);
+    let (first, last) = ((8.0, 0.0, 10.0), (8.0, 1.0, 10.0));
+    let stand = |at, axis| Move { axis, ..go(MoveKind::Feed, at, at) };
+    let met = |moves: Vec<Move>| {
+        rim.leans_into(&Toolpath { moves, ..Toolpath::default() }, &[HolderBand { above: 0.0, len: 60.0, r: 2.0 }]).expect("judged")
+    };
+    assert_eq!(met(vec![stand(first, pose(-60.0))]), None);
+    assert_eq!(met(vec![stand(last, pose(60.0))]), None);
+    let turn = Move { axis: pose(60.0), ..go(MoveKind::Feed, first, last) };
+    assert_eq!(met(vec![stand(first, pose(-60.0)), turn]), Some((1, 58.0)));
+    // A move that states no axis keeps the one that was held.
+    let over = Move { axis: pose(0.0), ..go(MoveKind::Feed, (8.0, 0.0, 90.0), (8.0, 0.0, 90.0)) };
+    assert_eq!(met(vec![over, go(MoveKind::Feed, (8.0, 0.0, 90.0), (8.0, 0.0, 10.0))]), Some((1, 58.0)));
+}
+
+/// On a large stock a small tool goes between two rows of centres.
+#[test]
+fn a_tool_smaller_than_a_column_meets_new_stock_and_not_its_own_cut() {
+    let standing = Dexel::block(-300.0, -300.0, 300.0, 300.0, 58.0, 1.0).expect("grid");
+    let own = OwnBlock::Box { lo: Point2::new(-20.0, -20.0), hi: Point2::new(20.0, 20.0) };
+    let mut rim = Rim::new(&standing, own, f64::INFINITY, 0.25).expect("lattice").expect("a rim stands");
+    let (cell, y0) = rim.grid().map(|g| (g.cell, g.y0)).expect("columns");
+    assert!(cell > 0.5, "{cell}");
+    let y = y0 + 100.0 * cell;
+    let t = mill(0.25, false);
+    let (a, b) = ((-100.0, y, 57.0), (-50.0, y, 57.0));
+    assert_eq!(rim.take(&go(MoveKind::Feed, a, b), &t).expect("cut").cut, Some(58.0));
+    assert_eq!(rim.take(&go(MoveKind::Rapid, b, a), &t).expect("back").cut, None);
+    assert_eq!(rim.take(&go(MoveKind::Rapid, b, (-20.0, y, 57.0)), &t).expect("on").cut, Some(58.0), "past its cut");
+    assert_eq!(rim.take(&go(MoveKind::Rapid, (a.0, y, 30.0), (b.0, y, 30.0)), &t).expect("deeper").cut, Some(58.0));
+}
+
+/// After a turn of the part the stock can stand over the block too.
+#[test]
+fn stock_over_the_block_is_in_the_rim() {
+    let standing = Dexel::block(-30.0, -30.0, 30.0, 30.0, 58.0, 0.25).expect("grid");
+    let own = || OwnBlock::Box { lo: Point2::new(-30.0, -30.0), hi: Point2::new(30.0, 30.0) };
+    assert!(Rim::new(&standing, own(), 58.0, 2.0).expect("lattice").is_none());
+    let mut rim = Rim::new(&standing, own(), 15.0, 2.0).expect("lattice").expect("43 mm stand on it");
+    let down = go(MoveKind::Rapid, (0.0, 0.0, 60.0), (0.0, 0.0, 17.0));
+    assert_eq!(rim.take(&down, &mill(2.0, false)).expect("judged").cut, Some(58.0));
 }

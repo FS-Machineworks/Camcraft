@@ -15,13 +15,21 @@
 //!   beside it.
 //! - **Half a column is not lost.** The cut law reads column centres. While no
 //!   cut is near, a flat edge that covers a part of a standing column meets it.
-//!   Beside an own cut only the centres are read.
+//!   Beside an own cut, and round a block with no closed form, only the centres
+//!   are read. A tool that fits between the centres meets each column that it
+//!   covers in part, until a move as low covered that column before.
+//! - **A slope is read where it is.** A column meets the lowest point of the
+//!   tool while the tool is over that column, not the lowest one of the move.
+//! - **A tool that turns is read at the poses between**, each with the bound of
+//!   its swing ([`midpose`]).
 //!
 //! Provenance: our own design over the Z-map of this module; no vendor
 //! material consulted.
 
+use super::standing_rim_shape::{OwnBlock, distance, low_over, square_distance, strip_distance};
 use super::{Dexel, SimOp, Stock, StockError, auto_cell};
-use crate::cl::{Move, MoveKind};
+use crate::cl::{Move, MoveKind, Toolpath};
+use crate::verify::midpose;
 use crate::geo2d::Point2;
 use crate::geometry::Point3;
 use camcraft_tools::holder_profile::HolderBand;
@@ -32,34 +40,10 @@ const TOL: f64 = 1e-3;
 const CHORD: f64 = 1e-3;
 /// Edge of the boxes of columns that share one highest top.
 const BOX: usize = 16;
-
-/// The block of the setup, seen from above. No column in it is in the rim.
-#[derive(Clone, Debug)]
-pub enum OwnBlock {
-    Box { lo: Point2, hi: Point2 },
-    Round { center: Point2, radius: f64 },
-    /// A block with no closed form: the columns of its grid.
-    Grid(Dexel),
-}
-
-impl OwnBlock {
-    fn holds(&self, q: Point2) -> bool {
-        match self {
-            OwnBlock::Grid(g) => g.col(q).is_some_and(|k| g.top_at(k).is_finite()),
-            _ => self.holds_disc(q, 0.0),
-        }
-    }
-
-    /// Whether a disc is all in the block. A grid cannot say it.
-    fn holds_disc(&self, q: Point2, r: f64) -> bool {
-        const E: f64 = 1e-6;
-        match self {
-            OwnBlock::Box { lo, hi } => q.x - r >= lo.x - E && q.y - r >= lo.y - E && q.x + r <= hi.x + E && q.y + r <= hi.y + E,
-            OwnBlock::Round { center, radius } => (q.x - center.x).hypot(q.y - center.y) + r <= radius + E,
-            OwnBlock::Grid(_) => false,
-        }
-    }
-}
+/// A leaning move is read in pieces that rise no more than this, mm.
+const RISE: f64 = 2.0;
+/// The most pieces of one interval of a leaning move.
+const MAX_PIECES: usize = 128;
 
 /// The atom that the program sim cuts a tool with.
 #[derive(Clone, Copy, Debug)]
@@ -90,11 +74,15 @@ pub struct RimMet {
 
 /// See the module.
 pub struct Rim {
-    /// The height outside the block before the first cut; `-inf` in the block.
+    /// The height of the rim before the first cut; `-inf` where there is none.
     base: Vec<f64>,
+    /// The lowest tip that covered a part of the column while it stood higher.
+    skim: Vec<f64>,
     /// The highest `base` of each `BOX` x `BOX` columns.
     boxes: Vec<f64>,
     exact: bool,
+    /// Stock stands on the block too.
+    over: bool,
     own: OwnBlock,
     top: f64,
     /// A full block up to `top`, with the cuts since: the height of a column is
@@ -104,11 +92,13 @@ pub struct Rim {
 
 impl Rim {
     /// The rim of `standing` round `own`, on columns fine enough for a tool of
-    /// `radius`; `None` when nothing stands outside the block.
+    /// `radius`; `None` when nothing stands outside the block. A column in the
+    /// block that is higher than `own_top` is in the rim too: infinite for a
+    /// block that the stock was clipped to in this hold.
     ///
     /// # Errors
     /// A grid or a radius that gives no lattice.
-    pub fn new(standing: &Dexel, own: OwnBlock, radius: f64) -> Result<Option<Self>, StockError> {
+    pub fn new(standing: &Dexel, own: OwnBlock, own_top: f64, radius: f64) -> Result<Option<Self>, StockError> {
         let (x0, x1, y0, y1) = standing.blank_xy().unwrap_or((
             standing.x0,
             standing.x0 + standing.nx as f64 * standing.cell,
@@ -118,10 +108,13 @@ impl Rim {
         let cell = auto_cell(if radius.is_finite() { radius } else { 0.0 }, x1 - x0, y1 - y0);
         let mut grid = Dexel::block(x0, y0, x1, y1, standing.stock_z, cell)?;
         let mut base = Vec::with_capacity(grid.nx * grid.ny);
+        let mut over = false;
         let mut boxes = vec![f64::NEG_INFINITY; grid.nx.div_ceil(BOX) * grid.ny.div_ceil(BOX)];
         for iy in 0..grid.ny {
             for ix in 0..grid.nx {
-                let h = height(standing, &own, grid.center(ix, iy));
+                let q = grid.center(ix, iy);
+                let h = height(standing, &own, own_top, q);
+                over |= h.is_finite() && own.holds(q);
                 let b = &mut boxes[ix / BOX + iy / BOX * grid.nx.div_ceil(BOX)];
                 *b = b.max(h);
                 base.push(h);
@@ -134,8 +127,9 @@ impl Rim {
         grid.stock_z = grid.stock_z.max(top);
         // A cut for each move: no record of them is read again.
         grid.drop_cut_records();
-        let exact = !matches!(own, OwnBlock::Grid(_));
-        Ok(Some(Self { base, boxes, exact, own, top, cuts: Stock::Column(grid) }))
+        let exact = !matches!(own, OwnBlock::Grid { .. });
+        let skim = vec![f64::INFINITY; base.len()];
+        Ok(Some(Self { base, skim, boxes, exact, over, own, top, cuts: Stock::Column(grid) }))
     }
 
     /// The highest top of the rim before the first cut.
@@ -181,79 +175,111 @@ impl Rim {
             (None, None) if a.ball => r,
             (None, None) => 0.0,
         });
-        // Each column that the disc of a chord covers in part, with its top.
-        let mut near: Vec<(usize, f64)> = Vec::new();
+        // A tool under this can go between the centres and lower no column.
+        let corner = half * std::f64::consts::SQRT_2;
+        let small = r < corner;
+        // Each column that a chord covers in part below its top: its index, its
+        // top, and the lowest tip over it.
+        let mut near: Vec<(usize, f64, f64)> = Vec::new();
         let (mut fresh, mut edge, mut disc) = (self.exact, None, None);
         for &(a, b) in ways {
             let (pa, pb) = (Point2::new(a.x, a.y), Point2::new(b.x, b.y));
-            if self.own.holds_disc(pa, r) && self.own.holds_disc(pb, r) {
+            if !self.over && self.own.holds_disc(pa, r) && self.own.holds_disc(pb, r) {
                 continue;
             }
-            let low = a.z.min(b.z);
-            self.each(grid, (pa, pb), r + half, low, |k, c, top, uncut| {
+            self.each(grid, (pa, pb), r + half, a.z.min(b.z), |k, c, top, uncut| {
                 let far = distance(c, pa, pb);
                 if far >= r && square_distance(c, half, pa, pb) >= r - TOL {
                     return;
                 }
+                let Some(low) = low_over(c, a, b, r + corner) else { return };
                 fresh &= uncut;
-                if top > low + lift + TOL {
+                if top > low + lift + TOL && (!small || self.skim[k] > low + TOL) {
                     edge = higher(edge, top);
                 }
                 if top > low + TOL {
-                    near.push((k, top));
-                    if far < r - TOL {
-                        disc = higher(disc, top);
-                    }
+                    near.push((k, top, low));
+                }
+                if far < r - TOL && low_over(c, a, b, r).is_some_and(|low| top > low + TOL) {
+                    disc = higher(disc, top);
                 }
             });
         }
         if near.is_empty() {
             return Ok(None);
         }
-        let edge = edge.filter(|_| fresh);
+        let edge = edge.filter(|_| fresh || small);
         let Some(atom) = tool.atom else { return Ok(edge.or(disc)) };
         // A rapid goes through the stock as a cut does.
         let moves = [Move { kind: if m.kind == MoveKind::Rapid { MoveKind::Feed } else { m.kind }, ..*m }];
         let op = [SimOp { moves: &moves, radius: r, ball: atom.ball, cone: atom.cone, corner: atom.corner }];
         if atom.drill { self.cuts.simulate_drill(&op)? } else { self.cuts.simulate(&op)? }
+        for (k, _, low) in &near {
+            self.skim[*k] = self.skim[*k].min(*low);
+        }
         let grid = self.grid()?;
-        let taken = near.iter().filter(|(k, top)| grid.top_at(*k) < top - TOL).map(|(_, top)| *top).fold(None, higher);
+        let taken = near.iter().filter(|(k, top, _)| grid.top_at(*k) < top - TOL).map(|(_, top, _)| *top).fold(None, higher);
         Ok(taken.into_iter().chain(edge).fold(None, higher))
     }
 
-    /// The highest column that a leaning tool can come to in `m`. `bands` are the
-    /// whole tool from the tip up, the cutter too. Each band is read as the strip
-    /// that it sweeps seen from above, all of it at its lowest height: a near
-    /// miss counts, a cut never passes. Nothing is cut.
+    /// The first move of `path` in which a leaning tool can come to a column, and
+    /// the highest such column. `bands` are the whole tool from the tip up, the
+    /// cutter too. Each band is read as the strip that it sweeps seen from above,
+    /// all of it at its lowest height: a near miss counts, a cut never passes.
+    /// Nothing is cut.
     ///
     /// # Errors
     /// A move or an axis that is not finite.
-    pub fn leans_into(&self, m: &Move, bands: &[HolderBand]) -> Result<Option<f64>, StockError> {
-        let [x, y, up] = m.axis.unwrap_or([0.0, 0.0, 1.0]);
-        let long = (x * x + y * y + up * up).sqrt();
-        if !m.is_finite() || !(long.is_finite() && long > 0.0) {
-            return Err(StockError::Invalid("a move or its tool axis is not finite".into()));
-        }
-        let (x, y, up) = (x / long, y / long, up / long);
-        let grid = self.grid()?;
-        let mut met = None;
-        for (a, b) in m.segments3(CHORD) {
-            for band in bands {
-                let (t0, t1) = (band.above, band.above + band.len);
-                let at = |p: Point3, t: f64| Point2::new(p.x + t * x, p.y + t * y);
-                let strip = [at(a, t0), at(b, t0), at(b, t1), at(a, t1)];
-                let low = a.z.min(b.z) + (t0 * up).min(t1 * up) - band.r * x.hypot(y);
-                let r = band.r + grid.cell;
-                let far = |f: fn(f64, f64) -> f64| {
-                    let [p, rest @ ..] = strip;
-                    rest.iter().fold(p, |q, s| Point2::new(f(q.x, s.x), f(q.y, s.y)))
+    pub fn leans_into(&self, path: &Toolpath, bands: &[HolderBand]) -> Result<Option<(usize, f64)>, StockError> {
+        let reach = bands.iter().map(|b| b.above + b.len).fold(0.0, f64::max);
+        let unit = |pose: midpose::Pose| pose.map_or(Some([0.0, 0.0, 1.0]), crate::cl::normalize_axis);
+        for (i, (m, (from, to))) in path.moves.iter().zip(midpose::poses(path)).enumerate() {
+            let (true, Some(from), Some(to)) = (m.is_finite(), unit(from), unit(to)) else {
+                return Err(StockError::Invalid(format!("move {i} or its tool axis is not finite")));
+            };
+            let mut met = None;
+            for iv in midpose::turn_intervals(m, from, to, reach, CHORD) {
+                if !iv.swing.is_finite() {
+                    return Err(StockError::Invalid(format!("the turn of the tool in move {i} is not finite")));
+                }
+                let pieces = (((iv.p1.z - iv.p0.z).abs() / RISE).ceil() as usize).clamp(1, MAX_PIECES);
+                let at = |n: usize| {
+                    let s = n as f64 / pieces as f64;
+                    let mix = |p: f64, q: f64| p + (q - p) * s;
+                    Point3::new(mix(iv.p0.x, iv.p1.x), mix(iv.p0.y, iv.p1.y), mix(iv.p0.z, iv.p1.z))
                 };
-                self.each(grid, (far(f64::min), far(f64::max)), r, low, |_, c, top, _| {
-                    if top > low + TOL && strip_distance(c, &strip) < r {
-                        met = higher(met, top);
-                    }
-                });
+                for n in 0..pieces {
+                    met = self.leaning((at(n), at(n + 1)), iv.am, iv.swing, bands)?.into_iter().chain(met).fold(None, higher);
+                }
             }
+            if let Some(top) = met {
+                return Ok(Some((i, top)));
+            }
+        }
+        Ok(None)
+    }
+
+    /// The highest column near the bands of a tool that leans along `axis`, or
+    /// by up to `swing` radians off it, while its tip goes from `a` to `b`.
+    fn leaning(&self, (a, b): (Point3, Point3), axis: [f64; 3], swing: f64, bands: &[HolderBand]) -> Result<Option<f64>, StockError> {
+        let ([x, y, up], grid) = (axis, self.grid()?);
+        let mut met = None;
+        for band in bands {
+            let (t0, t1) = (band.above, band.above + band.len);
+            let stray = t1 * swing;
+            let at = |p: Point3, t: f64| Point2::new(p.x + t * x, p.y + t * y);
+            let strip = [at(a, t0), at(b, t0), at(b, t1), at(a, t1)];
+            let low = a.z.min(b.z) + (t0 * up).min(t1 * up) - band.r * (x.hypot(y) + swing).min(1.0) - stray;
+            let r = band.r + grid.cell + stray;
+            let far = |f: fn(f64, f64) -> f64| {
+                let [p, rest @ ..] = strip;
+                rest.iter().fold(p, |q, s| Point2::new(f(q.x, s.x), f(q.y, s.y)))
+            };
+            self.each(grid, (far(f64::min), far(f64::max)), r, low, |_, c, top, _| {
+                if top > low + TOL && strip_distance(c, &strip) < r {
+                    met = higher(met, top);
+                }
+            });
         }
         Ok(met)
     }
@@ -267,7 +293,7 @@ impl Rim {
                 let low = a.z.min(b.z) + band.above;
                 let way = (Point2::new(a.x, a.y), Point2::new(b.x, b.y));
                 self.each(grid, way, band.r, low, |_, c, top, _| {
-                    if top > low + TOL && distance(c, way.0, way.1) < band.r - TOL {
+                    if low_over(c, a, b, band.r - TOL).is_some_and(|tip| top > tip + band.above + TOL) {
                         met = higher(met, top);
                     }
                 });
@@ -307,14 +333,19 @@ impl Rim {
     }
 }
 
-/// The height of the rim at `q`: `-inf` in the block and over air.
-fn height(standing: &Dexel, own: &OwnBlock, q: Point2) -> f64 {
-    let Some(k) = standing.col(q).filter(|_| !own.holds(q)) else { return f64::NEG_INFINITY };
+/// The height of the rim at `q`: `-inf` over air, and in the block where the
+/// stock is not over `own_top`.
+fn height(standing: &Dexel, own: &OwnBlock, own_top: f64, q: Point2) -> f64 {
+    let Some(k) = standing.col(q) else { return f64::NEG_INFINITY };
     // A column that cannot be read stands to the top of the stock.
     let read = |k: usize| match standing.top_at(k) {
         t if t.is_nan() => standing.stock_z,
         t => t,
     };
+    if own.holds(q) {
+        // One column from the edge: a coarse one there holds stock of both.
+        return Some(read(k)).filter(|t| *t > own_top + TOL && own.holds_deep(q, standing.cell)).unwrap_or(f64::NEG_INFINITY);
+    }
     let (ix, iy) = (k % standing.nx, k / standing.nx);
     if !own.holds(standing.center(ix, iy)) {
         return read(k);
@@ -333,32 +364,6 @@ fn height(standing: &Dexel, own: &OwnBlock, q: Point2) -> f64 {
 
 fn higher(a: Option<f64>, b: f64) -> Option<f64> {
     Some(a.map_or(b, |a| a.max(b)))
-}
-
-fn distance(q: Point2, a: Point2, b: Point2) -> f64 {
-    let (dx, dy) = (b.x - a.x, b.y - a.y);
-    let l2 = dx * dx + dy * dy;
-    let t = if l2 > 0.0 { (((q.x - a.x) * dx + (q.y - a.y) * dy) / l2).clamp(0.0, 1.0) } else { 0.0 };
-    (q.x - a.x - t * dx).hypot(q.y - a.y - t * dy)
-}
-
-/// From `q` to a parallelogram, 0 in it.
-fn strip_distance(q: Point2, strip: &[Point2; 4]) -> f64 {
-    let edges = [(0, 1), (1, 2), (2, 3), (3, 0)].map(|(i, k)| (strip[i], strip[k]));
-    let side = edges.map(|(a, b)| (b.x - a.x) * (q.y - a.y) - (b.y - a.y) * (q.x - a.x));
-    // With no area each side is 0 or has two signs: the edges answer.
-    if side.iter().all(|s| *s > 0.0) || side.iter().all(|s| *s < 0.0) {
-        return 0.0;
-    }
-    edges.iter().map(|(a, b)| distance(q, *a, *b)).fold(f64::INFINITY, f64::min)
-}
-
-/// From the chord to the square of half edge `h` round `c`, for a chord that
-/// does not cross it (one that does passes the centre nearer than any radius).
-fn square_distance(c: Point2, h: f64, a: Point2, b: Point2) -> f64 {
-    let end = |p: Point2| ((p.x - c.x).abs() - h).max(0.0).hypot(((p.y - c.y).abs() - h).max(0.0));
-    let corners = [(-h, -h), (-h, h), (h, -h), (h, h)];
-    corners.iter().map(|(x, y)| distance(Point2::new(c.x + x, c.y + y), a, b)).fold(end(a).min(end(b)), f64::min)
 }
 
 #[cfg(test)]
