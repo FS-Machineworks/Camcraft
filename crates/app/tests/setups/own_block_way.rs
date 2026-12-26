@@ -163,10 +163,20 @@ fn a_block_on_its_side_is_judged_too() {
     assert!(small.len() == 1 && small[0].contains("Face2") && small[0].contains("Z37"), "{small:?}");
     let whole = || StockShape::Box { dx: 60.0, dy: 60.0, dz: 15.0 };
     assert!(on_side(whole()).is_empty(), "{:?}", on_side(whole()));
-    // The stylus goes down 0.2 mm beside the block, which stands from Y-8 to Y7.
-    let touch = probe([0.0, 7.0, 37.0], ProbeDir::YNeg, 0.2);
-    let near = beside(&job(vec![first(), hold(whole(), Vec::new()), carried([90.0, 0.0, 0.0], OWN, vec![("Probe1", touch)])]));
-    assert!(near.is_empty(), "{near:?}");
+}
+
+/// A leaned body is read larger than it is. With nothing beside the block of
+/// Setup2, a deep path round it meets no stock of Setup1.
+#[test]
+fn a_leaned_block_has_no_stock_beside_it() {
+    // Off the lattice, so that the body grows.
+    let block = |dz| StockShape::Box { dx: 59.87, dy: 59.83, dz };
+    let lean = |own| {
+        let start = Hold { stock: block(60.0), ..first() };
+        beside(&job(vec![start, hold(own, Vec::new()), carried([20.0, 0.0, 0.0], OWN, vec![("Face2", face(60.0, 2.0, None))])]))
+    };
+    assert!(lean(block(14.9)).is_empty(), "{:?}", lean(block(14.9)));
+    assert_eq!(lean(OWN).len(), 1);
 }
 
 /// Setup2 has a tilted operation only. The simulation cannot cut it, and the

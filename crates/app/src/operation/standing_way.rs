@@ -57,7 +57,7 @@ fn placed(world: &World, setup: Option<&str>) -> Result<(StockShape, Location), 
 fn carried_block(world: &World, setup: Option<&str>, cell: f64) -> Result<(OwnBlock, f64), String> {
     let (origin, b, t) = setup_stock::carried_origin_stock(world, setup).ok_or("the block that its stock begins on cannot be read")?;
     // A body that was read again along a new axis is up to a cell and a half
-    // larger on each side (`side_on_note`).
+    // larger on each side (`side_on_note`). That is no stock beside the block.
     let slack = if read_again(world, &origin, setup)? { 2.0 * cell } else { 0.0 };
     let (shape, at) = placed(world, Some(&origin))?;
     let turned = |p: Point3| transform_point(p, t.pos, t.rot);
