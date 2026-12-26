@@ -27,12 +27,35 @@ mod flat_bottom_drill_3902;
 // #5766: a drill's hole-to-hole rapid at R over a faced top is air.
 #[path = "drill_prior/r_plane_after_face.rs"]
 mod r_plane_after_face;
+// #9001: a hole-to-hole rapid beside the block, the tip outside the stock.
+#[path = "drill_prior/low_hop_beside_9001.rs"]
+mod low_hop_beside_9001;
 // #8959: the holder and the shank on a hole-to-hole rapid below the stock top.
 #[path = "drill_prior/low_hop_stack_8959.rs"]
 mod low_hop_stack_8959;
 
 #[path = "drill_prior/slot_stack_9000.rs"]
 mod slot_stack_9000;
+#[path = "drill_prior/declared_over_9073.rs"]
+mod declared_over_9073;
+// #9139: a declared block over an empty part of the carried stock.
+#[path = "drill_prior/declared_gaps_9139.rs"]
+mod declared_gaps_9139;
+// #9199: a declared block under the bottom of a carried stock that was cut through.
+#[path = "drill_prior/declared_under_9199.rs"]
+mod declared_under_9199;
+// #9214: the same block over the low side of a stepped model, turned side-on.
+#[path = "drill_prior/declared_step_9214.rs"]
+mod declared_step_9214;
+// #9140: a block that a setup in the middle of the carry declares.
+#[path = "drill_prior/declared_between_9140.rs"]
+mod declared_between_9140;
+// #9226: that block, where the simulation carries the stock past an old copy.
+#[path = "drill_prior/old_copy_between_9226.rs"]
+mod old_copy_between_9226;
+// #9001: a low hop beside a carried stock that does not fill its bounds.
+#[path = "drill_prior/low_hop_carried_9001.rs"]
+mod low_hop_carried_9001;
 // #7436: a drill on a stock-only setup reads the stock through an earlier Face.
 #[path = "drill_prior/r_plane_stock_source.rs"]
 mod r_plane_stock_source;
@@ -58,6 +81,9 @@ mod stored_solid;
 // #7453: a tap in a cycle that does not tap is refused by tool and cycle.
 #[path = "drill_prior/tap_cycle_7453.rs"]
 mod tap_cycle_7453;
+// #9101: a wall that only the other copies of a pattern folder cut.
+#[path = "drill_prior/copy_one_off_9101.rs"]
+mod copy_one_off_9101;
 mod thread_support;
 
 use flecs_ecs::prelude::World;

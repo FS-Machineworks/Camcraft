@@ -28,7 +28,7 @@ use camcraft_ui::boundary_draft::{self, EntryRef, Role};
 use camcraft_ui::boundary_viz::{self, MarkKind};
 use camcraft_ui::egui_app::colorvision::palette_of;
 use camcraft_ui::interact::{Mods, queue_boundary_pick};
-use camcraft_ui::state::{BoundaryPick, CommandKind, OpUi, State};
+use camcraft_ui::state::{BoundaryPick, CommandKind, OpUi, State, UiTarget};
 
 fn face_params() -> OpParams {
     OpParams::Face { floor_stock: 0.0, holes: Default::default(),
@@ -67,8 +67,10 @@ fn block_state() -> State {
     let part = ImportModel::from_mesh("part", cube(Point3::new(-20.0, -20.0, 0.0), Point3::new(20.0, 20.0, 10.0)));
     state.history.execute(&state.world, part);
     state.doc_version += 1;
-    state.pending.push_back(CommandKind::Select(Some("Face1".into())));
-    state.drain_actions();
+    let e = model::find_by_name(&state.world, "Face1").expect("op");
+    let op = model::operation_of(&state.world, &e).expect("op");
+    state.op_ui = OpUi::from_op("Face1", &op);
+    state.ui_target = UiTarget::Operation("Face1".into());
     state.sync_ops_ui();
     state
 }
@@ -378,6 +380,7 @@ fn a_boundary_pick_ends_when_the_page_of_another_operation_opens() {
     let open = |state: &mut State, name: &str| {
         state.pending.push_back(CommandKind::Select(Some(name.into())));
         state.drain_actions();
+        state.ui_target = UiTarget::Operation(name.into());
         state.sync_ops_ui();
     };
     open(&mut state, "Face2");

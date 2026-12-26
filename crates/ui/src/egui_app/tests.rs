@@ -437,7 +437,7 @@ mod two_point_marks;
 // #979: the viewport box select.
 mod box_select;
 mod edge_click_modifiers;
-mod first_ctrl_click;
+mod first_ctrl_click; mod left_page_names;
 // #1104: the Setups page lists setups only.
 mod setups_declutter;
 // #870: the WCS page's footer and its origin in words.
@@ -2058,6 +2058,8 @@ fn face_mode_click_replaces_geometry_of_the_open_op() {
 #[test]
 fn anchor_click_queues_setwcs() {
     let mut harness = shell_harness();
+    crate::actions::target(&mut harness.state_mut().state, UiTarget::Wcs);
+    harness.run();
     let slot = "G54";
     let pos0 = {
         let e = model::find_by_name(&harness.state().state.world, slot).expect("seed sets G54");
@@ -2088,16 +2090,14 @@ fn anchor_click_queues_setwcs() {
     assert!(
         !st.pending
             .iter()
-            .any(|c| matches!(c, CommandKind::SetWcs { .. })),
+            .any(|c| matches!(c.placed(), CommandKind::SetWcs { .. })),
         "the queued command outlived the drain"
     );
     let e = model::find_by_name(&st.world, slot).expect("G54 exists");
     let q = model::transform_of(&st.world, &e).unwrap_or_default().pos;
     let pos = [q.x, q.y, q.z];
     assert!(
-        (pos[0] - want[0]).abs() < 1e-6
-            && (pos[1] - want[1]).abs() < 1e-6
-            && (pos[2] - want[2]).abs() < 1e-6,
+        (0..3).all(|i| (pos[i] - want[i]).abs() < 1e-6),
         "the anchor click did not place {slot} at the marker (got {pos:?}, wanted {want:?})"
     );
 }
@@ -3330,9 +3330,6 @@ fn a_kind_without_its_tool_is_live_and_leads_to_the_tool() {
     camcraft_app::ribbon::pinned_set(&harness.state().state.world, &[kind]);
     harness.run();
     let label = camcraft_app::operation::KindInfo::ALL[kind].label;
-    let reason = format!(
-        "No drill, tap, boring bar, reamer, counterbore, spot drill, center drill or chamfer mill in the setup's tools - a {label} operation cuts with one; add it to the tool library - add 'DR-0600' (6 mm drill) from the catalog?"
-    );
     {
         let st = &harness.state().state;
         assert!(!st.tool_names().is_empty(), "it is the tool law, not an empty rack");
@@ -3351,7 +3348,7 @@ fn a_kind_without_its_tool_is_live_and_leads_to_the_tool() {
     {
         let st = &harness.state().state;
         assert!(model::find_by_name(&st.world, "Drill1").is_none(), "no operation without a tool");
-        assert!(st.status.contains(&reason), "the click answers with the reason: {}", st.status);
+        assert!(st.status.starts_with(&format!("Choose a tool for the new {label}")), "the click says what to do: {}", st.status);
         // #191: and takes the user to the fix - the tool library.
         // #3892: the tool library is its own window.
         assert!(st.tool_library.is_some(), "the click opens the tool library window");
