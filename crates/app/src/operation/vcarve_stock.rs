@@ -4,6 +4,10 @@
 //! the part. So each part of the setup that the carve can reach is read with
 //! the rule of #9097 too, and an engraved or a stepped one is refused by name.
 //!
+//! That rule reads flat floors, so it says nothing of an engraving in a top
+//! that slopes or is round. A part with such a face above Bottom is refused
+//! too: only a part with a flat top is carved.
+//!
 //! A part that the carve cannot touch is not read: it is under Bottom, or
 //! beside the stock. A part that lies under Top, and above Bottom, is read at
 //! its own top.
@@ -25,6 +29,9 @@ use crate::{machining2d, model, setup_align, stock_source};
 /// A part whose top is over Bottom by no more than this is not cut, mm: the
 /// float noise of an import.
 const TOUCH: f64 = 1e-6;
+/// The share of a facet's normal along Z, up or down, between a wall and a
+/// flat face (0.1 degree from each, as `machining2d::carving_shape` reads a flat floor).
+const LEANS: std::ops::Range<f64> = 0.001_745..0.999_998_5;
 
 /// The parts that stand in the setup, by name: the set of
 /// `setup_align::parts_facets_in`, one at a time.
@@ -33,7 +40,8 @@ fn parts(world: &World) -> Vec<(String, Entity)> {
     model::model_entities(world).into_iter().filter(|(_, e)| stock_source::judged(world, e, skip)).collect()
 }
 
-/// Refuses by name a V-Carve of the stock over an engraved or a stepped part.
+/// Refuses by name a V-Carve of the stock over an engraved or a stepped part,
+/// or over one whose top is not flat.
 /// `top` is the resolved Top of Part Z. Each other kind and source passes.
 ///
 /// # Errors
@@ -74,7 +82,8 @@ pub(in crate::operation) fn check(
             Err(GenError::Empty(_)) => Ok(Region::default()),
             other => other,
         }
-        .and_then(|outline| machining2d::carving_shape(&facets, &outline, z));
+        .and_then(|outline| machining2d::carving_shape(&facets, &outline, z))
+        .and_then(|()| flat_top(&facets, bottom));
         let part = format!("the source is the stock, and the part '{name}' stands in it (read with Top at Z {:.3})", z + oz);
         judged.map_err(|e| match e {
             GenError::Invalid(why) => GenError::Invalid(format!("{part}: {why}")),
@@ -82,6 +91,23 @@ pub(in crate::operation) fn check(
             GenError::Geo(why) => GenError::Invalid(format!("{part}: {why}")),
             other => other,
         })?;
+    }
+    Ok(())
+}
+
+/// Refuses a part with a face that leans over `bottom`. Which side of the face
+/// is outside is not read: a mesh can be wound the wrong way.
+fn flat_top(facets: &[Triangle], bottom: Option<f64>) -> Result<(), GenError> {
+    let leans = |t: &Triangle| {
+        let n = (t.b - t.a).cross(t.c - t.a);
+        let len = (n.x * n.x + n.y * n.y + n.z * n.z).sqrt();
+        let reached = bottom.is_none_or(|b| t.a.z.max(t.b.z).max(t.c.z) > b + TOUCH);
+        len > 0.0 && LEANS.contains(&(n.z.abs() / len)) && reached
+    };
+    if facets.iter().any(leans) {
+        return Err(GenError::Invalid(
+            "V-Carve of the stock reaches a sloped or a round face of this part, and it would cut that finished face - set Bottom of Part Z above the part, pick the edges of the engraving, or (also on a tilted plane) use a model of only the letters as the source".into(),
+        ));
     }
     Ok(())
 }

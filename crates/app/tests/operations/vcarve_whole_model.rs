@@ -263,6 +263,95 @@ fn a_carried_stock_over_an_engraved_block_is_refused() {
     refused_in(&world, h, SrcRef::Stock, carve(true, false), IN_IT, "carried");
 }
 
+/// `f` with its top half lowered along X by `drop(x)`.
+fn lowered(f: Vec<Triangle>, drop: impl Fn(f64) -> f64) -> Vec<Triangle> {
+    let t = |p: Point3| if p.z > 0.0 { Point3::new(p.x, p.y, p.z - drop(p.x)) } else { p };
+    f.into_iter().map(|q| Triangle::new(t(q.a), t(q.b), t(q.c))).collect()
+}
+
+/// Half a round bar along X, its top at Z 10: `n` strips. An odd `n` gives
+/// one flat strip at the top.
+fn bar(n: usize) -> Vec<Triangle> {
+    let p = Point3::new;
+    let at = |k: usize| {
+        let a = std::f64::consts::PI * k as f64 / n as f64;
+        // The ends of the arc lie on the bottom, with no float noise.
+        (10.0 * a.cos(), if k == 0 || k == n { 0.0 } else { 10.0 * a.sin() })
+    };
+    let mut f = Vec::new();
+    for k in 0..n {
+        let ((y0, z0), (y1, z1)) = (at(k), at(k + 1));
+        f.extend([Triangle::new(p(0.0, y0, z0), p(40.0, y1, z1), p(40.0, y0, z0))]);
+        f.extend([Triangle::new(p(0.0, y0, z0), p(0.0, y1, z1), p(40.0, y1, z1))]);
+        f.extend([Triangle::new(p(40.0, 0.0, 0.0), p(40.0, y0, z0), p(40.0, y1, z1))]);
+        f.extend([Triangle::new(p(0.0, 0.0, 0.0), p(0.0, y1, z1), p(0.0, y0, z0))]);
+    }
+    // The bottom in two halves, as the ends meet it.
+    for (y0, y1) in [(-10.0, 0.0), (0.0, 10.0)] {
+        f.push(Triangle::new(p(0.0, y0, 0.0), p(40.0, y1, 0.0), p(40.0, y0, 0.0)));
+        f.push(Triangle::new(p(0.0, y0, 0.0), p(0.0, y1, 0.0), p(40.0, y1, 0.0)));
+    }
+    f
+}
+
+const LEANS: &str = "the part 'part' stands in it (read with Top at Z 10.000): V-Carve of the stock reaches a sloped or a round face";
+
+/// The letter follows a top that slopes or is round: no floor is flat, and
+/// the section at the highest point is only a strip.
+#[test]
+fn a_box_stock_over_a_part_with_a_sloped_or_a_round_top_is_refused() {
+    let slope = 0.5_f64.to_radians().tan();
+    let (world, h) = job(lowered(grid(L, 9.8, 10.0), |x| x * slope));
+    refused_in(&world, h, SrcRef::Stock, carve(true, false), LEANS, "slope");
+    let (world, h) = job(on_the_side(lowered(grid(L, 9.8, 10.0), |x| x * slope)));
+    refused_in(&world, h, SrcRef::Stock, carve(true, true), "a sloped or a round face", "slope-side");
+    // A flat strip at the high edge does not make the rest flat.
+    let (world, h) = job(lowered(grid(L, 9.8, 10.0), |x| (x - 14.0).max(0.0) * slope));
+    refused_in(&world, h, SrcRef::Stock, carve(true, false), "the part 'part' stands in it", "part-slope");
+    let (world, h) = job(bar(35));
+    refused_in(&world, h, SrcRef::Stock, carve(true, false), "a sloped or a round face", "bar");
+    // The same bar with its round faces and ends wound inwards.
+    let turned = bar(35).into_iter().map(|t| if t.a.z + t.b.z + t.c.z > 0.0 { Triangle::new(t.a, t.c, t.b) } else { t });
+    let (world, h) = job(turned.collect());
+    refused_in(&world, h, SrcRef::Stock, carve(true, false), "a sloped or a round face", "bar-turned");
+    // A round body under a flat top, and under Bottom, is not cut.
+    let mut over = grid(&[], 10.0, 10.0);
+    let down = |p: Point3| Point3::new(p.x, p.y, p.z - 25.0);
+    over.extend(bar(35).into_iter().map(|t| Triangle::new(down(t.a), down(t.b), down(t.c))));
+    let (world, mut h) = job(over);
+    stock_carve_posts(&world, &mut h, carve(true, false), "round-under");
+}
+
+/// Bottom decides, not the length of the V: the carve of a high stock ends
+/// above the part here, and it is refused until Bottom is above the part.
+#[test]
+fn a_high_stock_over_an_engraved_block_carves_with_bottom_above_the_block() {
+    let blank = || {
+        let (world, mut h) = job(grid(L, 9.8, 10.0));
+        let at = Location { pos: Point3::new(20.0, 0.0, -10.0), ..Location::default() };
+        h.execute(&world, SetStock::new(&world, StockShape::Box { dx: 40.0, dy: 20.0, dz: 24.0 }, at).expect("stock"));
+        (world, h)
+    };
+    let (world, h) = blank();
+    refused_in(&world, h, SrcRef::Stock, carve_from(14.0, 9.8), IN_IT, "high");
+    let (world, mut h) = blank();
+    stock_carve_posts(&world, &mut h, carve_from(14.0, 11.0), "high-over");
+}
+
+/// The same sloped block as the source itself: its section at Top is the strip
+/// at the high edge, and the carve stays in it.
+#[test]
+fn a_whole_block_with_a_sloped_top_carves_only_at_its_high_edge() {
+    let slope = 0.5_f64.to_radians().tan();
+    let (world, mut h) = job(lowered(grid(L, 9.8, 10.0), |x| x * slope));
+    h.execute(&world, CreateOperation::new(&world, "V", VBIT, whole(), carve(true, false)).expect("create"));
+    h.execute(&world, GenerateOperation::new(&world, "V").expect("it carves"));
+    let tp = model::toolpath_of(&world, &model::find_by_name(&world, "V").expect("op")).expect("a path");
+    let cuts = tp.path.moves.iter().filter(|m| m.kind != MoveKind::Rapid && m.to.z < 9.999);
+    let far = cuts.map(|m| m.to.x).fold(f64::MIN, f64::max);
+    assert!((0.0..0.2).contains(&far), "a cut in the land, X {far}");
+}
+
 /// A part that has no section cannot be judged. The refusal says which one.
 #[test]
 fn a_box_stock_over_a_part_with_an_open_mesh_names_the_part() {

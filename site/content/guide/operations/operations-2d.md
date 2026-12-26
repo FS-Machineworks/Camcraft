@@ -1460,7 +1460,9 @@ engraving instead.
 
 With the stock as the source, the V-bit cuts inside the outline of the stock.
 A stock that holds such a part is refused too, when the carve goes deep enough
-to reach the part. The message names the part.
+to reach the part. The same is true for a part with a sloped or a round face
+above Bottom. The message names the part. To carve only the stock above the
+part, set Bottom above the part.
 
 | Tab | Setting | Default |
 |---|---|---|
