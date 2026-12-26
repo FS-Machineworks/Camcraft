@@ -1,6 +1,6 @@
 //! Flow v2 slice 34a: the detail card of the Tool library's list pages: the
 //! selected tool's name, one about line, one verdict line, then Geometry,
-//! Cutting data and "In this document" as value rows, with the side view to
+//! Holder (#7024), Cutting data and "In this document" as value rows, with the side view to
 //! scale at the right. The verdict names what was compared (the machine kind)
 //! and says no more: no line says that a tool is long enough or free of
 //! collision (D33). The card reads the tool and queues nothing.
@@ -27,6 +27,8 @@ pub(crate) const NOTHING: &str = "Select a tool to see its sizes.";
 pub(crate) const TO_SCALE: &str = "Side view, to scale";
 /// What "In this document" says for a tool that the document lacks.
 pub(crate) const NOT_YET: &str = "Not in the document yet";
+/// What stands in the place of a drawing that cannot be made.
+pub(super) const NO_DRAWING: &str = "Tool drawing unavailable. Refresh the list.";
 /// The width of the drawing, and the least card that has room for it.
 const DRAWING_W: f32 = 170.0;
 const WITH_DRAWING: f32 = 400.0;
@@ -59,17 +61,14 @@ fn content(ui: &mut Ui, state: &State, source: ToolSource, r: &ToolRow) {
     let bottom = ui
         .allocate_ui(vec2(facts_w, 0.0), |ui| {
             ui.set_width(facts_w);
-            geometry(ui, r, u);
-            holder(ui, source, r, u);
-            cutting(ui, r, u);
-            in_document(ui, state, r);
+            sizes(ui, state, source, r);
         })
         .response
         .rect
         .bottom();
     if drawing {
         let Some(m) = model::stored(state, r, source) else {
-            text(ui, "Tool drawing unavailable. Refresh the list.", Text::Note("tool-drawing-missing"));
+            text(ui, NO_DRAWING, Text::Note("tool-drawing-missing"));
             return;
         };
         let height = (ui.clip_rect().bottom() - room.top() - t.space_24).clamp(160.0, 300.0);
@@ -83,8 +82,23 @@ fn content(ui: &mut Ui, state: &State, source: ToolSource, r: &ToolRow) {
     }
 }
 
+/// The verdict and the sizes, without the name and the drawing.
+pub(super) fn facts(ui: &mut Ui, state: &State, source: ToolSource, r: &ToolRow) {
+    verdict(ui, state, r);
+    sizes(ui, state, source, r);
+}
+
+fn sizes(ui: &mut Ui, state: &State, source: ToolSource, r: &ToolRow) {
+    let u = state.units();
+    geometry(ui, r, u);
+    holder(ui, source, r, u);
+    cutting(ui, r, u);
+    in_document(ui, state, r);
+}
+
+
 /// "source · kind · unit · vendor".
-fn about(source: ToolSource, r: &ToolRow, u: Unit) -> String {
+pub(super) fn about(source: ToolSource, r: &ToolRow, u: Unit) -> String {
     let from = match (source, r.mine) {
         (ToolSource::Document, _) => "In project",
         (_, true) => "My tools",
@@ -135,11 +149,12 @@ fn geometry(ui: &mut Ui, r: &ToolRow, u: Unit) {
     });
 }
 
-/// #7024: the holder of a tool of the document. A library holder, a drawn
-/// profile, another body and no holder each say what they are, and the line
-/// under them says what the collision checks read. A shipped tool states none.
+/// #7024: the holder of a tool of the document or of My tools. A library
+/// holder, a drawn profile, another body and no holder each say what they are,
+/// and the line under them says what the collision checks read. A shipped tool
+/// states no holder.
 fn holder(ui: &mut Ui, source: ToolSource, r: &ToolRow, u: Unit) {
-    if source != ToolSource::Document {
+    if source == ToolSource::Catalog && !r.mine {
         return;
     }
     let [(name, checks), (gauge, why)] = super::list::holder_words(r, u);
@@ -173,7 +188,7 @@ fn in_document(ui: &mut Ui, state: &State, r: &ToolRow) {
             return;
         }
         let number = r.number.map_or_else(|| "none".to_owned(), |n| format!("T{n}"));
-        value_row(ui, "Number", &number);
+        value_row(ui, "Document number", &number);
         let used = users(state, &r.name);
         value_row(ui, "Used by", &if used.is_empty() { "no operation".to_owned() } else { used.join(", ") });
     });

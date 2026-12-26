@@ -194,6 +194,18 @@ impl SetToolBody {
         Ok(SetToolBody { name: name.to_string(), prev: tool_body::body_of(world, &entity), next })
     }
 
+    /// The machine's holder `entry` on tool `name`, at the length that the tool
+    /// has now: still an assumed one (`default_holder_body`).
+    pub fn assumed(world: &World, name: &str, entry: &str) -> Result<Self, CommandError> {
+        let Some(entity) = model::find_by_name(world, name) else {
+            return Err(CommandError::NotFound(name.to_string()));
+        };
+        let tool = model::tool_of(world, &entity)
+            .ok_or_else(|| CommandError::Invalid(format!("'{name}' is not a tool")))?;
+        let next = Some(default_holder_body(&tool, name, entry)?);
+        Ok(SetToolBody { name: name.to_string(), prev: tool_body::body_of(world, &entity), next })
+    }
+
     /// Read a STEP / STL / OBJ through the model importer and place it,
     /// preserving any named STEP coordinate systems on piece 0.
     pub fn from_file(world: &World, name: &str, path: &Path, axis: [f64; 3], offset: f64) -> Result<Self, CommandError> {

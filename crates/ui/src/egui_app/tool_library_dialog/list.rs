@@ -16,8 +16,6 @@ use egui::{Rect, Ui, pos2};
 use solidcraft_theme::Tokens;
 use solidcraft_ui_kit::{Column, StatusTone, catalog_footer, checkbox, icon_label_button, scope, status_line};
 
-use camcraft_app::model;
-use camcraft_app::tools::Tool;
 use camcraft_app::units::{self, Unit};
 
 #[path = "list_holder.rs"]
@@ -63,18 +61,6 @@ pub(crate) const ADD: &str = "Add to document";
 const PICK_FIRST: &str = "Select a tool first";
 const HOST: &str = "tool-library";
 
-/// The document's tools, by name, in document order (the editor's rail).
-pub(super) fn document_tools(state: &State) -> Vec<(String, Tool)> {
-    state
-        .tool_names()
-        .into_iter()
-        .filter_map(|name| {
-            let tool = model::find_by_name(&state.world, &name).and_then(|e| model::tool_of(&state.world, &e))?;
-            Some((name, tool))
-        })
-        .collect()
-}
-
 /// The list page that the window shows now: its rows and its view.
 pub(super) fn shown(state: &mut State) -> Option<(ToolSource, Rc<ToolHits>, Rc<View>)> {
     let v = state.tool_library.as_ref()?;
@@ -112,6 +98,15 @@ pub(super) fn gate(state: &mut State) -> (String, Option<String>) {
 pub(super) fn add(state: &mut State) {
     if let Some(r) = selected(state).filter(|r| !r.same) {
         state.pending.push_back(if r.mine { CommandKind::AddMyTool(r.name) } else { CommandKind::AddCatalogTool { name: r.name, tool: r.tool } });
+    }
+}
+
+/// Open the tool of a row that the user sees. The list comes back at the scroll
+/// place that it has now, so nothing is to be scrolled into view.
+pub(super) fn open_row(state: &mut State, name: &str) {
+    state.open_tool_in_library(name);
+    if let Some(v) = state.tool_library.as_mut() {
+        v.shelf.document.reveal = None;
     }
 }
 
@@ -232,7 +227,7 @@ fn table(ui: &mut Ui, state: &mut State, source: ToolSource, view: &View, parts:
         }
         if hit.assign.is_some() {
             match source {
-                ToolSource::Document => super::leave_prompt::open_tool(state, &row.name),
+                ToolSource::Document => open_row(state, &row.name),
                 _ => add(state),
             }
         }
