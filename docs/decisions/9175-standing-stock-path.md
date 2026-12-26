@@ -1,0 +1,56 @@
+# A path beside a setup's own block is judged against the stock that stands there (#9175)
+
+**Decision.** The post gate has a new clause, `operation::standing_path`. For a
+setup with its own stock in the same hold, it takes the stock that the setups before
+leave outside the own block, lets the operations of the setup cut it in program order,
+and judges each move against what the moves before it left:
+
+- a rapid may take nothing away;
+- a feed may take stock away up to the top that the operation states (its Top Z), or
+  up to the top of the own block, whichever is higher;
+- the shank and the holder may touch no column that stands.
+
+The first move that breaks a rule holds the post. The message names the operation, the
+move, the height of the stock that stands, and the way out.
+
+**Why at the post.** The clause reads the paths as they are cached. So a file that was
+saved before this change is held too, with no new generation and no new stamp.
+
+**Why by columns.** One box round the two stocks refuses a correct operation after a
+Face that took the stock down. The cut is the one of the program simulation, so a move
+back over an own cut meets nothing.
+
+**A feed and the stated top.** A Face with Top Z on the standing stock is the correct
+way to take it down, and it posts. Without that Top Z the operation plans one level
+from the own block's top, and would take 44 mm in one cut. That is held.
+
+**An own block from a model.** The program simulation refuses the clip to it, and the
+post had only a "not judged" note. The clause needs the stock outside the block only,
+so it reads the stock before that clip. An operation before the setup that the
+simulation cannot cut (tilted, rotary) leaves its material standing: more stock, never
+less.
+
+**Half a column.** The cut law reads column centres. Where no own cut is near, a flat
+edge that covers a part of a standing column meets it. Beside an own cut only the
+centres are read, so an overlap below half a column (1/16 of the tool radius on small
+stock) with the wall of an own cut is not seen.
+
+**Held, because it cannot be judged.** A tilted or rotary path that goes below the
+standing top. The columns stand upright.
+
+**Not covered.**
+- Turning operations, and a stock that a turning operation left. The simulation names
+  both as not judged.
+- Jets, torches, wires and sinker electrodes.
+- A model as the own block, all inside an uncut block of the setup before: #8911 says
+  that the model is then what stands.
+- The way to the first point of an operation (#9164).
+
+**Dropped.**
+- To refuse at generation: the stock depends on the setups before, so each edit there
+  would make the paths of this setup stale.
+- A new gate kind: the kind `carried_stock` already says that a path meets stock of an
+  earlier setup, and the names are a contract with clients.
+
+**Cost to change later.** Small. The columns are in `camcraft-sim`
+(`stock_sim::standing_rim`), the rules in one file of `camcraft-app`.
