@@ -149,6 +149,8 @@ pub mod nc_sim;
 pub mod program_entry;
 // #3012: pattern folders - linear and grid copies of member operations.
 pub mod pattern_folder;
+// #8984: one shown name for each row of the operation list.
+pub mod row_names;
 pub use camcraft_motion::plasma;
 // #1883: the waterjet profile and the 2D sheet kernel it shares.
 pub use camcraft_motion::{sheet, waterjet};
@@ -280,6 +282,8 @@ pub mod stock_play_worker;
 // #1666: the radius the stock sweeps about the lathe's spindle axis.
 pub mod stock_turn;
 pub mod stock_view;
+/// Flow v2 slice 35: the user's own tool library file.
+pub mod my_tools;
 pub mod tool_library;
 pub mod tool_picker_inputs;
 pub mod tool_table;
