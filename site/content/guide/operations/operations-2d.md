@@ -1458,6 +1458,10 @@ the letters engraved in it, or that has a lower flat face beside the outline,
 is refused: the carve would cut its finished top face. Pick the edges of the
 engraving instead.
 
+With the stock as the source, the V-bit cuts inside the outline of the stock.
+A stock that holds such a part is refused too, when the carve goes deep enough
+to reach the part. The message names the part.
+
 | Tab | Setting | Default |
 |---|---|---|
 | Heights | Top Z | the model top (the start depth) |

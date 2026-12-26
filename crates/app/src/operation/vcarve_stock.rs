@@ -1,0 +1,113 @@
+//! The source law of a V-Carve of the stock (#9170). A box stock has no
+//! engraving, so #9097 passes it, and the carve covers the whole stock. When
+//! an engraved part stands in that stock, the carve cuts the finished land of
+//! the part. So each part of the setup that the carve can reach is read with
+//! the rule of #9097 too, and an engraved or a stepped one is refused by name.
+//!
+//! A part that the carve cannot touch is not read: it is under Bottom, or
+//! beside the stock. A part that lies under Top, and above Bottom, is read at
+//! its own top.
+//!
+//! Provenance: our own glue over `machining2d::carving_shape` (its head names
+//! its sources). No vendor material consulted.
+
+use std::hash::{Hash, Hasher};
+
+use flecs_ecs::prelude::{Entity, World};
+
+use super::super::material::section;
+use super::super::{GenError, OpParams, SrcRef, fold_height};
+use crate::cl::TiltedFrame;
+use crate::geo2d::Region;
+use crate::geometry::Triangle;
+use crate::{machining2d, model, setup_align, stock_source};
+
+/// The parts that stand in the setup, by name: the set of
+/// `setup_align::parts_facets_in`, one at a time.
+fn parts(world: &World) -> Vec<(String, Entity)> {
+    let skip = stock_source::stock_only_model(world);
+    model::model_entities(world).into_iter().filter(|(_, e)| stock_source::judged(world, e, skip)).collect()
+}
+
+/// Refuses by name a V-Carve of the stock over an engraved or a stepped part.
+/// `top` is the resolved Top of Part Z. Each other kind and source passes.
+///
+/// # Errors
+/// The refusal of `machining2d::carving_shape` with the name of the part, and
+/// the region errors of an unusable mesh.
+pub(in crate::operation) fn check(
+    world: &World,
+    setup: Option<&str>,
+    src: Option<&SrcRef>,
+    params: &OpParams,
+    frame: Option<&TiltedFrame>,
+    top: f64,
+) -> Result<(), GenError> {
+    let (OpParams::VCarve { bottom_z, .. }, Some(SrcRef::Stock)) = (params, src) else {
+        return Ok(());
+    };
+    let oz = frame.map_or(0.0, |f| f.origin.z);
+    let local = |f: Vec<Triangle>| match frame {
+        Some(t) => t.local_facets(&f),
+        None => f,
+    };
+    // A height that does not resolve is refused by the generator. Until then
+    // each part counts.
+    let bottom = fold_height(world, setup, src, frame, *bottom_z).map(|b| b - oz);
+    let stock = crate::setup_stock::effective_stock_facets(world, setup).and_then(|f| span(&local(f)));
+    for (name, e) in parts(world) {
+        let Some(facets) = setup_align::facets_in(world, &e, setup).map(local) else { continue };
+        let Some(own) = span(&facets) else { continue };
+        let under = bottom.is_some_and(|b| own.1[2] <= b);
+        let beside = stock.is_some_and(|s| (0..2).any(|i| own.1[i] <= s.0[i] || own.0[i] >= s.1[i]));
+        if under || beside {
+            continue;
+        }
+        let z = (top - oz).min(own.1[2]);
+        // No section there (a pointed top): each flat floor under it counts.
+        let outline = match section(&facets, &crate::mesh_solids::of(world, &e), z) {
+            Err(GenError::Empty(_)) => Region::default(),
+            other => other?,
+        };
+        machining2d::carving_shape(&facets, &outline, z).map_err(|why| match why {
+            GenError::Invalid(why) => GenError::Invalid(format!(
+                "the source is the stock, and the part '{name}' stands in it (read with Top at Z {:.3}): {why}",
+                z + oz
+            )),
+            other => other,
+        })?;
+    }
+    Ok(())
+}
+
+/// The lowest and the highest corner of `facets`.
+fn span(facets: &[Triangle]) -> Option<([f64; 3], [f64; 3])> {
+    let b = setup_align::bounds(facets.iter().flat_map(|t| [t.a, t.b, t.c]))?;
+    Some(([b.min.x, b.min.y, b.min.z], [b.max.x, b.max.y, b.max.z]))
+}
+
+/// The stamp term of [`check`]: a V-Carve of the stock reads the parts, so
+/// their poses and shapes are its inputs. Each other operation writes nothing.
+/// The parts are digested in the order of their hashes: neither the order of
+/// the rows nor a new name makes the path stale.
+pub(in crate::operation) fn stamp(world: &World, setup: Option<&str>, src: &SrcRef, params: &OpParams, h: &mut impl Hasher) {
+    if !matches!((params, src), (OpParams::VCarve { .. }, SrcRef::Stock)) {
+        return;
+    }
+    let mut digests: Vec<u64> = parts(world)
+        .iter()
+        .filter_map(|(_, e)| {
+            let shape = model::geometry_signature(world, e)?;
+            let at = setup_align::pose_in(world, e, setup).unwrap_or_default();
+            let mut one = std::hash::DefaultHasher::new();
+            shape.hash(&mut one);
+            for v in [at.pos.x, at.pos.y, at.pos.z, at.rot[0], at.rot[1], at.rot[2], at.rot[3]] {
+                one.write(&v.to_bits().to_le_bytes());
+            }
+            Some(one.finish())
+        })
+        .collect();
+    digests.sort_unstable();
+    h.write(b"v-carve-stock-parts-9170");
+    digests.hash(h);
+}
