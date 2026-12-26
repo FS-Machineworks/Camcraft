@@ -64,7 +64,10 @@ pub(super) fn open_band_start(
     // the dive over it (`Ridges::enter`) goes down that slope again (#8953).
     let slope = RingCut { arm: Entry3D::Plunge, lead_top: c.z + p.links.approach.lead_height, ..*c };
     let lead = if slope_repeats(b, &slope, p.stepdown) { Vec::new() } else { flatten(c.e2, c.lead) };
-    let paths = [lead, flatten(end, c.out), arc_lane(b.moves(), eng, c, first, hop_z)];
+    // `wall_arc_to` steps a shut lane itself (#9058). The passes here can not
+    // be compensated, so such a job reads its leads alone.
+    let lane = if contour_comp::wanted(p) { Vec::new() } else { arc_lane(b.moves(), eng, c, first, hop_z) };
+    let paths = [lead, flatten(end, c.out), lane];
     let paths: Vec<&[Point2]> = paths.iter().filter(|l| !l.is_empty()).map(Vec::as_slice).collect();
     let mut planes = stock_planes(opened, stock_ceiling(p), p.stepdown, p.tool_diameter * 0.5, &paths, c.z);
     planes.pop();

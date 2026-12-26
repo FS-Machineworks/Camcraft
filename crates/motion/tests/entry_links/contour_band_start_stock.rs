@@ -14,7 +14,7 @@ use camcraft_motion::entry::Entry3D;
 use camcraft_motion::links::Link;
 use camcraft_motion::machining2d::{ContourParams, Lead};
 
-use super::contour_band_order_ridge::{EACH_ARM, STEP, assert_safe, bites, bites_from, params, paths};
+use super::contour_band_order_ridge::{EACH_ARM, STEP, TOP, assert_safe, bites, bites_from, params, paths, paths_of, stepped};
 
 const STEPPED: &str = "the depth bands above left stock";
 
@@ -127,6 +127,29 @@ fn with_no_lead_in_no_pass_is_entered_by_the_arc() {
             let label = format!("{word} ext {ext_in} out {out:?}");
             assert_safe(&label, &t);
             assert!(descents(&t).is_empty(), "{label}: {:?} {:?}", descents(&t), t.notes);
+        }
+    }
+}
+
+/// With the step of the base at Z 18 only the lane of the transition Arc is
+/// shut, not the leads. `wall_arc_to` steps that lane itself (#9058), so a
+/// compensated job is cut there, not refused.
+#[test]
+fn a_shut_lane_alone_does_not_refuse_compensation() {
+    let mut f = stepped(-60.0, 0.0, &[(10.0, TOP)]);
+    let n = f.len();
+    f.extend(stepped(30.0, 0.0, &[(20.0, 18.0), (10.0, TOP)]));
+    let all = f.len();
+    for compensation in [Compensation::Control, Compensation::Wear] {
+        for level in [Link::Retract, Link::Clearance] {
+            for height in [0.0, 2.0, 4.0] {
+                let mut p = params(height, Link::Retract, Some(Entry3D::Arc));
+                (p.links.level, p.links.approach.compensation) = (level, compensation);
+                p.lead = Lead::Perpendicular { length: 8.0 };
+                for (word, t) in paths_of((f.clone(), [0..n, n..all]), &p) {
+                    assert_safe(&format!("{word} {compensation:?} {level:?} height {height}"), &t);
+                }
+            }
         }
     }
 }
