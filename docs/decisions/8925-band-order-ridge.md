@@ -16,6 +16,6 @@
   1. No ridge rule under Keep down - it brings back the old depth of the Ramp and the Helix, but the rows with a Plunge or an Arc stay deep.
   2. Refuse the job by name - it can be cut safely.
   3. Skip the extra passes for a Ramp or a Helix that cuts its own way down - whether that ramp stands is known only when it is posted, and a ramp that does not stand becomes a dive.
-- **Cost to change later**: one module and its two calls. The stock is read with a margin, so some jobs that were correct before get passes that they do not need, with each entry and each level link. In a temporary sweep of 9600 rows, 840 of the 4716 rows that were correct before have more moves (3 % on average).
   4. Carry the last wall arc of each ring from band to band - it was the first form of this change. #9058 came to `main` with one rule that reads the posted cuts, and two rules for one question can disagree.
+- **Cost to change later**: one module and its two calls. The stock is read with a margin, so some jobs that were correct before get passes that they do not need, with each entry and each level link. In a temporary sweep of 9600 rows, 840 of the 4716 rows that were correct before have more moves (3 % on average).
 - **Overlap**: the lane of the arc is also the place of #9038. The bodies of that issue are in the sweep and in a pin, and no row there is deeper than one stepdown.
