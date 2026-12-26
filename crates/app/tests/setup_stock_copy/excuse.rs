@@ -2,10 +2,13 @@
 //! setup of the copy or after it, and only when the simulation carries the real
 //! block past the copy. In each other chain the simulation starts on the old
 //! copy, so the copy holds the post.
-//! Gate map: covers app::setup_stock_copy, app::stock_sim (route).
+//! Gate map: covers app::setup_stock_copy, app::stock_sim (route), app::pattern_folder
+//! (off_their_place).
 //! Provenance: our own blocks, our own numbers.
 
 use super::*;
+use camcraft_app::commands::{CreatePatternFolder, SetPatternInstanceEnabled};
+use camcraft_app::schema::{PatternKind, PatternOrder};
 
 /// Setup1 with a block of 60 x 60 x `dz`, and the two tools.
 fn first(dz: f64) -> (World, History) {
@@ -207,4 +210,32 @@ fn a_cut_in_the_source_setup_excuses_the_copy() {
     assert!(held(&world).is_empty(), "{:?}", held(&world));
     let posted = posting::post_setup_unwritten(&world);
     assert!(posted.is_ok(), "the program is right for the block of 30: {:?}", posted.err());
+}
+
+/// #9101: the Face of the source setup is in a pattern folder with copy 1 off, so
+/// the incoming stock does not have its cut and starts on the old copy of 20. The
+/// copy then holds the post. With each copy on, the Face excuses it.
+#[test]
+fn a_cut_that_only_the_other_copies_make_does_not_excuse_the_copy() {
+    let (world, mut h) = first(20.0);
+    next(&world, &mut h, "Setup1");
+    next(&world, &mut h, "Setup2");
+    h.execute(&world, SetSetupStockSource::new(&world, "Setup3", StockSource::FromPrevious).expect("carry"));
+    set_stock(&world, &mut h, "Setup1", square(40.0), 0.0);
+    face_from(&world, &mut h, "Setup1", "Face1", 39.5, 80.0);
+    face_from(&world, &mut h, "Setup3", "Last", 38.5, 80.0);
+    let row = PatternKind::Linear { dir: [1.0, 0.0, 0.0], count: 2, spacing: 200.0 };
+    let folder = CreatePatternFolder::new(&world, &row, PatternOrder::ByTool, &["Face1".to_owned()]).expect("folder");
+    let key = folder.name().to_owned();
+    h.execute(&world, folder);
+    h.execute(&world, RegenerateProgram::new(&world));
+    assert!(held(&world).is_empty(), "each copy on: {:?}", held(&world));
+    let top = setup_stock::incoming(&world, "Setup3").expect("incoming").max[2];
+    assert!((top - 39.5).abs() < 1e-6, "each copy on: {top}");
+    let posted = posting::post_setup_unwritten(&world);
+    assert!(posted.is_ok(), "each copy on: {:?}", posted.err());
+
+    h.execute(&world, SetPatternInstanceEnabled::new(&world, &key, 1, false).expect("copy 1"));
+    h.execute(&world, RegenerateProgram::new(&world));
+    assert_held(&world, "Setup2", "Setup1", "Setup3", "20 mm in +Z", "copy 1 off");
 }

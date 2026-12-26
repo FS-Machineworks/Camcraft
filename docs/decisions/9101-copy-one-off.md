@@ -17,6 +17,12 @@
   sentence names the member and the folder.
   **Why:** the first cutting operation ahead is not the cause here, and a
   sentence without the folder sends the user to the wrong operation.
+- **Decided:** such a member does not excuse an old stock copy
+  (`setup_stock_copy`), and the sheet says that the incoming stock does not
+  have the cuts of its other copies.
+  **Why:** the incoming stock starts on the old copy when that member is left
+  out, so the post must name the copy. The other copies can cut the same block,
+  so "uncut" alone is not true.
 - **Dropped:** to count the cut at the other copies as air for a later
   operation. It opens more jobs, and it is not necessary for a safe answer.
 - **Dropped:** to take the member out of the verdict and the picture of the

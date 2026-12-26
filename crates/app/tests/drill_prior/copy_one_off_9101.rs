@@ -314,9 +314,27 @@ fn a_later_setup_takes_over_the_stock_that_copy_1_did_not_cut() {
     job.generate("Drill1");
     assert!((incoming(&job) - 30.0).abs() < 1e-6, "{}", incoming(&job));
     assert!(sheet(&job).contains("Y 40.000  Z 30.000"), "{}", sheet(&job));
-    assert!(sheet(&job).contains("  uncut    min") && !sheet(&job).contains("  incoming "), "nothing cut it: {}", sheet(&job));
+    let said = "incoming not known: 'Face1' cuts only at the other copies of its pattern folder";
+    assert!(sheet(&job).contains(said) && sheet(&job).contains("  uncut    min"), "{}", sheet(&job));
     let problems = carried_fixture_problems(&job.world);
     assert!(problems.iter().any(|p| p.contains("Jaw")), "{problems:?}");
     let refusal = job.posted().expect_err("a jaw in the stock");
     assert!(refusal.contains("Jaw"), "{refusal}");
+}
+
+/// Copy 2 cuts the same block, 60 mm beside copy 1. The incoming stock does not
+/// have that cut, so the sheet names the operation and does not say only that
+/// nothing cut the block.
+#[test]
+fn the_sheet_names_a_cut_of_copy_2_in_the_same_block() {
+    let mut job = Job::new();
+    job.add("Slot1", "Mill", SrcRef::Stock, slot(-30.0, 10.0));
+    let row = PatternKind::Linear { dir: [1.0, 0.0, 0.0], count: 2, spacing: 60.0 };
+    let folder = job.folder(&row, &["Slot1"]);
+    job.setup2();
+    let sheet = |job: &Job| setup_sheet::render(&job.world, Some("Setup2")).expect("sheet");
+    let said = "incoming not known: 'Slot1' cuts only at the other copies of its pattern folder";
+    assert!(!sheet(&job).contains("incoming not known"), "each copy on: {}", sheet(&job));
+    job.copy_one(&folder, false);
+    assert!(sheet(&job).contains(said), "copy 1 off: {}", sheet(&job));
 }

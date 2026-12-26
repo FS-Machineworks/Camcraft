@@ -97,14 +97,15 @@ pub(super) fn render(world: &World, name: &str, out: &mut String) -> bool {
     let Some((origin, _, _)) = setup_stock::carried_origin_stock(world, Some(name)) else { return false };
     let order = setup::names(world);
     let here = setup::rank(&order, Some(name));
-    // #9101: such an operation cuts at the other copies of its folder only: here nothing.
+    // #9101: such an operation cuts at the other copies of its folder only, and the
+    // incoming stock has none of its cuts.
     let off = crate::pattern_folder::off_their_place(world, None);
     let ops: Vec<(String, usize, Cut)> = active_program::active(world)
         .into_iter()
         .filter_map(|(op_name, e)| {
             let rank = setup::rank(&order, program_entry::effective_setup(world, &e).as_deref());
             let cut = stock_sim::cut_of(world, &model::operation_of(world, &e)?);
-            let cut = if off.contains(&op_name) { Cut::Nothing } else { cut };
+            let cut = if cut == Cut::Counted && off.contains(&op_name) { Cut::NotCounted } else { cut };
             Some((op_name, rank, cut))
         })
         .collect();
@@ -125,7 +126,13 @@ pub(super) fn render(world: &World, name: &str, out: &mut String) -> bool {
     let own = *base == origin || same_block(world, base, &origin);
     let comes_in = match &way {
         _ if left_out.is_some() => {
-            left_out.map(|(op, ..)| Err(format!("'{op}' cuts the block, and the simulation does not count that cut")))
+            left_out.map(|(op, ..)| {
+                Err(if off.contains(op) {
+                    format!("'{op}' cuts only at the other copies of its pattern folder, and the incoming stock does not have those cuts")
+                } else {
+                    format!("'{op}' cuts the block, and the simulation does not count that cut")
+                })
+            })
         }
         Err(why) => Some(Err(why.clone())),
         Ok(w) if !cut && own && w.clips.is_empty() => None,

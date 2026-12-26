@@ -90,7 +90,8 @@ pub fn program_problems(world: &World) -> Vec<String> {
 fn program_setups(world: &World) -> Vec<(String, Vec<String>)> {
     let mut out: Vec<(String, Vec<String>)> = Vec::new();
     let mut cut: Vec<String> = Vec::new();
-    for (_, e) in setup::operation_order(world) {
+    let off = crate::pattern_folder::off_their_place(world, None);
+    for (op_name, e) in setup::operation_order(world) {
         let Some(op) = model::operation_of(world, &e).filter(|op| !op.suppressed) else {
             continue;
         };
@@ -100,8 +101,9 @@ fn program_setups(world: &World) -> Vec<(String, Vec<String>)> {
         if out.iter().all(|(seen, _)| *seen != name) {
             out.push((name.clone(), cut.clone()));
         }
-        // The simulation starts at the first operation that it counts as a cut.
-        if cut_of(world, &op) == Cut::Counted && !cut.contains(&name) {
+        // The simulation starts at the first operation that it counts as a cut. The
+        // incoming stock leaves out what only the other copies of a folder cut (#9101).
+        if !off.contains(&op_name) && cut_of(world, &op) == Cut::Counted && !cut.contains(&name) {
             cut.push(name);
         }
     }
