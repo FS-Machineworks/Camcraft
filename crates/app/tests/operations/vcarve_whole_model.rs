@@ -115,16 +115,21 @@ fn letter_rim(world: &World) -> SrcRef {
 /// The whole-model V-Carve of `part` is refused with `words`, it draws no
 /// outline, and nothing posts.
 fn refused(part: Vec<Triangle>, params: OpParams, words: &str, tag: &str) {
-    let (world, mut h) = job(part);
-    h.execute(&world, CreateOperation::new(&world, "V", VBIT, whole(), params).expect("created; generate judges it"));
-    let why = GenerateOperation::new(&world, "V").err().map(|e| e.to_string()).expect("the operation is refused");
+    let (world, h) = job(part);
+    refused_in(&world, h, whole(), params, words, tag);
+}
+
+/// [`refused`] for `source` in a job that stands.
+fn refused_in(world: &World, mut h: History, source: SrcRef, params: OpParams, words: &str, tag: &str) {
+    h.execute(world, CreateOperation::new(world, "V", VBIT, source, params).expect("created; generate judges it"));
+    let why = GenerateOperation::new(world, "V").err().map(|e| e.to_string()).expect("the operation is refused");
     assert!(why.contains(words) && why.contains("a model of only the letters"), "{tag}: {why}");
-    let e = model::find_by_name(&world, "V").expect("op");
-    let op = model::operation_of(&world, &e).expect("op");
-    assert!(operation::region_of(&world, &op).is_none(), "{tag}: the preview draws no outline");
+    let e = model::find_by_name(world, "V").expect("op");
+    let op = model::operation_of(world, &e).expect("op");
+    assert!(operation::region_of(world, &op).is_none(), "{tag}: the preview draws no outline");
     let out = std::env::temp_dir().join(format!("camcraft-9097-{tag}-{}.nc", std::process::id()));
     let _ = std::fs::remove_file(&out);
-    assert!(posting::post_setup(&world, &out).is_err(), "{tag}: nothing posts");
+    assert!(posting::post_setup(world, &out).is_err(), "{tag}: nothing posts");
     assert!(!out.exists(), "{tag}: no file is written");
 }
 
@@ -151,6 +156,15 @@ fn an_engraved_letter_with_the_whole_block_as_the_source_is_refused() {
     refused(grid(L, 9.8, 10.0), carve(true, false), floor, "top");
     refused(grid(L, 9.8, 10.0), carve(false, false), floor, "no-flat-clearing");
     refused(grid(O, 9.8, 10.0), carve(true, false), floor, "island");
+}
+
+/// The stock as the source, where the stock is the engraved block itself.
+#[test]
+fn an_engraved_letter_in_the_stock_as_the_source_is_refused() {
+    let (world, mut h) = job(grid(L, 9.8, 10.0));
+    let shape = StockShape::FromModel { source: "part".into() };
+    h.execute(&world, SetStock::new(&world, shape, Location::default()).expect("stock"));
+    refused_in(&world, h, SrcRef::Stock, carve(true, false), "flat floor 0.200 mm under Top", "stock");
 }
 
 #[test]
