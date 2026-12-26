@@ -13,7 +13,7 @@
 //!   an older file is read too. No stamp changes.
 //! - **By columns, with the own cuts.** The operations of the setup cut the
 //!   standing stock in program order, move by move, with the atom of the
-//!   program sim. A move is judged against what the moves before it left.
+//!   program sim: each pass of a counterbore, the core of a thread. A move is judged against what the moves before it left.
 //! - **A rapid** may take nothing away, and a probe only in the touch itself.
 //! - **A feed** may take away stock up to the top that the operation (or the
 //!   setup's own block) states. Stock above that is not in its plan.
@@ -36,7 +36,7 @@ use flecs_ecs::prelude::{Entity, World};
 use crate::cl::{Move, MoveKind};
 use crate::model;
 use super::standing_way::{own_block, uncut_where_unread};
-use crate::stock_sim::{Backend, Cut, Planned, Rim, RimAtom, RimTool, cut_of, plan_ops};
+use crate::stock_sim::{Backend, Cut, Planned, Rim, RimPass, RimTool, cut_of, plan_ops};
 use camcraft_tools::holder_profile::HolderBand;
 
 /// Two heights nearer than this are one height.
@@ -105,9 +105,15 @@ fn of_setup(world: &World, before: &[(String, Entity)], ops: &[(String, Entity)]
     }
 }
 
-/// The atom of the program sim; `None` for an undercut, which cuts no column.
-fn atom_of(p: &Planned) -> Option<RimAtom> {
-    p.undercut.is_none().then_some(RimAtom { ball: p.ball, cone: p.cone, corner: p.corner, drill: p.drill })
+/// The passes that the program sim cuts for one operation, over the tip at
+/// `tip`; none for an undercut, which cuts no column.
+fn passes_of(planned: &[Planned], tip: f64) -> Vec<RimPass> {
+    let cuts = planned.iter().filter(|p| p.undercut.is_none());
+    cuts.map(|p| {
+        let up = p.moves.first().map_or(0.0, |m| m.from.z - tip);
+        RimPass { radius: p.radius, up, ball: p.ball, cone: p.cone, corner: p.corner, drill: p.drill }
+    })
+    .collect()
 }
 
 fn tool_radius(world: &World, e: &Entity) -> Option<f64> {
@@ -136,14 +142,14 @@ fn of_operation(world: &World, name: &str, e: &Entity, setup: Option<&str>, rim:
     bands.extend(stack.bands.iter().copied());
     bands.retain(|b| b.len > 0.0 && b.r > 0.0);
     let planned = match plan_ops(world, &[(name.to_owned(), *e)]) {
-        Ok(p) => p.into_iter().next(),
+        Ok(p) => p,
         Err(why) => return Some(format!("its cut cannot be judged against the stock beside this setup's own stock ({why})")),
     };
-    if planned.as_ref().is_some_and(|p| p.lathe.is_some() || p.electrode.is_some()) {
+    if planned.iter().any(|p| p.lathe.is_some() || p.electrode.is_some()) {
         return None;
     }
     let moves = &cache.path.moves;
-    if planned.as_ref().is_some_and(|p| p.rotary.is_some()) || moves.iter().any(|m| m.rotary.is_some()) {
+    if planned.iter().any(|p| p.rotary.is_some()) || moves.iter().any(|m| m.rotary.is_some()) {
         // The part turns, and the standing stock with it.
         let low = moves.iter().map(|m| lowest(m, &bands)).fold(f64::INFINITY, f64::min);
         return (low < rim.top() - TOL).then(|| {
@@ -159,7 +165,10 @@ fn of_operation(world: &World, name: &str, e: &Entity, setup: Option<&str>, rim:
             Err(why) => Some(format!("its tilted path cannot be judged against the stock beside this setup's own stock ({why})")),
         };
     }
-    let tool = RimTool { atom: planned.as_ref().and_then(atom_of), radius: tool.diameter * 0.5, bands };
+    let radius = tool.diameter * 0.5;
+    let wide = super::thread_op::sim_radius(&tool, &op.params).is_ok_and(|core| core < radius - TOL);
+    let passes = passes_of(&planned, moves.first().map_or(0.0, |m| m.from.z));
+    let tool = RimTool { passes, radius, wide, bands };
     let own_top = crate::setup_stock::effective_stock_aabb(world, setup).map_or(f64::NEG_INFINITY, |b| b.max.z);
     let stated = super::resolve_params_folded(world, setup, Some(&op.src), &op.params, None).ok().and_then(|hs| hs.face_top.or(hs.top));
     let plan_top = stated.map_or(own_top, |t| t.max(own_top));

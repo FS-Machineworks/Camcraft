@@ -10,8 +10,12 @@ fn rim(radius: f64) -> Rim {
     Rim::new(&standing, own, f64::INFINITY, radius).expect("lattice").expect("a rim stands")
 }
 
+fn pass(radius: f64, up: f64, ball: bool) -> RimPass {
+    RimPass { radius, up, ball, cone: None, corner: None, drill: false }
+}
+
 fn mill(radius: f64, ball: bool) -> RimTool {
-    RimTool { atom: Some(RimAtom { ball, cone: None, corner: None, drill: false }), radius, bands: Vec::new() }
+    RimTool { passes: vec![pass(radius, 0.0, ball)], radius, wide: false, bands: Vec::new() }
 }
 
 fn go(kind: MoveKind, from: (f64, f64, f64), to: (f64, f64, f64)) -> Move {
@@ -154,4 +158,45 @@ fn stock_over_the_block_is_in_the_rim() {
     let mut rim = Rim::new(&standing, own(), 15.0, 2.0).expect("lattice").expect("43 mm stand on it");
     let down = go(MoveKind::Rapid, (0.0, 0.0, 60.0), (0.0, 0.0, 17.0));
     assert_eq!(rim.take(&down, &mill(2.0, false)).expect("judged").cut, Some(58.0));
+}
+
+/// A counterbore of radius 4 with a pilot of radius 2 and length 5 leaves a ring
+/// that is 5 mm higher than the pilot.
+#[test]
+fn a_piloted_counterbore_leaves_its_ring() {
+    let after = |z| {
+        let mut rim = rim(0.5);
+        let bore = RimTool { passes: vec![pass(4.0, 5.0, false), pass(2.0, 0.0, false)], ..mill(4.0, false) };
+        let down = go(MoveKind::Feed, (-25.0, 0.0, 60.0), (-25.0, 0.0, 14.0));
+        assert_eq!(rim.take(&down, &bore).expect("cut").cut, Some(58.0));
+        rim.take(&go(MoveKind::Rapid, (-22.0, 0.0, 60.0), (-22.0, 0.0, z)), &mill(0.5, false)).expect("judged").cut
+    };
+    assert_eq!((after(16.0), after(19.0)), (Some(19.0), None));
+}
+
+/// A thread is cut by its core. What the core leaves still stands for the tool
+/// after it, and the full radius of the tap meets it.
+#[test]
+fn a_tap_is_met_by_its_full_radius_and_cuts_its_core() {
+    let mut rim = rim(1.0);
+    let tap = RimTool { passes: vec![pass(2.0, 0.0, false)], wide: true, ..mill(3.0, false) };
+    let hole = |z| go(MoveKind::Feed, (-25.0, 0.0, 60.0), (-25.0, 0.0, z));
+    assert_eq!(rim.take(&hole(14.0), &mill(2.0, false)).expect("hole").cut, Some(58.0));
+    assert_eq!(rim.take(&hole(15.0), &tap).expect("tap").cut, Some(58.0));
+    assert_eq!(rim.take(&hole(15.0), &mill(2.0, false)).expect("core").cut, None);
+    assert_eq!(rim.take(&hole(15.0), &mill(3.0, false)).expect("wall").cut, Some(58.0));
+}
+
+/// Real distance to the stock: 6.3 mm, 5.6 mm, and 0.6 mm in it.
+#[test]
+fn a_leaning_tool_that_passes_clear_is_not_held() {
+    let rim = rim(2.0);
+    let met = |x: f64, z: f64, lean: f64| {
+        let (sin, cos) = lean.to_radians().sin_cos();
+        let m = Move { axis: Some([sin, 0.0, cos]), ..go(MoveKind::Feed, (x, -5.0, z), (x, 5.0, z)) };
+        let bands = [HolderBand { above: 0.0, len: 10.0, r: 2.0 }, HolderBand { above: 10.0, len: 40.0, r: 2.0 }];
+        rim.leans_into(&Toolpath { moves: vec![m], ..Toolpath::default() }, &bands).expect("judged")
+    };
+    assert_eq!((met(0.0, 40.0, 30.0), met(10.0, 45.0, 10.0)), (None, None));
+    assert_eq!(met(0.0, 40.0, 45.0), Some((0, 58.0)));
 }

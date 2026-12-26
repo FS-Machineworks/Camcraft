@@ -8,8 +8,9 @@
 //!
 //! ## The laws here
 //!
-//! - **The cut is the program sim's own** ([`Dexel`] with the atom of the
-//!   tool): a move that goes back over a cut takes nothing away.
+//! - **The cut is the program sim's own** ([`Dexel`] with each pass of the
+//!   tool): a move that goes back over a cut takes nothing away. A thread is cut
+//!   by its core, and met by its full radius.
 //! - **Never less than the standing stock.** Where a coarse column lies across
 //!   the edge of the block, the part outside is as high as the highest column
 //!   beside it.
@@ -40,14 +41,18 @@ const TOL: f64 = 1e-3;
 const CHORD: f64 = 1e-3;
 /// Edge of the boxes of columns that share one highest top.
 const BOX: usize = 16;
-/// A leaning move is read in pieces that rise no more than this, mm.
+/// A leaning move, and each band of a leaning tool, is read in pieces that rise
+/// no more than this, mm.
 const RISE: f64 = 2.0;
-/// The most pieces of one interval of a leaning move.
+/// The most such pieces of one interval or band.
 const MAX_PIECES: usize = 128;
 
-/// The atom that the program sim cuts a tool with.
+/// One pass that the program sim cuts a tool with.
 #[derive(Clone, Copy, Debug)]
-pub struct RimAtom {
+pub struct RimPass {
+    pub radius: f64,
+    /// How far over the tip it runs: the face of a counterbore, over its pilot.
+    pub up: f64,
     pub ball: bool,
     pub cone: Option<f64>,
     pub corner: Option<f64>,
@@ -58,9 +63,11 @@ pub struct RimAtom {
 /// A tool as the rim meets it.
 #[derive(Clone, Debug)]
 pub struct RimTool {
-    /// `None`: it cuts no column (a probe, an undercut), and is met as a disc.
-    pub atom: Option<RimAtom>,
+    /// None: it cuts no column (a probe, an undercut), and is met as a disc.
+    pub passes: Vec<RimPass>,
     pub radius: f64,
+    /// It is met as a disc of `radius` too: a thread is wider than its pass.
+    pub wide: bool,
     /// The shank and the holder, from the tip up.
     pub bands: Vec<HolderBand>,
 }
@@ -169,11 +176,13 @@ impl Rim {
         let grid = self.grid()?;
         let half = grid.cell * 0.5;
         // How far above the tip the tool has its full radius.
-        let lift = tool.atom.map_or(0.0, |a| match (a.cone, a.corner) {
-            (Some(cot), _) => r * cot,
-            (None, Some(c)) => c,
-            (None, None) if a.ball => r,
-            (None, None) => 0.0,
+        let lift = tool.passes.iter().max_by(|a, b| a.radius.total_cmp(&b.radius)).map_or(0.0, |p| {
+            p.up + match (p.cone, p.corner) {
+                (Some(cot), _) => p.radius * cot,
+                (None, Some(c)) => c,
+                (None, None) if p.ball => p.radius,
+                (None, None) => 0.0,
+            }
         });
         // A tool under this can go between the centres and lower no column.
         let corner = half * std::f64::consts::SQRT_2;
@@ -209,24 +218,30 @@ impl Rim {
             return Ok(None);
         }
         let edge = edge.filter(|_| fresh || small);
-        let Some(atom) = tool.atom else { return Ok(edge.or(disc)) };
-        // A rapid goes through the stock as a cut does.
-        let moves = [Move { kind: if m.kind == MoveKind::Rapid { MoveKind::Feed } else { m.kind }, ..*m }];
-        let op = [SimOp { moves: &moves, radius: r, ball: atom.ball, cone: atom.cone, corner: atom.corner }];
-        if atom.drill { self.cuts.simulate_drill(&op)? } else { self.cuts.simulate(&op)? }
+        if tool.passes.is_empty() {
+            return Ok(edge.or(disc));
+        }
+        for p in &tool.passes {
+            // A rapid goes through the stock as a cut does.
+            let mut moves = [Move { kind: if m.kind == MoveKind::Rapid { MoveKind::Feed } else { m.kind }, ..*m }];
+            moves[0].from.z += p.up;
+            moves[0].to.z += p.up;
+            let op = [SimOp { moves: &moves, radius: p.radius, ball: p.ball, cone: p.cone, corner: p.corner }];
+            if p.drill { self.cuts.simulate_drill(&op)? } else { self.cuts.simulate(&op)? }
+        }
         for (k, _, low) in &near {
             self.skim[*k] = self.skim[*k].min(*low);
         }
         let grid = self.grid()?;
         let taken = near.iter().filter(|(k, top, _)| grid.top_at(*k) < top - TOL).map(|(_, top, _)| *top).fold(None, higher);
-        Ok(taken.into_iter().chain(edge).fold(None, higher))
+        Ok(taken.into_iter().chain(edge).chain(disc.filter(|_| tool.wide)).fold(None, higher))
     }
 
     /// The first move of `path` in which a leaning tool can come to a column, and
     /// the highest such column. `bands` are the whole tool from the tip up, the
-    /// cutter too. Each band is read as the strip that it sweeps seen from above,
-    /// all of it at its lowest height: a near miss counts, a cut never passes.
-    /// Nothing is cut.
+    /// cutter too. Each short piece of a band is read as the strip that it sweeps
+    /// seen from above, all of it at its lowest height: a miss by less than about
+    /// [`RISE`] counts, a cut never passes. Nothing is cut.
     ///
     /// # Errors
     /// A move or an axis that is not finite.
@@ -264,12 +279,16 @@ impl Rim {
     fn leaning(&self, (a, b): (Point3, Point3), axis: [f64; 3], swing: f64, bands: &[HolderBand]) -> Result<Option<f64>, StockError> {
         let ([x, y, up], grid) = (axis, self.grid()?);
         let mut met = None;
-        for band in bands {
-            let (t0, t1) = (band.above, band.above + band.len);
+        let pieces = |b: &HolderBand| ((b.len * up.abs() / RISE).ceil() as usize).clamp(1, MAX_PIECES);
+        for (band, n, of) in bands.iter().flat_map(|b| (0..pieces(b)).map(move |n| (b, n as f64, pieces(b) as f64))) {
+            let (t0, t1) = (band.above + band.len * n / of, band.above + band.len * (n + 1.0) / of);
             let stray = t1 * swing;
             let at = |p: Point3, t: f64| Point2::new(p.x + t * x, p.y + t * y);
             let strip = [at(a, t0), at(b, t0), at(b, t1), at(a, t1)];
             let low = a.z.min(b.z) + (t0 * up).min(t1 * up) - band.r * (x.hypot(y) + swing).min(1.0) - stray;
+            if low >= self.top - TOL {
+                continue;
+            }
             let r = band.r + grid.cell + stray;
             let far = |f: fn(f64, f64) -> f64| {
                 let [p, rest @ ..] = strip;

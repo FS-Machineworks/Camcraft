@@ -112,6 +112,15 @@ fn names(world: &World, op: &str, top: &str) {
     assert!(held.len() == 1 && held[0].contains(op) && held[0].contains(top), "{held:?}");
 }
 
+/// One touch, 5 mm under the edge at `target`.
+fn probe(target: [f64; 3], dir: ProbeDir, approach: f64) -> OpParams {
+    OpParams::Probe {
+        clearance_z: Height::fixed(target[2] + 25.0), mode: ProbeMode::Edge, dir, dir_y: ProbeDir::YPos, target, radius: 10.0,
+        size: [0.0, 0.0], approach, overtravel: 1.0, backoff: approach, fast_feed: 300.0, slow_feed: 30.0, depth: 5.0, inset: 5.0,
+        set_wcs: None, tolerance: 0.5,
+    }
+}
+
 /// Setup3 takes what Setup2 leaves. Its own stock is not used, whatever its
 /// size: the block is the one of Setup2.
 #[test]
@@ -152,8 +161,12 @@ fn a_block_on_its_side_is_judged_too() {
     };
     let small = on_side(OWN);
     assert!(small.len() == 1 && small[0].contains("Face2") && small[0].contains("Z37"), "{small:?}");
-    let whole = on_side(StockShape::Box { dx: 60.0, dy: 60.0, dz: 15.0 });
-    assert!(whole.is_empty(), "{whole:?}");
+    let whole = || StockShape::Box { dx: 60.0, dy: 60.0, dz: 15.0 };
+    assert!(on_side(whole()).is_empty(), "{:?}", on_side(whole()));
+    // The stylus goes down 0.2 mm beside the block, which stands from Y-8 to Y7.
+    let touch = probe([0.0, 7.0, 37.0], ProbeDir::YNeg, 0.2);
+    let near = beside(&job(vec![first(), hold(whole(), Vec::new()), carried([90.0, 0.0, 0.0], OWN, vec![("Probe1", touch)])]));
+    assert!(near.is_empty(), "{near:?}");
 }
 
 /// Setup2 has a tilted operation only. The simulation cannot cut it, and the
@@ -168,6 +181,15 @@ fn a_setup_with_only_a_tilted_operation_is_on_the_way() {
     };
     names_the_stock(&with(Vec::new()), "Face2");
     names_the_stock(&with(vec![("Upright", face(25.0, 58.0, None))]), "Face2");
+}
+
+/// Setup2 has no operation, and the simulation refuses the clip into Setup3: a
+/// block from a model. The stock goes through Setup2, not past it.
+#[test]
+fn a_setup_with_no_operation_is_on_the_way_to_a_block_from_a_model() {
+    let start = Hold { turn: [0.0, 0.0, 90.0], ..first() };
+    let from_model = StockShape::FromModel { source: "casting".into() };
+    names(&job(vec![start, carried([0.0; 3], FULL, Vec::new()), hold(from_model, vec![("Face2", face(45.0, 13.0, None))])]), "Face2", "Z58");
 }
 
 /// A turned part before a new block is not in the stock of the setups after it.
@@ -198,11 +220,7 @@ fn a_turning_operation_before_a_new_block_hides_nothing() {
 /// A probe goes down to its approach point by feed, beside the block, in stock.
 #[test]
 fn a_probe_on_its_way_down_meets_the_stock() {
-    let probe = || OpParams::Probe {
-        clearance_z: Height::fixed(40.0), mode: ProbeMode::Edge, dir: ProbeDir::XPos, dir_y: ProbeDir::YPos,
-        target: [-20.0, 0.0, 15.0], radius: 10.0, size: [0.0, 0.0], approach: 1.0, overtravel: 1.0, backoff: 1.0,
-        fast_feed: 300.0, slow_feed: 30.0, depth: 5.0, inset: 5.0, set_wcs: None, tolerance: 0.5,
-    };
+    let probe = || probe([-20.0, 0.0, 15.0], ProbeDir::XPos, 1.0);
     let job = |ops| {
         let block = StockShape::Box { dx: 44.0, dy: 40.0, dz: 27.0 };
         job(vec![hold(block, vec![("Face1", face(25.0, 25.0, None))]), hold(OWN, ops)])
