@@ -27,12 +27,12 @@ use camcraft_app::tools::{Tool, catalog};
 use camcraft_app::world::new_world;
 use camcraft_motion::approach::CENTER_CUT_REFUSAL;
 
-const TOOL: &str = "EM-1000-4FL";
-const TOP: f64 = 25.0;
+pub(super) const TOOL: &str = "EM-1000-4FL";
+pub(super) const TOP: f64 = 25.0;
 
 /// A block to Top Z in a box stock to `stock`, and its contour to Z24 with an
 /// Arc entry of 30 degrees. The tool is centre-cutting where `cc` says so.
-fn job(stock: f64, cc: bool) -> (World, History, Operation) {
+pub(super) fn job(stock: f64, cc: bool) -> (World, History, Operation) {
     let world = new_world();
     let mut h = History::default();
     let mut f = Vec::new();
@@ -118,3 +118,6 @@ fn the_same_job_posts_with_a_centre_cutting_tool_or_with_the_drop_in_air() {
         assert!(ends.iter().any(|z| (z - end).abs() < 1e-3), "stock Z{stock}: a dive ends at Z{end}: {ends:?}");
     }
 }
+
+#[path = "contour_arc_faced_stock.rs"]
+mod contour_arc_faced_stock;
