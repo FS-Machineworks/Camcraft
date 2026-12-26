@@ -27,13 +27,21 @@ lowest one and reads as air. The rule projects the up-facing faces
 a stepped part: the outline at Top is the finished top of the letters, or of
 the step, and the carve cut it away. A model with letters of different
 heights is refused too: before, the lower letters were left out with no word.
+So is a model of only the letters when the sloped walls of a hole (in an A or
+an e) meet above the bottom: its shape is that of an engraving, and the
+refusal says that each hole must be open to the bottom.
 
 **Limits.** These are still carved with no message:
 
 - an engraving with no flat floor that runs out through a side of the part,
   or that has a through hole in it;
+- a picked top face of an engraved part: the pick says "carve this face", and
+  that is also the way to clear the ground round raised letters
+  (#9123);
 - a plate that has only through holes: it cannot be told from a letter O;
-- a floor less than 0.01 mm under Top, or less than 0.01 mm wide.
+- a floor at the side of the outline that is less than 0.01 mm under Top, and
+  each floor less than 0.01 mm wide. A dip that the outline encloses is
+  refused at each depth.
 
 **Dropped.** "The section has a hole" as the rule: it refuses the letter O.
 A warning in place of the refusal: the cut is on a finished face.

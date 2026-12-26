@@ -1452,7 +1452,8 @@ flute must cover the deepest cut.
 **Picks:** closed outlines. The V-bit cuts inside them.
 
 With a whole model as the source, the V-bit cuts inside the outline that the
-model has at Top Z. Use a model of only the letters for this. A part that has
+model has at Top Z. Use a model of only the letters for this, with each hole
+of a letter (as in an O) open to the bottom of the model. A part that has
 the letters engraved in it, or that has a lower flat face beside the outline,
 is refused: the carve would cut its finished top face. Pick the edges of the
 engraving instead.

@@ -9,7 +9,8 @@
 //!   of a stepped part. The walls of a letter with draft are never flat.
 //! - **A hole of the outline that the model closes** under Top is an
 //!   engraving with a sloped or a round floor. The hole of a letter O is
-//!   open to the bottom, also when its walls slope.
+//!   open to the bottom, also when its walls slope. A letter whose sloped
+//!   hole closes above the bottom has the shape of an engraving: refused.
 //!
 //! The faces are read as they are, with no sampled planes: a floor thinner
 //! than any sample still shows.
@@ -27,7 +28,8 @@ use crate::geometry::{Point3, Triangle};
 use super::face::GenError;
 
 /// A floor less than this under Top is the noise of the top face, mm: the
-/// gouge laws read no less.
+/// gouge laws read no less. Only for a floor at the side of the outline: a
+/// dip inside it is a hole of the outline, and that is refused at each depth.
 const LEAST_DEPTH: f64 = 0.01;
 /// Half the width of the narrowest floor or hole that counts, mm: edges
 /// that lie on one another leave slivers on the grid.
@@ -53,7 +55,7 @@ pub fn carving_shape(facets: &[Triangle], outline: &Region, top: f64) -> Result<
     }
     if closes_a_hole(facets, outline, top)? {
         return Err(GenError::Invalid(format!(
-            "V-Carve cuts inside the outline of the model at Top of Part Z, and this model closes a hole of that outline under Top: it is an engraved part, and the carve would cut its finished top face, not the engraving - {FIX}"
+            "V-Carve cuts inside the outline of the model at Top of Part Z, and this model closes a hole of that outline under Top: it is an engraved part, and the carve would cut its finished top face, not the engraving - {FIX}, with each hole of a letter open to the bottom of the model"
         )));
     }
     Ok(())

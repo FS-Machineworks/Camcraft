@@ -50,28 +50,37 @@ fn columns(rows: &[&str], low: f64) -> Vec<Triangle> {
     f
 }
 
-/// A square ring between Z0 and Top: the half widths of the outer wall and
-/// of the hole at (Top, Z0). With `apex`, the hole ends in a point there.
-fn ring(outer: (f64, f64), hole: (f64, f64), apex: Option<f64>) -> Vec<Triangle> {
-    let c = |r: f64, z: f64| [(-r, -r), (r, -r), (r, r), (-r, r)].map(|(x, y)| Point3::new(x, y, z));
-    let (ot, ob, ht, hb) = (c(outer.0, TOP), c(outer.1, 0.0), c(hole.0, TOP), c(hole.1, 0.0));
+/// A square solid round the Z axis. `profile` is its closed outline as
+/// (half width, Z), from the bottom of the outer wall up and inward. A half
+/// width of 0 is a point on the axis.
+fn turned(profile: &[(f64, f64)]) -> Vec<Triangle> {
+    let c = |(r, z): (f64, f64)| [(-r, -r), (r, -r), (r, r), (-r, r)].map(|(x, y)| Point3::new(x, y, z));
     let mut f = Vec::new();
-    for k in 0..4 {
-        let n = (k + 1) % 4;
-        quad(&mut f, [ot[k], ot[n], ht[n], ht[k]]);
-        quad(&mut f, [ob[k], ob[n], ot[n], ot[k]]);
-        match apex {
-            Some(z) => f.push(Triangle::new(ht[k], ht[n], Point3::new(0.0, 0.0, z))),
-            None => {
-                quad(&mut f, [ht[k], ht[n], hb[n], hb[k]]);
-                quad(&mut f, [ob[n], ob[k], hb[k], hb[n]]);
+    for (i, &p) in profile.iter().enumerate() {
+        let q = profile[(i + 1) % profile.len()];
+        let (a, b) = (c(p), c(q));
+        for k in 0..4 {
+            let n = (k + 1) % 4;
+            if p.0 > 0.0 {
+                f.push(Triangle::new(a[k], a[n], b[n]));
+            }
+            if q.0 > 0.0 {
+                f.push(Triangle::new(a[k], b[n], b[k]));
             }
         }
     }
-    if apex.is_some() {
-        quad(&mut f, [ob[3], ob[2], ob[1], ob[0]]);
-    }
     f
+}
+
+/// A square ring between Z0 and Top: the half widths of the outer wall and
+/// of the hole at (Top, Z0). With `apex`, the hole ends in a point there.
+fn ring(outer: (f64, f64), hole: (f64, f64), apex: Option<f64>) -> Vec<Triangle> {
+    let mut p = vec![(outer.1, 0.0), (outer.0, TOP), (hole.0, TOP)];
+    match apex {
+        Some(z) => p.extend([(0.0, z), (0.0, 0.0)]),
+        None => p.push((hole.1, 0.0)),
+    }
+    turned(&p)
 }
 
 fn judged(f: &[Triangle]) -> Result<(), String> {
@@ -121,6 +130,32 @@ fn letters_that_stand_on_a_plate_are_refused() {
 fn an_engraving_with_sloped_walls_and_no_flat_floor_is_refused() {
     refused(&ring((10.0, 10.0), (3.0, 0.0), Some(5.0)), "closes a hole of that outline");
     refused(&ring((10.0, 10.0), (3.0, 0.0), Some(9.9)), "closes a hole of that outline");
+}
+
+/// An O engraved as a V groove: its outline has the island of the O in a
+/// hole. Each hole is judged alone, so a through hole in the island does not
+/// open the groove round it.
+#[test]
+fn a_v_groove_round_an_island_is_refused_with_and_without_a_hole_in_the_island() {
+    let groove = [(10.0, 0.0), (10.0, TOP), (6.0, TOP), (4.5, 8.0), (3.0, TOP)];
+    let island = |end: [(f64, f64); 2]| turned(&[&groove[..], &end[..]].concat());
+    refused(&island([(0.0, TOP), (0.0, 0.0)]), "closes a hole of that outline");
+    refused(&island([(1.0, TOP), (1.0, 0.0)]), "closes a hole of that outline");
+}
+
+#[test]
+fn a_letter_ring_in_a_letter_ring_is_a_carving_shape() {
+    let mut f = ring((9.0, 10.0), (6.0, 5.5), None);
+    f.extend(ring((3.0, 3.5), (1.0, 0.5), None));
+    judged(&f).expect("two rings, each hole open to the bottom");
+}
+
+/// A dip of any depth inside the outline is a hole of it. The same shape is a
+/// letter whose sloped hole closes above the bottom: the text says what to do.
+#[test]
+fn a_dip_that_the_outline_encloses_is_refused_at_each_depth() {
+    refused(&columns(&["###", "#o#", "###"], TOP - 0.009), "closes a hole of that outline");
+    refused(&ring((9.0, 10.0), (3.0, 0.0), Some(1.0)), "each hole of a letter open to the bottom");
 }
 
 #[test]
