@@ -110,7 +110,7 @@ fn an_arc_that_starts_past_the_cleared_stock_is_refused() {
 fn the_same_arc_posts_over_a_wide_clearing_or_with_a_centre_cutting_tool() {
     let mut wrong = Vec::new();
     for (sweep, clear, cc) in [(32.0, 60.0, false), (33.0, 60.0, false), (34.0, 60.0, false), (32.0, 44.4, true), (33.0, 44.6, true), (34.0, 45.2, true)] {
-        let end = 21.0 + 40.0 * (1.0 - f64::cos(sweep.to_radians()));
+        let end = 21.0 + 40.0 * (1.0 - f64::to_radians(sweep).cos());
         match dives(sweep, clear, cc) {
             Ok(ends) if ends.iter().any(|(_, z)| (z - end).abs() < 1e-3) => {}
             other => wrong.push(format!("sweep {sweep}, cleared to {clear}, centre-cutting {cc}: no dive to Z{end:.3}: {other:?}")),
