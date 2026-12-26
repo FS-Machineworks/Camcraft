@@ -176,14 +176,18 @@ mod tests {
 
         History::default().execute(&back, GenerateOperation::new(&back, "P1").expect("regenerate"));
         assert_eq!(status_of(&back, &e), OpStatus::Ok);
-        // The regenerated cache is current, so the stale verdict is gone -
-        // but this world is the law's own case: a Pocket that plunges
-        // straight down into standing stock under a tool that is not
-        // centre-cutting. The post is refused by #7469's law, naming the
-        // fault, and not by the stale verdict any more.
-        let err = crate::posting::post_setup_unwritten(&back).map(|_| ()).expect_err("the law refuses this world's plunge");
-        assert!(err.contains("not centre-cutting"), "the refusal names the fault: {err}");
-        assert!(!err.contains("inputs moved"), "the stale verdict is cleared by the regeneration: {err}");
+        // The regenerated cache is current, so the stale verdict is gone
+        // and the post carries no refusal. This world's pocket is the
+        // class the pre-push blocker measured: a Zigzag pocket whose only
+        // metal at the wall hand-off dive is the planner's own sliver, at
+        // most 0.0142 mm across. The law's feed read keeps a rim margin
+        // wider than that sliver (FEED_RIM_MARGIN), so the program posts.
+        // A dive into metal wider than the margin is still refused: the
+        // CLI fixture pin (non_cc_plunge_7469) and the sim pin
+        // (reach_laws thin_stock) hold that direction, and the refusal
+        // names the fault there.
+        crate::posting::post_setup_unwritten(&back)
+            .expect("the wall hand-off sliver is not the plunge's fault: the regenerated world posts");
     }
 
     #[test]

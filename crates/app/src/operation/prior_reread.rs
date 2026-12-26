@@ -56,8 +56,12 @@ pub(super) fn acquit_dives(path: &Toolpath, prior: &mut PriorCell, tool_r: f64, 
 /// tool's disc plus [`ENTRY_CLEARANCE`] a side down to its proved floor,
 /// so a plunge whose centre stands within that clearance ring of the
 /// hole's centre and whose tip is at or above the floor is a descent
-/// into air. A typed entry point proves no hole open (#1449), so it is
-/// not in the list. Empty list: nothing stands down.
+/// into air. Only a straight axial feed descent is re-read here
+/// (#7469 review): an arc or a leaning move is no plunge the proof
+/// spoke to. A typed entry point proves no hole open (#1449), so it is
+/// not in the list. The list is staged only where the grid the program
+/// ahead surely left can be read (#7236: the generate site gates the
+/// staging on the sure grid). Empty list: nothing stands down.
 pub(super) fn acquit_plunges_in_proved_holes(path: &Toolpath, holes: &[(Point2, f64)], warns: &mut Vec<Warning>) {
     if holes.is_empty() {
         return;
@@ -65,7 +69,11 @@ pub(super) fn acquit_plunges_in_proved_holes(path: &Toolpath, holes: &[(Point2, 
     warns.retain(|w| match w {
         Warning::CenterCutPlunge { at } => {
             let Some(m) = path.moves.get(*at) else { return true };
-            let descent = m.kind != MoveKind::Rapid && m.to.z < m.from.z;
+            let (dx, dy) = (m.to.x - m.from.x, m.to.y - m.from.y);
+            let descent = m.kind != MoveKind::Rapid
+                && m.arc.is_none()
+                && dx * dx + dy * dy <= Z_TOL * Z_TOL
+                && m.to.z < m.from.z;
             let proved = descent
                 && holes.iter().any(|(centre, floor)| {
                     (m.to.x - centre.x).hypot(m.to.y - centre.y) <= ENTRY_CLEARANCE && m.to.z >= floor - Z_TOL

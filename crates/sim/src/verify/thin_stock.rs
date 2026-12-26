@@ -14,7 +14,10 @@
 //! missed zone and the prism footprint alike: metal the cuts before it
 //! left standing ([`Rest::surface_before`]) between the move's start and
 //! its tip convicts [`Warning::CenterCutPlunge`], the tool having no edge
-//! at its centre to cut that metal. A rapid reads the missed zone only
+//! at its centre to cut that metal. The feed descent's disc keeps a rim
+//! margin wider than the planner's own wall margin ([`FEED_RIM_MARGIN`]),
+//! so the sliver a Zigzag row leaves at the wall hand-off is not
+//! convicted (#7469 pre-check). A rapid reads the missed zone only
 //! (law (d) has its say over the prism footprint), so a centre-cutting
 //! tool's verdicts of a prism stock stay byte-identical.
 
@@ -46,6 +49,15 @@ pub struct ThinStock<'a> {
 
 /// The stock depth (mm) a descent may graze before it is convicted.
 const GRAZE: f64 = 0.01;
+/// The rim margin (mm) a feed descent's read keeps clear of the stock,
+/// wider than the planner's own wall margin: a Zigzag Pocket's rows end
+/// 0.01 mm short of the wall in X and in Y (0.0142 mm across), so the
+/// wall pass's dive at its start stands on a sliver of at most that
+/// width which no row reached. Convicting that sliver refuses programs
+/// that post on `main` (#7469 pre-check, measured). A real plunge into
+/// standing stock is far wider than the margin removes: the dive of
+/// #7469 still stands 3.60 mm2 of metal at this margin.
+const FEED_RIM_MARGIN: f64 = 0.02;
 /// A tiny fixed offset of each vertical line, off the mesh's edges and
 /// vertices, so the crossing count is read off faces only.
 const JITTER: (f64, f64) = (1.3e-7, 2.9e-7);
@@ -66,6 +78,11 @@ pub(super) fn thin_stock(path: &Toolpath, cx: &VerifyContext, rest: &Rest, cutte
         return;
     }
     let d = cx.tool.radius - cx.tightened(cx.gouge_tol);
+    // A feed descent reads a disc whose rim margin is at least
+    // [`FEED_RIM_MARGIN`], never wider than the rapid's read: the
+    // planner's own wall hand-off leaves a sliver no row reached, and
+    // convicting it would refuse programs that post (#7469).
+    let d_feed = cx.tool.radius - cx.tightened(cx.gouge_tol).max(FEED_RIM_MARGIN);
     for (i, m) in path.moves.iter().enumerate() {
         let rapid = m.kind == MoveKind::Rapid;
         if !rapid && ts.center_cutting {
@@ -76,7 +93,7 @@ pub(super) fn thin_stock(path: &Toolpath, cx: &VerifyContext, rest: &Rest, cutte
         if !axial || m.to.z >= m.from.z - cx.z_tol {
             continue;
         }
-        let hit = footprint(b, d).any(|(q, rho)| {
+        let hit = footprint(b, if rapid { d } else { d_feed }).any(|(q, rho)| {
             // A rapid is judged in the missed zone only: outside it the
             // prism stock's law (d) has its say. A feed descent reads
             // the stock wherever it stands under the disc (#7469).

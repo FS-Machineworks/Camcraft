@@ -1398,7 +1398,9 @@ fn run_job_arms(job: GenJob) -> Result<(Toolpath, Vec<Warning>), GenError> {
             // #7469: the law (d4) acquits a plunge in these proved holes
             // (the Pocket arm holds the pattern); a yawed path is read in
             // another frame - nothing is staged, the convictions stand.
-            if yaw_ctx.is_none() {
+            // #7469 review: a carried stock has no sure grid (#7236):
+            // no proof, no staging.
+            if yaw_ctx.is_none() && verify_prior.sure().is_some() {
                 proved_plunge_holes = holes.iter().map(|h| (h.at, h.floor)).collect();
             }
             let adaptive = |pp: &PocketParams| match (rest, method, avoid_spec.as_ref()) {
@@ -1733,7 +1735,9 @@ fn run_job_arms(job: GenJob) -> Result<(Toolpath, Vec<Warning>), GenError> {
             // #7469: the law (d4) acquits a plunge in these proved holes
             // (the Pocket arm holds the pattern); a yawed path is read in
             // another frame - nothing is staged, the convictions stand.
-            if yaw_ctx.is_none() {
+            // #7469 review: a carried stock has no sure grid (#7236):
+            // no proof, no staging.
+            if yaw_ctx.is_none() && verify_prior.sure().is_some() {
                 proved_plunge_holes = holes.iter().map(|h| (h.at, h.floor)).collect();
             }
             let ladder = |pp: &Pocket3DParams| match &avoid_spec {
@@ -3216,7 +3220,11 @@ fn run_job_arms(job: GenJob) -> Result<(Toolpath, Vec<Warning>), GenError> {
             // #7469: the law (d4) acquits a plunge in these proved holes
             // (the Pocket arm holds the pattern); a yawed path is read in
             // another frame - nothing is staged, the convictions stand.
-            if yaw_ctx.is_none() {
+            // #7469 review: a carried stock has no sure grid (#7236):
+            // no proof, no staging. A curved or round-floor slot stages
+            // holes the read path never reads (slot_round holds its own
+            // entry), so it stages none.
+            if yaw_ctx.is_none() && verify_prior.sure().is_some() && curve.is_none() && *floor_radius <= 0.0 {
                 proved_plunge_holes = holes.iter().map(|h| (h.at, h.floor)).collect();
             }
             let mut path = if let Some(c) = &curve {

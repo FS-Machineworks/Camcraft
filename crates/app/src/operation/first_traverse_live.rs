@@ -264,25 +264,11 @@ pub fn post_warnings(
         .iter()
         .filter(|w| w.blocks_post())
         .map(|w| match &m.held {
-            // A kept refusal names its own generation's moves, not this
-            // path's: its text stays as the record reads it (#7469).
+            // A kept refusal names its own generation's moves (#7469).
             Some((kept, note)) if kept.contains(w) => post_warning(op_name, format!("{op_name}: {w} - this refusal is kept from the last generation, because it cannot be judged again: {note}"), w),
-            _ => post_warning(op_name, format!("{op_name}: {w}{}", plunge_named(w, op, path)), w),
+            _ => post_warning(op_name, format!("{op_name}: {w}{}", super::plunge_text::plunge_named(w, op, path)), w),
         })
         .collect()
-}
-
-/// #7469: the name a non-centre-cutting plunge's refusal gives - the
-/// tool and the place of the move, read off the path the verdict was
-/// judged on. The empty string for every other warning; an index past
-/// the path's end names the tool only, for no move to read a place of
-/// (the ShankHit text's bare fallback, in prose).
-pub fn plunge_named(w: &Warning, op: &Operation, path: &Toolpath) -> String {
-    let Warning::CenterCutPlunge { at } = *w else { return String::new() };
-    match path.moves.get(at) {
-        Some(m) => format!(" - tool {}, plunge at X{:.3} Y{:.3} Z{:.3}", op.tool, m.to.x, m.to.y, m.to.z),
-        None => format!(" - tool {}", op.tool),
-    }
 }
 
 /// The post warning `text` of operation `op_name` with the data of its

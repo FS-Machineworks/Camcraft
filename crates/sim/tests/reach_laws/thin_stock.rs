@@ -188,3 +188,38 @@ fn a_face_mill_plunge_into_air_is_clean() {
     let beside = vec![at(MoveKind::Plunge, (35.0, 35.0, 25.0), (35.0, 35.0, 10.0))];
     assert!(judged(beside, false, true).is_empty(), "no stock stands under the disc at (35, 35)");
 }
+
+/// #7469 pre-check (tank-jay's measured reading): the planner's wall
+/// hand-off leaves a sliver at the rim of the wall pass's dive disc, and
+/// the feed descent's rim margin (`FEED_RIM_MARGIN`, 0.02 mm) keeps it
+/// clear. A D4 (R2) mill, gouge_tol 0.01: the rapid read reaches
+/// R - 0.01 = 1.99, the feed read R - 0.02 = 1.98. A thin wall band at
+/// radii 1.985..1.999 stands only in the rim annulus outside the margin:
+/// the dive posts. The same band reaching in to 1.975 stands under the
+/// feed disc's own samples: it convicts. The two rows together pin the
+/// margin: removing it (a 1.99 feed read) reddens the first row, and a
+/// margin past 0.025 reddens the second.
+#[test]
+fn a_feed_dive_over_a_rim_sliver_is_clean_and_metal_inside_the_margin_still_convicts() {
+    let judged_band = |lo: f64, hi: f64| -> Vec<Warning> {
+        let facets = cube(Point3::new(lo, -0.2, 0.0), Point3::new(hi, 0.2, 20.0)).facets.to_vec();
+        let p = Toolpath { moves: vec![at(MoveKind::Plunge, (0.0, 0.0, 25.0), (0.0, 0.0, 5.0))], cycles: Vec::new(), notes: Vec::new(), comps: Vec::new(), threads: Vec::new(), probes: Vec::new(), breaks: Vec::new(), plasma: None, skipped: 0, lost: Vec::new() };
+        let (region, footprint) = (rect(40.0), rect(8.0));
+        let tool = ToolGeom { radius: 2.0, nose_radius: 0.0, flute_len: 30.0, shank_radius: 2.0, shank_len: 20.0, holder_radius: 2.0, holder_len: 1.0 };
+        let cx = VerifyContext {
+            region: &region,
+            stock: Some(&footprint),
+            tool: &tool,
+            mode: Mode::Area,
+            stock_top_z: 20.0,
+            clearance_z: 46.0,
+            gouge_tol: 0.01,
+            z_tol: 1e-6,
+            thin_stock: Some(ThinStock { facets: &facets, missed: None, center_cutting: false }),
+            ..Default::default()
+        };
+        verify(&p, &cx).into_iter().filter(|w| matches!(w, Warning::RapidInStock { .. } | Warning::CenterCutPlunge { .. })).collect()
+    };
+    assert!(judged_band(1.985, 1.999).is_empty(), "the planner's wall-hand-off sliver is not the plunge's fault");
+    assert_eq!(judged_band(1.975, 1.999), vec![Warning::CenterCutPlunge { at: 0 }], "real metal inside the rim margin still convicts");
+}

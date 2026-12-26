@@ -54,6 +54,10 @@ fn the_job_of_7469_is_refused_before_it_posts() {
     assert!(err.contains("EM-0800-4FL"), "the refusal names the tool: {err}");
     assert!(err.contains("plunge at X32.885"), "the refusal names the place: {err}");
     assert!(err.contains("P:"), "the refusal names the operation: {err}");
+    // The job enters by a Helix: the refusal says the entry does not
+    // remove this plunge, and names what does (#7469 review).
+    assert!(err.contains("the Helix entry does not remove this plunge"), "the refusal answers the job's own entry: {err}");
+    assert!(err.contains("a centre-cutting tool does"), "the refusal names what helps: {err}");
     // The refusal is the program's only output: nothing was written.
     assert!(!out.exists(), "a refused post writes no program to {}", out.display());
     let _ = std::fs::remove_file(&out);
@@ -63,16 +67,20 @@ fn the_job_of_7469_is_refused_before_it_posts() {
 /// refused by this law - a centre-cutting mill may feed down into the
 /// stock it is cutting (#7469 scope: air, pre-drilled and already-cut
 /// plunges stay permitted; a centre-cutting tool's plunge is legal).
+/// The control asserts the positive: the job posts (exit 0) and the
+/// program is written (#7469 review NIT: absence of one text alone
+/// would also hold for a run that failed for another reason).
 #[test]
 fn the_same_job_under_a_centre_cutting_tool_is_not_refused_by_the_law() {
     let cc = fixture_text().replace("\"center_cutting\":false", "\"center_cutting\":true");
     assert!(cc.contains("\"center_cutting\":true"), "the control really swaps the tool property");
     let (o, proj, out) = process(&cc, "centre-cut");
     let _ = std::fs::remove_file(&proj);
+    assert_eq!(code(&o), 0, "the centre-cutting job posts, got:\n{}", String::from_utf8_lossy(&o.stderr));
+    let written = std::fs::metadata(&out).map(|m| m.len()).unwrap_or(0);
+    assert!(written > 0, "the post wrote a program to {}", out.display());
     let _ = std::fs::remove_file(&out);
     // The law adds no CenterCutPlunge refusal for a centre-cutting tool.
-    // The run may still end in some other refusal (the planner's own
-    // reading of the job); what must not appear is this law's text.
     let err = String::from_utf8_lossy(&o.stderr);
     assert!(!err.contains("not centre-cutting"), "a centre-cutting tool feeds down legally: {err}");
 }
