@@ -21,12 +21,13 @@ clip, and judged the next operation on its own old copy of 20 mm. The program
 was posted with no message. A tilted operation behind a suppressed cut on the
 old copy was posted in the same way, because the hold of #110 left it out.
 
-**A refusal that goes away.** A setup on a different machine whose operations
-all cut nothing and are left out no longer refuses the carry. The program does
-not go to that machine, and an empty setup there gave this answer before. The
-next operation is judged on the real block: the right program posts, and the
-one for the old copy is refused. A suppressed operation with a cut on record
-still refuses the carry.
+**A refusal that goes away.** A setup on a different machine that the chain goes
+past no longer refuses the carry. The program does not go to that machine, and
+an empty setup there gave this answer before. The next operation is judged on
+the real block: the right program posts, and the one for the old copy is
+refused. A suppressed operation with a cut on record still refuses the carry
+while the chain reaches its cut. A last setup that is an old copy itself is held
+by the check of the old copies, as before.
 
 **A refusal that keeps its reason.** When no operation before cuts and the
 setup cannot take the stock, generation is refused with the reason of the carry

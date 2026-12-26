@@ -97,10 +97,11 @@ fn a_tilted_operation_is_not_held_for_a_suppressed_cut_of_its_own_setup() {
 }
 
 /// Setup2 is on another machine and holds only a suppressed Face; `with_path`
-/// says if it was generated. Setup4 takes the block of Setup1, 40 faced to 39.5.
-fn machine_between(with_path: bool, last: f64, clearance: f64) -> (World, Result<(), String>) {
+/// says if it was generated. Setup4 is turned to `hold` degrees and takes the
+/// block of Setup1, 40 faced to 39.5.
+fn machine_between(with_path: bool, hold: f64, last: f64, clearance: f64) -> (World, Result<(), String>) {
     let (world, mut h) = start();
-    for (from, setup, z) in [("Setup1", "Setup2", 90.0), ("Setup2", "Setup3", 90.0), ("Setup3", "Setup4", 180.0)] {
+    for (from, setup, z) in [("Setup1", "Setup2", 90.0), ("Setup2", "Setup3", 90.0), ("Setup3", "Setup4", hold)] {
         next(&world, &mut h, from);
         if AlignPartToSetup::angles(&world, setup, [0.0, 0.0, z]).is_ok() {
             turn(&world, &mut h, setup, z);
@@ -122,24 +123,28 @@ fn machine_between(with_path: bool, last: f64, clearance: f64) -> (World, Result
 
 /// The program does not go to the other machine, so the change of the machine
 /// refuses nothing, as with an empty Setup2. `Last` is judged on the real block.
+/// With the hold of Setup2 the chain does not reach the cut on record either;
+/// Setup4 is then an old copy itself, and the check of the copies holds it.
 #[test]
 fn a_left_out_setup_on_another_machine_does_not_refuse_the_carry() {
-    for (last, clearance, posts) in [(38.5, 80.0, true), (19.0, 24.0, false)] {
-        let (world, made) = machine_between(false, last, clearance);
+    let jobs = [(38.5, 80.0, true), (19.0, 24.0, false)];
+    for ((with_path, hold), (last, clearance, posts)) in [(false, 180.0), (true, 90.0)].into_iter().flat_map(|m| jobs.map(|j| (m, j))) {
+        let (world, made) = machine_between(with_path, hold, last, clearance);
         made.expect("Last is generated");
+        assert_eq!(setup_stock::same_hold(&world, "Setup2", "Setup4"), with_path);
         let (origin, block) = rest::carried_stock_block(&world, "Last", Some("Setup4")).expect("a carry").expect("a block");
         assert_eq!(origin, "Setup1");
         let (body, _) = rest::carried_stock_body(&world, "Last", Some("Setup4"), 25.0, block).expect("a body").expect("material");
         assert!((body.1.z - 39.5).abs() < 1e-6, "the block that Last meets: {}", body.1.z);
         let posted = posting::post_setup_unwritten(&world);
-        assert_eq!(posted.is_ok(), posts, "Last to Z {last}: {:?}", posted.err());
+        assert_eq!(posted.is_ok(), posts && !with_path, "Last to Z {last}: {:?}", posted.err());
     }
 }
 
-/// The control: the cut on record is in the chain, so its machine is too.
+/// The control: the chain reaches the cut on record, so its machine counts.
 #[test]
 fn a_suppressed_cut_on_another_machine_still_refuses_the_carry() {
-    let why = machine_between(true, 38.5, 80.0).1.expect_err("the carry is refused");
+    let why = machine_between(true, 180.0, 38.5, 80.0).1.expect_err("the carry is refused");
     assert!(why.contains(rest::REST_CARRY_REFUSAL) && why.contains("Setup2"), "{why}");
 }
 
