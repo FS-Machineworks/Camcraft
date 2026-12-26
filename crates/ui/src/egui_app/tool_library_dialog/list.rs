@@ -97,7 +97,8 @@ pub(super) fn selected(state: &mut State) -> Option<ToolRow> {
 pub(super) fn gate(state: &mut State) -> (String, Option<String>) {
     let why = match selected(state) {
         None => Some(PICK_FIRST.to_owned()),
-        Some(r) if r.in_document => Some(match r.number {
+        // An own tool of a taken name goes in as "name (2)", if it is not the same.
+        Some(r) if r.same => Some(match r.number {
             Some(n) => format!("The document has this tool as T{n}"),
             None => "The document has this tool".to_owned(),
         }),
@@ -109,8 +110,8 @@ pub(super) fn gate(state: &mut State) -> (String, Option<String>) {
 /// Add the selected tool of the Library page to the document (one undo
 /// step). The window stays open: a user adds several tools.
 pub(super) fn add(state: &mut State) {
-    if let Some(r) = selected(state).filter(|r| !r.in_document) {
-        state.pending.push_back(CommandKind::AddCatalogTool { name: r.name, tool: r.tool });
+    if let Some(r) = selected(state).filter(|r| !r.same) {
+        state.pending.push_back(if r.mine { CommandKind::AddMyTool(r.name) } else { CommandKind::AddCatalogTool { name: r.name, tool: r.tool } });
     }
 }
 
@@ -124,6 +125,8 @@ pub(super) fn draw(ui: &mut Ui, state: &mut State) {
         crate::egui_app::issues_card::tool_library_reasons::refusal_word(ui, state);
         if let Some(note) = state.tool_library.as_ref().and_then(|v| v.shelf.note.as_deref()) {
             status_line(ui, note, StatusTone::Dim);
+        } else if let Some(why) = state.tool_list.mine.error.as_deref().filter(|_| source == ToolSource::Catalog) {
+            crate::egui_app::unread_file::line(ui, "My tools", state.tool_list.mine.file.as_deref(), why);
         }
     });
     let top = ui.cursor().top() + Tokens::get().space_4;
@@ -142,7 +145,7 @@ pub(super) fn draw(ui: &mut Ui, state: &mut State) {
     });
     if refresh {
         state.reload_component_library();
-        state.tool_list.read_at = None;
+        state.reload_my_tools();
     }
 }
 
@@ -217,15 +220,19 @@ fn table(ui: &mut Ui, state: &mut State, source: ToolSource, view: &View, parts:
         hit = list::rows(ui, table, groups, (browse, view.first), (&shown, marks), (selected, reveal));
     });
     page.browse.order = order;
-    let name_at = |i: usize| view.groups.iter().flat_map(|g| &g.rows).find(|r| r.index == i).map(|r| r.name.clone());
-    if let Some(name) = hit.chose.or(hit.assign).and_then(name_at) {
-        page.selected = Some(name.clone());
+    if let Some(id) = hit.star.take() {
+        super::my_tools::toggle(state, &id);
+        return;
+    }
+    let row_at = |i: usize| view.groups.iter().flat_map(|g| &g.rows).find(|r| r.index == i);
+    if let Some(row) = hit.chose.or(hit.assign).and_then(row_at) {
+        page.selected = Some(row.pick.clone());
         if let Some(v) = state.tool_library.as_mut() {
             v.shelf.note = None;
         }
         if hit.assign.is_some() {
             match source {
-                ToolSource::Document => super::leave_prompt::open_tool(state, &name),
+                ToolSource::Document => super::leave_prompt::open_tool(state, &row.name),
                 _ => add(state),
             }
         }
@@ -246,7 +253,8 @@ fn columns<'a>(source: ToolSource, wide: bool, d_head: &'a str, flute_head: &'a 
         ),
         (_, true) => (
             vec![
-                name(170.0),
+                fixed(STAR, "Fav", 40.0),
+                name(150.0),
                 fixed(DIAMETER, d_head, 58.0),
                 fixed(FLUTE, flute_head, 74.0),
                 fixed(FLUTES, "Fl.", 30.0),
@@ -254,7 +262,7 @@ fn columns<'a>(source: ToolSource, wide: bool, d_head: &'a str, flute_head: &'a 
                 t(),
                 state(),
             ],
-            vec![NAME, DIAMETER, FLUTE, FLUTES, MATERIAL, T, STATE],
+            vec![STAR, NAME, DIAMETER, FLUTE, FLUTES, MATERIAL, T, STATE],
         ),
         (_, false) => (vec![t(), name(130.0), fixed(DIAMETER, d_head, 58.0), state()], vec![T, NAME, DIAMETER, STATE]),
     };

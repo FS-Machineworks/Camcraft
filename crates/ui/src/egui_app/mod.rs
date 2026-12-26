@@ -97,7 +97,7 @@ mod op_icons;
 mod tool_icons;
 pub(crate) mod layout;
 pub(crate) mod workspace; // #5228: the workspace layout seam - the only home of the dock engine.
-mod load_field;
+mod load_field; mod unread_file;
 mod pass_start_row;
 pub(crate) mod finish3d_spacing_row; // #6371: the 3D Finish Parallel spacing note.
 mod finish3d_boundary_row;
