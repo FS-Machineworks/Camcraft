@@ -42,20 +42,23 @@ fn a_blind_thread_with_no_turn_in_the_hole_is_refused_and_never_posts() {
     for depth in [0.25, 0.31] {
         c.ok("edit_operation", json!({ "name": "Mill", "params": { "bottom_z": TOP - depth } }));
         let why = c.refused("generate", json!({ "name": "Mill" }));
-        assert!(why.contains(&format!("is {depth:.3} mm deep")) && why.contains("at least 0.314 mm deep"), "{why}");
+        assert!(why.contains(&format!("is {depth:.3} mm deep")) && why.contains("at least 0.314 mm; one whole turn needs 1.563 mm"), "{why}");
         let verdict = c.ok("verify", json!({}));
         assert_eq!(verdict["ok"], json!(false), "{verdict}");
         let why = c.refused("post", post.clone());
         assert!(why.contains("Mill"), "{why}");
         assert!(!nc.exists(), "no program is written");
     }
-    for depth in [0.314, 1.0] {
+    // Under one whole turn the thread is cut, and generate says how much of it.
+    for (depth, part) in [(0.314, Some("less than 0.01 of one turn")), (1.0, Some("0.55 of one turn")), (2.0, None)] {
         c.ok("edit_operation", json!({ "name": "Mill", "params": { "bottom_z": TOP - depth } }));
-        c.ok("generate", json!({ "name": "Mill" }));
+        let made = c.ok("generate", json!({ "name": "Mill" })).to_string();
+        assert_eq!(made.contains("one whole turn needs 1.563 mm of depth"), part.is_some(), "depth {depth}: {made}");
+        assert!(part.is_none_or(|p| made.contains(p)), "depth {depth}: {made}");
         assert_eq!(c.ok("verify", json!({}))["ok"], json!(true), "depth {depth}");
         let posted: Value = c.ok("post", post.clone());
         let low = lowest_arc_end(&std::fs::read_to_string(&nc).expect("posted"));
-        assert!(low < TOP, "depth {depth}: a posted turn ends below the top, not at Z{low}: {posted}");
+        assert!(low < TOP, "depth {depth}: the lowest posted arc ends below the top, not at Z{low}: {posted}");
         std::fs::remove_file(&nc).expect("removed");
     }
 }

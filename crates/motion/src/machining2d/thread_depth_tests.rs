@@ -86,10 +86,80 @@ fn the_refusal_states_a_depth_that_is_cut() {
     for depth in [0.25, 0.31] {
         let e = err_of(&at_depth(&base, depth), "no turn in the hole");
         assert!(e.contains(&format!("is {depth:.3} mm deep")), "{e}");
-        assert!(e.contains("1.250 mm lead") && e.contains("at least 0.314 mm deep"), "{e}");
+        assert!(e.contains("1.250 mm lead"), "{e}");
+        assert!(e.contains("a part of a turn needs at least 0.314 mm; one whole turn needs 1.563 mm"), "{e}");
     }
     let least = at_depth(&base, 0.314);
-    assert!(helix_low(&least, &thread_mill(&least).expect("the stated depth")) < 0.0);
+    let path = thread_mill(&least).expect("the stated depth");
+    assert!(helix_low(&least, &path) < 0.0);
+    // 0.0015 mm of a 1.25 mm lead: the path is cut, and it says how little that is.
+    assert_eq!(path.notes, ["the thread at (10, 20) has less than 0.01 of one turn in its hole: one whole turn needs 1.563 mm of depth"]);
+}
+
+/// The note stands up to one whole turn and not past it, for holes and
+/// bosses, each row count, start count and hand; the depth it states is
+/// one that has the turn.
+#[test]
+fn a_thread_with_less_than_one_whole_turn_says_so() {
+    for external in [false, true] {
+        for rows in [1, 4] {
+            for starts in [1, 2, 4] {
+                for hand in ThreadHand::ALL {
+                    let base = params(rows, external, hand, true);
+                    let base = ThreadParams {
+                        passes: ThreadPasses { starts, ..base.passes },
+                        clearance_z: 40.0,
+                        pitch: if external { 0.5 } else { base.pitch },
+                        infeed: if external { 0.1 } else { base.infeed },
+                        ..base
+                    };
+                    let case = format!("external {external} rows {rows} starts {starts} {hand:?}");
+                    let (rise, lead) = (climb(&base), base.lead());
+                    let notes = |depth: f64| thread_mill(&at_depth(&base, depth)).expect(&case).notes;
+                    let half = notes(rise + 0.505 * lead);
+                    let what = if external { "has 0.50 of one turn in its boss" } else { "has 0.50 of one turn in its hole" };
+                    assert!(half.len() == 1 && half[0].contains(what), "{case}: {half:?}");
+                    let stated: f64 = half[0].split("one whole turn needs ").nth(1).and_then(|t| t.split(' ').next()).and_then(|t| t.parse().ok()).expect(&case);
+                    assert!((stated - rise - lead).abs() < 0.0011, "{case}: {stated}");
+                    assert!(notes(stated - 0.002).len() == 1, "{case}: short of a turn");
+                    assert!(notes(stated).is_empty(), "{case}: the stated depth has the turn");
+                }
+            }
+        }
+    }
+}
+
+/// On a through hole the turns count in the plate alone, not in the
+/// break-through; a plate thinner than the lead gets no depth to reach.
+#[test]
+fn a_thin_through_hole_states_the_part_of_a_turn_in_the_plate() {
+    let mut plate = at_depth(&params(1, false, ThreadHand::Right, true), 0.3);
+    plate.holes[0].through = true;
+    let path = thread_mill(&plate).expect("one pitch of break-through");
+    assert_eq!(path.notes, ["the thread at (10, 20) has 0.20 of one turn in its hole: the hole is thinner than the 1.500 mm lead"]);
+    // A plate of one lead with no break-through loses the climb of the lead-in.
+    let mut bare = at_depth(&plate, 1.5);
+    bare.through_run = Some(0.0);
+    let path = thread_mill(&bare).expect("three quarters of a turn");
+    assert_eq!(path.notes, ["the thread at (10, 20) has 0.75 of one turn in its hole: one whole turn needs 1.875 mm of depth with its break-through"]);
+    bare.through_run = None;
+    assert!(thread_mill(&bare).expect("the default break-through").notes.is_empty());
+}
+
+/// One note stands for the operation: it names the shortest thread and
+/// counts the others.
+#[test]
+fn the_note_names_the_shortest_thread_of_a_list() {
+    let mut p = at_depth(&params(1, false, ThreadHand::Right, true), 6.0);
+    for (dx, depth) in [(30.0, 1.0), (60.0, 0.7)] {
+        let mut x = p.holes[0];
+        x.xy.x += dx;
+        x.floor_z = x.top_z - depth;
+        p.holes.push(x);
+    }
+    let notes = thread_mill(&p).expect("three threads").notes;
+    assert!(notes.len() == 1 && notes[0].starts_with("the thread at (70, 20) has 0.21 of one turn"), "{notes:?}");
+    assert!(notes[0].contains("2 threads here have less than one turn"), "{notes:?}");
 }
 
 /// The break-through of a through hole is part of the depth: a thin plate
@@ -102,7 +172,8 @@ fn a_thin_through_hole_is_judged_with_its_break_through() {
     assert!(helix_low(&plate, &path) < -0.3, "the helix starts under the plate");
     plate.through_run = Some(0.0);
     let e = err_of(&plate, "no break-through");
-    assert!(e.contains("is 0.300 mm deep"), "{e}");
+    assert!(e.contains("is 0.300 mm deep with its break-through"), "{e}");
+    assert!(!e.contains("one whole turn"), "no depth gives this plate a whole turn: {e}");
 }
 
 /// Each feature is judged: one shallow hole behind a deep one refuses the
