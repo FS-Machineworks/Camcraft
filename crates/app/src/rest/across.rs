@@ -34,7 +34,7 @@ mod upright;
 pub use upright::entered_upright_body;
 #[path = "steps.rs"]
 mod steps;
-pub use steps::suppressed_cuts_carried_in;
+pub use steps::{suppressed_cuts_ahead, suppressed_cuts_carried_in};
 use steps::{passed, segments_of, skip_before};
 
 use super::ahead::{all_ahead, Ahead};

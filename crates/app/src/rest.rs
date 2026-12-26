@@ -71,10 +71,10 @@ pub(crate) use stock_state::reset as reset_stock_chain;
 pub(crate) use stock_state::tests as stock_chain_test_fixtures;
 pub use pilots::{drills_ahead, turned_ahead, DrillAhead, TurnedAhead};
 pub use staged::{prior_simulations, stage as stage_prior, StagedPrior};
-pub use across::{REST_CARRY_REFUSAL, carried_digest, carried_stock_block, crosses_setup, cuts_ahead, clipped_digest, standing_stock, bounds_in, carried_stock_body, entered_body, entered_upright_body, suppressed_cuts_carried_in};
+pub use across::{REST_CARRY_REFUSAL, carried_digest, carried_stock_block, crosses_setup, cuts_ahead, clipped_digest, standing_stock, bounds_in, carried_stock_body, entered_body, entered_upright_body, suppressed_cuts_ahead, suppressed_cuts_carried_in};
 pub use carried_cache::{CAP as CARRIED_CACHE_CAP, clear as clear_carried_cache, computes as carried_body_computes};
 use across::{carried_grid, chain_of};
-use ahead::{ahead_of, digest_of, Ahead};
+use ahead::{digest_of, Ahead};
 use crate::cl::Move;
 use crate::machining2d::GenError;
 use crate::stock_sim::carry::Held;
@@ -161,26 +161,6 @@ pub fn carry_refusal(world: &World, name: &str, setup: Option<&str>) -> Option<S
         let why = unknown.then(|| crate::setup_stock::carry_refusal_for(world, setup)).flatten()?;
         Some(format!("{REST_CARRY_REFUSAL}: {why}"))
     })
-}
-
-/// The suppressed operations (#110) ahead of `name` in its setup that
-/// cut something: the program `name` was generated against holds their
-/// cut (this walk has no suppressed filter - by design, the mask is
-/// what WAS planned), so posting `name` without them would rapid and
-/// slot into stock nothing judged. Never-cutting ones (never
-/// generated, an empty path, a probe) are not named: they removed no
-/// material `name` could have assumed gone.
-#[must_use]
-pub fn suppressed_cuts_ahead(world: &World, name: &str, setup: Option<&str>) -> Vec<String> {
-    // Across every carried setup boundary too (#318); a refused carry
-    // refuses generation, so the same-setup walk is what stands then.
-    chain_of(world, name, setup, false)
-        .map(across::Chain::into_ops)
-        .unwrap_or_else(|_| ahead_of(world, name, setup, false))
-        .into_iter()
-        .filter(|a| a.cut && a.suppressed)
-        .map(|a| a.name)
-        .collect()
 }
 
 /// The grid the previous operations leave standing, and the digest it

@@ -22,8 +22,8 @@
 
 use flecs_ecs::prelude::World;
 
-use super::{chain_of, Ahead, Segment};
-use crate::rest::ahead::all_ahead;
+use super::{chain_of, Ahead, Chain, Segment};
+use crate::rest::ahead::{ahead_of, all_ahead};
 
 /// The program ahead of `name`, one segment for each setup that the stock
 /// passes; the last one is the consumer's. A setup with no operation has an
@@ -63,6 +63,26 @@ pub(super) fn skip_before(segments: &mut [Segment], start: usize) -> bool {
     let Some(last) = last.filter(|s| s.ops.iter().all(|a| !a.step)) else { return false };
     last.ops.clear();
     true
+}
+
+/// The suppressed operations (#110) ahead of `name` in its setup that
+/// cut something: the program `name` was generated against holds their
+/// cut (this walk has no suppressed filter - by design, the mask is
+/// what WAS planned), so posting `name` without them would rapid and
+/// slot into stock nothing judged. Never-cutting ones (never
+/// generated, an empty path, a probe) are not named: they removed no
+/// material `name` could have assumed gone.
+#[must_use]
+pub fn suppressed_cuts_ahead(world: &World, name: &str, setup: Option<&str>) -> Vec<String> {
+    // Across every carried setup boundary too (#318); a refused carry
+    // refuses generation, so the same-setup walk is what stands then.
+    chain_of(world, name, setup, false)
+        .map(Chain::into_ops)
+        .unwrap_or_else(|_| ahead_of(world, name, setup, false))
+        .into_iter()
+        .filter(|a| a.cut && a.suppressed)
+        .map(|a| a.name)
+        .collect()
 }
 
 /// The suppressed operations (#110) whose cut is in the body that the setup of
