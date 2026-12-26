@@ -13,11 +13,15 @@
 //! motion::machining2d::vcarve_source, app::posting.
 
 use camcraft_app::cl::MoveKind;
-use camcraft_app::commands::{AddTool, CreateOperation, GenerateOperation, History, ImportModel, SetStock};
+use camcraft_app::commands::{
+    ActivateSetup, AddTool, CreateOperation, CreateSetup, GenerateOperation, History, ImportModel, SetSetupRelative,
+    SetStock,
+};
 use camcraft_app::geometry::feature;
 use camcraft_app::geometry::{Mesh, Point3, Triangle};
 use camcraft_app::operation::{self, FeatureSel, GeoSel, Height, OpParams, OpType, SrcRef, Tilt, seed_params};
 use camcraft_app::schema::Location;
+use camcraft_app::setup_stock;
 use camcraft_app::stock::StockShape;
 use camcraft_app::tools::catalog;
 use camcraft_app::{model, posting};
@@ -232,16 +236,42 @@ fn a_box_stock_over_an_engraved_block_is_refused() {
 /// layer cuts no part; a deeper one cuts the land.
 #[test]
 fn a_layer_of_stock_on_the_engraved_block_carves_only_above_it() {
-    let blank = || {
-        let (world, mut h) = job(grid(L, 9.8, 10.0));
+    let blank = |land: f64| {
+        let (world, mut h) = job(grid(L, 9.8, land));
         let at = Location { pos: Point3::new(20.0, 0.0, -10.0), ..Location::default() };
         h.execute(&world, SetStock::new(&world, StockShape::Box { dx: 40.0, dy: 20.0, dz: 20.5 }, at).expect("stock"));
         (world, h)
     };
-    let (world, h) = blank();
+    let (world, h) = blank(10.0);
     refused_in(&world, h, SrcRef::Stock, carve_from(10.5, 9.8), IN_IT, "layer-deep");
-    let (world, mut h) = blank();
-    stock_carve_posts(&world, &mut h, carve_from(10.5, 10.3), "layer");
+    // Down to the land itself, also with the float noise of an import.
+    for (land, bottom, tag) in [(10.0, 10.3, "layer"), (10.0, 10.0, "to-the-land"), (10.0 + 1e-12, 10.0, "noise")] {
+        let (world, mut h) = blank(land);
+        stock_carve_posts(&world, &mut h, carve_from(10.5, bottom), tag);
+    }
+}
+
+/// The second setup is linked to the first, so it carries the stock of it.
+#[test]
+fn a_carried_stock_over_an_engraved_block_is_refused() {
+    let (world, mut h) = job(grid(L, 9.8, 10.0));
+    h.execute(&world, CreateSetup::new(&world, Some("Setup1"), None).expect("Setup1"));
+    h.execute(&world, CreateSetup::new(&world, Some("Setup2"), Some("Setup1")).expect("Setup2"));
+    h.execute(&world, SetSetupRelative::link(&world, "Setup2", "Setup1", [0.0; 3]).expect("link"));
+    h.execute(&world, ActivateSetup::new(&world, Some("Setup2")).expect("activate"));
+    assert!(setup_stock::carried_origin_stock(&world, Some("Setup2")).is_some(), "the stock is carried");
+    refused_in(&world, h, SrcRef::Stock, carve(true, false), IN_IT, "carried");
+}
+
+/// A part that has no section cannot be judged. The refusal says which one.
+#[test]
+fn a_box_stock_over_a_part_with_an_open_mesh_names_the_part() {
+    let mut open = grid(L, 9.8, 10.0);
+    open.pop();
+    let (world, mut h) = job(open);
+    h.execute(&world, CreateOperation::new(&world, "V", VBIT, SrcRef::Stock, carve(true, false)).expect("create"));
+    let why = GenerateOperation::new(&world, "V").err().map(|e| e.to_string()).expect("refused");
+    assert!(why.contains("the part 'part' stands in it"), "{why}");
 }
 
 #[test]

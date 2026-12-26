@@ -15,12 +15,16 @@ use std::hash::{Hash, Hasher};
 
 use flecs_ecs::prelude::{Entity, World};
 
-use super::super::material::section;
+use super::super::material::{material_of, section};
 use super::super::{GenError, OpParams, SrcRef, fold_height};
 use crate::cl::TiltedFrame;
 use crate::geo2d::Region;
 use crate::geometry::Triangle;
 use crate::{machining2d, model, setup_align, stock_source};
+
+/// A part whose top is over Bottom by no more than this is not cut, mm: the
+/// float noise of an import.
+const TOUCH: f64 = 1e-6;
 
 /// The parts that stand in the setup, by name: the set of
 /// `setup_align::parts_facets_in`, one at a time.
@@ -33,8 +37,8 @@ fn parts(world: &World) -> Vec<(String, Entity)> {
 /// `top` is the resolved Top of Part Z. Each other kind and source passes.
 ///
 /// # Errors
-/// The refusal of `machining2d::carving_shape` with the name of the part, and
-/// the region errors of an unusable mesh.
+/// The refusal of `machining2d::carving_shape`, and the errors of a mesh that
+/// has no section, each with the name of the part.
 pub(in crate::operation) fn check(
     world: &World,
     setup: Option<&str>,
@@ -54,26 +58,28 @@ pub(in crate::operation) fn check(
     // A height that does not resolve is refused by the generator. Until then
     // each part counts.
     let bottom = fold_height(world, setup, src, frame, *bottom_z).map(|b| b - oz);
-    let stock = crate::setup_stock::effective_stock_facets(world, setup).and_then(|f| span(&local(f)));
+    // The solid that the generator cuts: for a carried stock its box.
+    let stock = material_of(world, setup, &SrcRef::Stock).ok().and_then(|m| span(&local(m.facets)));
     for (name, e) in parts(world) {
         let Some(facets) = setup_align::facets_in(world, &e, setup).map(local) else { continue };
         let Some(own) = span(&facets) else { continue };
-        let under = bottom.is_some_and(|b| own.1[2] <= b);
+        let under = bottom.is_some_and(|b| own.1[2] <= b + TOUCH);
         let beside = stock.is_some_and(|s| (0..2).any(|i| own.1[i] <= s.0[i] || own.0[i] >= s.1[i]));
         if under || beside {
             continue;
         }
         let z = (top - oz).min(own.1[2]);
         // No section there (a pointed top): each flat floor under it counts.
-        let outline = match section(&facets, &crate::mesh_solids::of(world, &e), z) {
-            Err(GenError::Empty(_)) => Region::default(),
-            other => other?,
-        };
-        machining2d::carving_shape(&facets, &outline, z).map_err(|why| match why {
-            GenError::Invalid(why) => GenError::Invalid(format!(
-                "the source is the stock, and the part '{name}' stands in it (read with Top at Z {:.3}): {why}",
-                z + oz
-            )),
+        let judged = match section(&facets, &crate::mesh_solids::of(world, &e), z) {
+            Err(GenError::Empty(_)) => Ok(Region::default()),
+            other => other,
+        }
+        .and_then(|outline| machining2d::carving_shape(&facets, &outline, z));
+        let part = format!("the source is the stock, and the part '{name}' stands in it (read with Top at Z {:.3})", z + oz);
+        judged.map_err(|e| match e {
+            GenError::Invalid(why) => GenError::Invalid(format!("{part}: {why}")),
+            GenError::Model(why) => GenError::Model(format!("{part}: {why}")),
+            GenError::Geo(why) => GenError::Invalid(format!("{part}: {why}")),
             other => other,
         })?;
     }

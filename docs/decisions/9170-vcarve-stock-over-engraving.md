@@ -35,8 +35,13 @@ covers the finished top of that part.
 - The limits of #9097 stay. A flat part with no engraving is still carved.
 - An area boundary round the letter does not lift the refusal, as for a
   whole-model source. The picked edges of the engraving do that job.
+- A pick on the stock, for example its top face, is a pick and not the stock
+  as the source: the parts are not read. What a pick may cut is the question
+  of #9123.
 - A blank that is a model of its own, picked as the source, is not the stock:
   the parts in it are not read.
+- A part with a mesh that has no section (an open one) is refused by name when
+  the carve can reach it: with no section there is no verdict.
 
 **Dropped.** The live check at the post in place of the stamp term (the way of
 the other stock kinds): it judges the path against a solid part, and here the
