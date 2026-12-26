@@ -133,21 +133,24 @@ fn paths_of((f, b): (Vec<Triangle>, [Range<usize>; 2]), p: &ContourParams) -> [(
 }
 
 /// The deepest bite of the feeds and of the rapids, 0.05 mm inside the tool
-/// radius on a 0.4 mm grid, with its place.
-fn bites(t: &Toolpath) -> [(f64, String); 2] {
+/// radius on a 0.4 mm grid, with its place. The stock stands to `stock`. Over
+/// Top Z, a feed counts when it goes under Top Z: the level at Top Z takes the
+/// carried stock in one cut.
+fn bites(t: &Toolpath, stock: f64) -> [(f64, String); 2] {
     let (cell, r) = (0.4, R - 0.05);
     let (x0, y0, nx, ny) = (-100.0, -45.0, 420_usize, 225_usize);
-    let mut top = vec![TOP; nx * ny];
+    let mut top = vec![stock; nx * ny];
     let mut worst = [(0.0_f64, String::new()), (0.0_f64, String::new())];
     for m in &t.moves {
         let slot = usize::from(m.kind == MoveKind::Rapid);
+        let counts = slot == 1 || stock <= TOP || m.from.z.min(m.to.z) < TOP - 1e-6;
         for (a, b) in m.segments3(0.0002) {
             let len = (b.x - a.x).hypot(b.y - a.y).hypot(b.z - a.z);
             let steps = (len / (cell * 0.5)).ceil().max(1.0) as usize;
             for s in 0..=steps {
                 let u = s as f64 / steps as f64;
                 let (px, py, pz) = (a.x + u * (b.x - a.x), a.y + u * (b.y - a.y), a.z + u * (b.z - a.z));
-                if pz >= TOP {
+                if pz >= stock {
                     continue;
                 }
                 let span = |c: f64, o: f64, n: usize| (((c - r - o) / cell).floor().max(0.0) as usize)..((((c + r - o) / cell).ceil() as usize).min(n));
@@ -156,7 +159,7 @@ fn bites(t: &Toolpath) -> [(f64, String); 2] {
                         let (cx, cy) = (x0 + (i as f64 + 0.5) * cell, y0 + (j as f64 + 0.5) * cell);
                         let h = &mut top[j * nx + i];
                         if (cx - px).powi(2) + (cy - py).powi(2) <= r * r && pz < *h {
-                            if *h - pz > worst[slot].0 {
+                            if counts && *h - pz > worst[slot].0 {
                                 worst[slot] = (*h - pz, format!("{:?} at ({px:.2}, {py:.2}, {pz:.2})", m.kind));
                             }
                             *h = pz;
@@ -170,7 +173,11 @@ fn bites(t: &Toolpath) -> [(f64, String); 2] {
 }
 
 fn assert_safe(label: &str, t: &Toolpath) {
-    let [feed, rapid] = bites(t);
+    assert_safe_under(label, t, TOP);
+}
+
+fn assert_safe_under(label: &str, t: &Toolpath, stock: f64) {
+    let [feed, rapid] = bites(t, stock);
     assert!(feed.0 <= STEP + 1e-3, "{label}: {:.3} mm deep, {}; notes {:?}", feed.0, feed.1, t.notes);
     assert!(rapid.0 <= 1e-3, "{label}: rapid {:.3} mm into stock, {}; notes {:?}", rapid.0, rapid.1, t.notes);
 }
@@ -366,6 +373,62 @@ fn the_asked_arc_onto_a_second_ring_opens_its_own_lane() {
                 assert_safe(&format!("{word} tower at {x} lead {length}"), &t);
             }
         }
+    }
+}
+
+/// Stock carried over Top Z by no more than the plunge height is not in
+/// `material_top`, and the stock of a tilted frame never is. The leads of the
+/// later band start from its top all the same, and the rapids between two
+/// passes run over it. In a tilted frame the first rapid of the job already
+/// stops under a stock that is higher than the retract or the plunge height
+/// (#9114): there the feeds alone are read.
+#[test]
+fn the_leads_of_a_later_band_step_down_from_the_carried_stock() {
+    // (stock, plunge height, retract, tilted, `material_top` is known, the rapids are read)
+    let rows = [
+        (28.0, 5.0, 33.0, false, false, true),
+        (30.0, 5.0, 35.0, false, false, true),
+        (35.0, 2.0, 27.0, false, true, true),
+        (30.0, 5.0, 35.0, true, false, true),
+        (30.0, 5.0, 27.0, true, false, false),
+        (35.0, 2.0, 40.0, true, false, false),
+    ];
+    for (stock, plunge, retract, tilted, known, rapids) in rows {
+        for transition in EACH_ARM {
+            for height in [0.0, 4.0] {
+                let mut p = params(height, Link::Retract, transition);
+                (p.clearance_z, p.retract_z) = (stock + 10.0, retract);
+                p.links.level = Link::KeepDown;
+                p.links.approach.stock_top = Some(stock);
+                p.links.approach.material_top = known.then_some(stock);
+                p.links.approach.plunge_height = plunge;
+                p.links.approach.rapid_at_stock_cap = tilted;
+                for (word, t) in paths(-60.0, 30.0, &p) {
+                    let label = format!("{word} stock Z{stock} retract Z{retract} tilted {tilted} {transition:?} height {height}");
+                    let [feed, rapid] = bites(&t, stock);
+                    assert!(feed.0 <= STEP + 1e-3, "{label}: {:.3} mm deep, {}; notes {:?}", feed.0, feed.1, t.notes);
+                    assert!(!rapids || rapid.0 <= 1e-3, "{label}: rapid {:.3} mm into stock, {}; notes {:?}", rapid.0, rapid.1, t.notes);
+                }
+            }
+        }
+    }
+}
+
+/// `wall_arc_to` can step its own lane (#9058). Where the leads were stepped
+/// first, it does not cut a plane again: one arc for each plane.
+#[test]
+fn the_stepped_lane_of_an_arc_is_cut_one_time() {
+    let mut p = params(0.0, Link::Retract, Some(Entry3D::Arc));
+    p.links.level = Link::KeepDown;
+    for (word, t) in paths(-60.0, 30.0, &p) {
+        // The base is at Z 0 before the second band comes to the tower.
+        let later = t.moves.iter().position(|m| m.kind != MoveKind::Rapid && m.to.z < 1e-6).unwrap();
+        let down = |m: &camcraft_motion::cl::Move| m.kind == MoveKind::Feed && m.from.z > m.to.z + 1e-6 && m.to.x < -20.0;
+        let moves = &t.moves[later..];
+        let ends: Vec<f64> = moves.iter().zip(moves.iter().skip(1)).filter(|(m, n)| down(m) && !down(n)).map(|(m, _)| m.to.z).collect();
+        assert_eq!(ends[..4], [20.0, 15.0, 10.0, 5.0], "{word}: {ends:?} {:?}", t.notes);
+        let passes = ends.iter().filter(|z| **z > 5.0 - 1e-6).count();
+        assert_eq!(passes, 4, "{word}: {ends:?}");
     }
 }
 

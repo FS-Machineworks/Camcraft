@@ -57,6 +57,9 @@ pub(super) struct Step {
     pub uncut: Option<f64>,
     /// #8267: ring level index for unopened `Arc` transition pre-stepping.
     pub rzi: usize,
+    /// #8835: an extra pass of a transition's helix: each turn drops at most
+    /// one stepdown, so the pass below it meets no steep floor.
+    pub shallow: bool,
 }
 
 /// Did earlier cuts open `room` down to `prev_z`, and either leave `room`
@@ -176,8 +179,6 @@ pub(super) fn lead_top(p: &ContourParams, lead: &[Seg], z: f64, below: Option<&f
 #[derive(Default)]
 pub(super) struct Said {
     pub ridges: super::contour_ridge::Ridges,
-    /// The last wall arc of each ring of the bands above (#9037).
-    pub arcs: Vec<OpenedArc>,
     refused: bool,
     /// The helix stood down to the wall-side ramp (said once, apart from
     /// the graze refusal: a later tabbed level can still graze).
@@ -264,6 +265,7 @@ pub(super) fn engage_level(
             opened: s.opened,
             uncut: s.uncut,
             rzi: s.rzi,
+            shallow: s.shallow,
         };
         bore_entry(b, eng, &bs, lead, walk, arc_opened)
     } else {

@@ -298,6 +298,8 @@ mod turn;
 mod turn_carried;
 #[path = "setup_align_hole_kinds/turn_pattern.rs"]
 mod turn_pattern;
+#[path = "setup_align_hole_kinds/turn_pattern_older_part.rs"]
+mod turn_pattern_older_part;
 #[path = "setup_align_hole_kinds/turn_review.rs"]
 mod turn_review;
 #[path = "setup_align_hole_kinds/turn_fixture.rs"]

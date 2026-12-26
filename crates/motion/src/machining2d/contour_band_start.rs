@@ -9,12 +9,13 @@
 //! a whole-model contour; the inputs of issue #9037. No vendor material
 //! consulted.
 
-use crate::cl::{MoveKind, PathBuilder};
+use crate::cl::{Move, MoveKind, PathBuilder};
 use crate::entry::Entry3D;
 use crate::geo2d::Point2;
 use crate::links::Link;
 
 use super::arcs::push_segs;
+use super::contour_arc_lane::{lane_open, lift_plane, stock_ceiling};
 use super::contour_avoid_start::{RingCut, Stepped};
 use super::contour_avoid_stock::{Opened, stock_planes};
 use super::contour_comp;
@@ -50,13 +51,17 @@ pub(super) fn open_band_start(
         return Ok(None);
     }
     opened.read(b.moves());
-    let paths = [flatten(c.e2, c.lead), flatten(end, c.out), arc_lane(eng, c, first, hop_z, &said.arcs)];
+    let paths = [flatten(c.e2, c.lead), flatten(end, c.out), arc_lane(b.moves(), eng, c, first, hop_z)];
     let paths: Vec<&[Point2]> = paths.iter().filter(|l| !l.is_empty()).map(Vec::as_slice).collect();
-    let mut planes = stock_planes(opened, p.entry_top(), p.stepdown, p.tool_diameter * 0.5, &paths, c.z);
+    let mut planes = stock_planes(opened, stock_ceiling(p), p.stepdown, p.tool_diameter * 0.5, &paths, c.z);
     planes.pop();
     if planes.is_empty() {
         return Ok(None);
     }
+    // Whole stepdowns over the level, as `wall_arc_to` steps its lane: no
+    // more passes, and none deeper than from the top of the stock down.
+    let n = planes.len();
+    planes = (1..=n).rev().map(|k| c.z + p.stepdown * k as f64).collect();
     if contour_comp::wanted(p) {
         return Err(contour_comp::refused_as(
             p,
@@ -74,7 +79,7 @@ pub(super) fn open_band_start(
             c.z, c.e2.x, c.e2.y
         ),
     );
-    let plane = if p.links.level == Link::Retract && !first { hop_z } else { p.clearance_z };
+    let plane = if p.links.level == Link::Retract && !first { lift_plane(p, hop_z) } else { p.clearance_z };
     said.ridges.over = false; // these passes are flat, over no ridge
     let mut prev = None;
     for &z in &planes {
@@ -94,6 +99,7 @@ pub(super) fn open_band_start(
                 lead_top: z,
                 uncut: None,
                 rzi: usize::from(prev.is_some()),
+                shallow: false,
                 traverse: Some(plane),
             };
             engage_level(b, eng, &step, c.lead, c.walk, said, arc);
@@ -119,18 +125,18 @@ pub(super) fn band_arm(p: &ContourParams, first: bool, after_ring: bool) -> Entr
 
 /// The line that the wall arc onto `c` comes down over: from `e2` back to the
 /// start of the arc that `wall_arc_to` posts there. Empty where none is
-/// asked or none fits, and where an arc of a band above opened the lane one
-/// stepdown higher: this one then takes one stepdown off all along, though
-/// the stock at its high end stands more than a stepdown over the level.
-fn arc_lane(eng: &Engage, c: &RingCut, first: bool, hop_z: f64, arcs: &[OpenedArc]) -> Vec<Point2> {
+/// asked or none fits, and where the posted cuts opened the lane by the rule
+/// that `wall_arc_to` reads (`lane_open`): the arc then takes one stepdown
+/// off all along, though the stock at its high end stands more than a
+/// stepdown over the level.
+fn arc_lane(moves: &[Move], eng: &Engage, c: &RingCut, first: bool, hop_z: f64) -> Vec<Point2> {
     let p = eng.p;
     if band_arm(p, first, false) != Entry3D::Arc {
         return Vec::new(); // after another ring, only a transition Arc posts one
     }
-    let step = p.stepdown;
     let cut = c.lead.first().or(c.walk.first());
     match wall_arc_fit(eng, c.e2, c.z, wall_arc_top(p, &[c.z], 0, hop_z), cut) {
-        Ok(arc) if !arcs.iter().any(|o| o.z - c.z <= step + 1e-6 && o.covers_wall(c.e2, &arc, c.z, step)) => vec![c.e2, arc.start],
+        Ok(arc) if !lane_open(moves, &arc, c.e2, c.z, stock_ceiling(p), p.stepdown) => vec![c.e2, arc.start],
         _ => Vec::new(),
     }
 }
