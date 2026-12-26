@@ -93,7 +93,7 @@ fn the_refusal_states_a_depth_that_is_cut() {
     let path = thread_mill(&least).expect("the stated depth");
     assert!(helix_low(&least, &path) < 0.0);
     // 0.0015 mm of a 1.25 mm lead: the path is cut, and it says how little that is.
-    assert_eq!(path.notes, ["the thread at (10, 20) has less than 0.01 of one turn in its hole: one whole turn needs 1.563 mm of depth"]);
+    assert_eq!(path.notes, ["the thread at (10, 20) has less than 0.01 of one turn in its hole: one whole turn needs 1.563 mm of depth (read at the tool tip; the lowest tooth stands higher, so add its height over the tip)"]);
 }
 
 /// The note stands up to one whole turn and not past it, for holes and
@@ -136,12 +136,13 @@ fn a_thin_through_hole_states_the_part_of_a_turn_in_the_plate() {
     let mut plate = at_depth(&params(1, false, ThreadHand::Right, true), 0.3);
     plate.holes[0].through = true;
     let path = thread_mill(&plate).expect("one pitch of break-through");
-    assert_eq!(path.notes, ["the thread at (10, 20) has 0.20 of one turn in its hole: the hole is thinner than the 1.500 mm lead"]);
+    let says = |path: &Toolpath, text: &str| assert!(path.notes.len() == 1 && path.notes[0].starts_with(text), "{:?}", path.notes);
+    says(&path, "the thread at (10, 20) has 0.20 of one turn in its hole: the hole is thinner than the 1.500 mm lead (");
     // A plate of one lead with no break-through loses the climb of the lead-in.
     let mut bare = at_depth(&plate, 1.5);
     bare.through_run = Some(0.0);
     let path = thread_mill(&bare).expect("three quarters of a turn");
-    assert_eq!(path.notes, ["the thread at (10, 20) has 0.75 of one turn in its hole: one whole turn needs 1.875 mm of depth with its break-through"]);
+    says(&path, "the thread at (10, 20) has 0.75 of one turn in its hole: one whole turn needs 1.875 mm of depth with its break-through (");
     bare.through_run = None;
     assert!(thread_mill(&bare).expect("the default break-through").notes.is_empty());
 }

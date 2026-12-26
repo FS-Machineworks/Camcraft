@@ -15,6 +15,11 @@ use super::thread_mill::{ThreadHole, ThreadParams};
 /// [`short_note`] names that thread on each control.
 const LEAST_START: f64 = 0.001;
 
+/// What the stated depths are measured to. The ride is planned at the tip,
+/// and no tool record states how far over it the lowest tooth stands, so
+/// the thread on the wall is shorter by that height.
+const AT_TIP: &str = "read at the tool tip; the lowest tooth stands higher, so add its height over the tip";
+
 /// The axial travel of the lead arc of a pass on the centre circle `rho`:
 /// on a hole the semicircle from the axis, a quarter lead; beside a boss a
 /// quarter arc of the tool's own radius, at the helix's rate per unit of
@@ -74,7 +79,7 @@ pub(super) fn deep_enough(p: &ThreadParams, x: &ThreadHole) -> Result<(), GenErr
     Err(GenError::invalid_at(
         format!(
             "the thread at ({}, {}) is {depth:.3} mm deep{with_run}, and the lead-in arc of a thread with a {:.3} mm lead climbs {rise:.3} mm - \
-             no turn of it would be below the top of the {what}; a part of a turn needs at least {least:.3} mm{whole}",
+             no turn of it would be below the top of the {what}; a part of a turn needs at least {least:.3} mm{whole} ({AT_TIP})",
             x.xy.x,
             x.xy.y,
             p.lead()
@@ -107,5 +112,5 @@ pub(super) fn short_note(p: &ThreadParams) -> Option<String> {
         (false, false) => format!("{whole} of depth"),
     };
     let others = if short.len() > 1 { format!(" ({} threads here have less than one turn; this one has the least)", short.len()) } else { String::new() };
-    Some(format!("the thread at ({}, {}) has {part} of one turn in its {what}: {tail}{others}", x.xy.x, x.xy.y))
+    Some(format!("the thread at ({}, {}) has {part} of one turn in its {what}: {tail} ({AT_TIP}){others}", x.xy.x, x.xy.y))
 }

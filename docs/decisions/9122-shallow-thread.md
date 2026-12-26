@@ -18,6 +18,13 @@ depth, because no depth gives it a whole turn.
 **Why.** Such a thread posted a program that turns in air only. The operator
 got a hole without its thread, and no finding said so.
 
+**Read at the tool tip.** The planner puts each height at the tip, and so do
+the refusal and the note. The lowest tooth stands higher (half a pitch on a
+common multi-form mill), so the thread on the wall is shorter by that height,
+and a thread a little over one turn at the tip gets no note. No tool record
+states the height, so the two messages say it in words. A limit at the tooth
+needs that value on the tool first.
+
 **The 0.001 mm.** It is the last digit of a posted millimetre coordinate. A
 helix that starts less than that below the top can post as a helix on the top.
 An inch program has steps of 0.00254 mm, so there a thread at the least depth
