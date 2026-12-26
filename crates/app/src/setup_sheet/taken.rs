@@ -130,6 +130,9 @@ pub(super) fn render(world: &World, name: &str, out: &mut String) -> bool {
     let turn = setup_relative::transform_between(world, base, name);
     let mut block = turn.as_ref().ok().and_then(|t| room(world, base, *t));
     let own = *base == origin || same_block(world, base, &origin);
+    let beside: Vec<String> = beside.iter().filter(|(_, r)| (whole..here).contains(r)).map(|(op, _)| format!("'{op}'")).collect();
+    let copies = format!("what {} cuts at the other copies of a pattern folder", beside.join(", "));
+    let no_cut = if beside.is_empty() { "nothing is cut yet" } else { "no cut is counted" };
     let comes_in = match &way {
         _ if left_out.is_some() => {
             left_out.map(|(op, ..)| Err(format!("'{op}' cuts the block, and the simulation does not count that cut")))
@@ -147,7 +150,7 @@ pub(super) fn render(world: &World, name: &str, out: &mut String) -> bool {
                 Some(r)
             } else {
                 block = None;
-                Some(r.and(Err(format!("nothing is cut yet, and the simulation starts on the block of '{base}', not on the one of '{origin}'"))))
+                Some(r.and(Err(format!("{no_cut}, and the simulation starts on the block of '{base}', not on the one of '{origin}'"))))
             }
         }
     };
@@ -163,14 +166,18 @@ pub(super) fn render(world: &World, name: &str, out: &mut String) -> bool {
             if let Some(Err(why)) = no {
                 out.push_str(&format!("  incoming not known: {why}\n"));
             }
-            let Some(r) = block else { return true };
+            let Some(r) = block else {
+                if !beside.is_empty() {
+                    out.push_str(&format!("  not counted: {copies}\n"));
+                }
+                return true;
+            };
             size(r, out);
             out.push_str(&format!("  uncut    {}\n", ends(r)));
         }
     }
-    let beside: Vec<String> = beside.iter().filter(|(_, r)| (whole..here).contains(r)).map(|(op, _)| format!("'{op}'")).collect();
     if !beside.is_empty() {
-        out.push_str(&format!("  not in these numbers: what {} cuts at the other copies of a pattern folder\n", beside.join(", ")));
+        out.push_str(&format!("  not in these numbers: {copies}\n"));
     }
     if let Ok(turn) = turn {
         words(world, base, turn, out);

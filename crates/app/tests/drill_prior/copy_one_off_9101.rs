@@ -343,3 +343,27 @@ fn the_sheet_names_a_cut_of_copy_2_in_the_same_block() {
     let text = sheet(&job);
     assert!(text.contains(said) && text.contains("  incoming min") && text.contains("Y 40.000  Z 26.000"), "with a Face: {text}");
 }
+
+/// Setup2 has a higher block that the user set, so the sheet of Setup3 has no size at
+/// all. Copy 2 cuts the block of Setup1: the sheet names it, and never says that
+/// nothing is cut.
+#[test]
+fn a_sheet_with_no_size_names_the_cut_of_the_other_copies() {
+    let mut job = Job::new();
+    job.add("Slot1", "Mill", SrcRef::Stock, slot(-30.0, 10.0));
+    let row = PatternKind::Linear { dir: [1.0, 0.0, 0.0], count: 2, spacing: 60.0 };
+    let folder = job.folder(&row, &["Slot1"]);
+    job.history.execute(&job.world, CreateSetup::new(&job.world, Some("Setup2"), Some("Setup1")).expect("Setup2"));
+    job.history.execute(&job.world, ActivateSetup::new(&job.world, Some("Setup2")).expect("activate"));
+    let high = StockShape::Box { dx: 100.0, dy: 40.0, dz: 35.0 };
+    job.history.execute(&job.world, SetStock::new(&job.world, high, Default::default()).expect("stock"));
+    job.history.execute(&job.world, CreateSetup::new(&job.world, Some("Setup3"), Some("Setup2")).expect("Setup3"));
+    job.history.execute(&job.world, SetSetupStockSource::new(&job.world, "Setup3", StockSource::FromPrevious).expect("carry"));
+    let sheet = |job: &Job| setup_sheet::render(&job.world, Some("Setup3")).expect("sheet");
+    assert!(!sheet(&job).contains("other copies"), "each copy on: {}", sheet(&job));
+    job.copy_one(&folder, false);
+    let text = sheet(&job);
+    assert!(text.contains("incoming not known: no cut is counted, and the simulation starts on the block of 'Setup1'"), "{text}");
+    assert!(text.contains("  not counted: what 'Slot1' cuts at the other copies of a pattern folder"), "{text}");
+    assert!(!text.contains("nothing is cut") && !text.contains("these numbers"), "{text}");
+}

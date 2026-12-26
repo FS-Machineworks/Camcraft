@@ -276,3 +276,20 @@ fn a_member_with_copy_1_off_does_not_hide_the_clip_behind_its_setup() {
         assert_held(&world, "Setup2", "Setup1", "Setup5", "20 mm in +Z", &format!("copy 1 on: {on}"));
     }
 }
+
+/// #9101, the control: one more Face of Setup1 is in a folder with copy 1 off. The
+/// cuts in no folder bring the real block past the copy in both ways, so the job posts.
+#[test]
+fn a_member_with_copy_1_off_beside_the_real_cuts_holds_nothing() {
+    let cuts = |world: &World, h: &mut History| {
+        face_from(world, h, "Setup1", "Extra", 39.25, 80.0);
+        face_from(world, h, "Setup3", "Middle", 39.0, 80.0);
+    };
+    let (world, mut h) = turned_between(cuts, 38.5, 80.0);
+    let key = folder_of(&world, &mut h, "Extra");
+    h.execute(&world, SetPatternInstanceEnabled::new(&world, &key, 1, false).expect("copy 1"));
+    h.execute(&world, RegenerateProgram::new(&world));
+    assert!(held(&world).is_empty(), "{:?}", held(&world));
+    let posted = posting::post_setup_unwritten(&world);
+    assert!(posted.is_ok(), "the program is right for the block of 40: {:?}", posted.err());
+}
