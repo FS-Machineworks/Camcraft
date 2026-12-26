@@ -49,9 +49,15 @@ Read the rows in the order `NONE`, `REVIEW-ONLY`, `FULL`, `ONE-BUILD` and
 take the first whose condition is true. `free places` is:
 
 - on a host with a shared build queue: the most builds that can run less
-  the builds that run, from `buildq --status`. It is 0 while a build waits;
+  the builds that run, from `buildq --status`, but 1 or more while two
+  builds or fewer wait. It is 0 when more than two builds wait. A full
+  queue alone is thus no reason to refuse work: the build waits in the line;
 - on a host without one: the limit on local builds less the `cargo`
   processes whose parent is not `cargo` (section 1).
+
+A host with a shared build queue skips each `load` condition of the table:
+the queue itself holds the builds back. The budget and disk conditions are
+for the two kinds of host.
 
 | Level | Condition | You can take |
 |---|---|---|

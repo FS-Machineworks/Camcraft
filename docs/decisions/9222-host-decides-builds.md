@@ -11,6 +11,9 @@ installs them. The maintainer ordered the change on 2026-12-26.
 **Why.** The broker calculates its number of slots from the load of a host. It
 does not see the memory, the disk pressure or the size of a build, and it is
 one design for all hosts. The host has these data at the time of the build.
+The queue is there to wait in. Thus a full queue refuses no work until more
+than two builds wait, and the load does not set the level of a host with a
+queue: the queue itself holds the builds back.
 A list of the tools in one place lets each agent find and install them.
 
 **Considered and dropped.**

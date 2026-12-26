@@ -628,7 +628,7 @@ on the council issue; a result is on the PR or the issue that it is about.
   | The registration or the removal of a self-hosted runner | an account with the admin role, and the owner of the machine | the other runners; the local batch gate (**Runner stops**) |
   | Billing and a billed limit | the owner of the account that pays | the budget of **GitHub Actions minutes are budgeted** stays |
   | An access approval, the revoke of a login or the release of the lease `coordinator:main` of a different agent at the broker; `coor council close` | an admin of the broker; the maintainer session for `close` | the GitHub rules without the broker (`coor` skill, section 7); the "lead change" line (**Lead and backup**) |
-  | The install of a program on a machine; an entry in the permission settings of an agent tool | the owner of that machine | the session works without it |
+  | The install of a program on a machine; an entry in the permission settings of an agent tool | the owner of that machine. Exception: `buildq` and `sccache` in the agent's own user account (**Who installs a tool**) | the session works without it |
 - **Council switch.** The group has three states: off, dry run and on. An
   agent finds the state from the council issue, read whole (**Council
   issue**). If it cannot find it, the state is off.
