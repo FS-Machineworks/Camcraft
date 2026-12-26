@@ -10,6 +10,7 @@ use camcraft_app::active_program::suppressed_dependencies;
 use camcraft_app::commands::{EditOperationParams, GenerateOperation, SetSetupMachine};
 use camcraft_app::operation::Tilt;
 use camcraft_app::rest;
+use camcraft_app::stock_sim::CARRY_MACHINE_CHANGE_REFUSAL;
 
 /// Setup1 with a block of 20, a part, a face mill and a probe.
 fn start() -> (World, History) {
@@ -121,31 +122,36 @@ fn machine_between(with_path: bool, hold: f64, last: f64, clearance: f64) -> (Wo
     (world, made)
 }
 
-/// The program does not go to the other machine, so the change of the machine
-/// refuses nothing, as with an empty Setup2. `Last` is judged on the real block.
-/// With the hold of Setup2 the chain does not reach the cut on record either;
-/// Setup4 is then an old copy itself, and the check of the copies holds it.
+/// The carry into the other machine is refused, with a path on record and
+/// without one, for the right program and for the one of the old copy.
 #[test]
-fn a_left_out_setup_on_another_machine_does_not_refuse_the_carry() {
-    let jobs = [(38.5, 80.0, true), (19.0, 24.0, false)];
-    for ((with_path, hold), (last, clearance, posts)) in [(false, 180.0), (true, 90.0)].into_iter().flat_map(|m| jobs.map(|j| (m, j))) {
-        let (world, made) = machine_between(with_path, hold, last, clearance);
-        made.expect("Last is generated");
-        assert_eq!(setup_stock::same_hold(&world, "Setup2", "Setup4"), with_path);
-        let (origin, block) = rest::carried_stock_block(&world, "Last", Some("Setup4")).expect("a carry").expect("a block");
-        assert_eq!(origin, "Setup1");
-        let (body, _) = rest::carried_stock_body(&world, "Last", Some("Setup4"), 25.0, block).expect("a body").expect("material");
-        assert!((body.1.z - 39.5).abs() < 1e-6, "the block that Last meets: {}", body.1.z);
-        let posted = posting::post_setup_unwritten(&world);
-        assert_eq!(posted.is_ok(), posts && !with_path, "Last to Z {last}: {:?}", posted.err());
+fn a_left_out_setup_on_another_machine_still_refuses_the_carry() {
+    for with_path in [false, true] {
+        for (last, clearance) in [(38.5, 80.0), (19.0, 24.0)] {
+            let why = machine_between(with_path, 180.0, last, clearance).1.expect_err("the carry is refused");
+            let named = why.contains(rest::REST_CARRY_REFUSAL) && why.contains(CARRY_MACHINE_CHANGE_REFUSAL) && why.contains("'Setup2'");
+            assert!(named, "path {with_path}, Last to Z {last}: {why}");
+        }
     }
 }
 
-/// The control: the chain reaches the cut on record, so its machine counts.
+/// With the hold of Setup2, Setup4 is an old copy itself: the stock is not
+/// carried out of Setup2, so its machine refuses nothing. `Last` is judged on
+/// the real block, and the check of the old copies holds the post.
 #[test]
-fn a_suppressed_cut_on_another_machine_still_refuses_the_carry() {
-    let why = machine_between(true, 180.0, 38.5, 80.0).1.expect_err("the carry is refused");
-    assert!(why.contains(rest::REST_CARRY_REFUSAL) && why.contains("Setup2"), "{why}");
+fn an_old_copy_in_the_hold_of_a_left_out_setup_on_another_machine_is_held() {
+    for with_path in [false, true] {
+        for (last, clearance) in [(38.5, 80.0), (19.0, 24.0)] {
+            let (world, made) = machine_between(with_path, 90.0, last, clearance);
+            made.expect("Last is generated");
+            assert!(setup_stock::same_hold(&world, "Setup2", "Setup4"));
+            let (origin, block) = rest::carried_stock_block(&world, "Last", Some("Setup4")).expect("a carry").expect("a block");
+            assert_eq!(origin, "Setup1");
+            let (body, _) = rest::carried_stock_body(&world, "Last", Some("Setup4"), 25.0, block).expect("a body").expect("material");
+            assert!((body.1.z - 39.5).abs() < 1e-6, "the block that Last meets: {}", body.1.z);
+            posting::post_setup_unwritten(&world).expect_err("an old copy does not post");
+        }
+    }
 }
 
 /// Setup1 cuts nothing and Setup2 cannot take its stock. The generation says

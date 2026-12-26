@@ -17,6 +17,9 @@
 //!   with one is refused.
 //! - **An operation of the sim that has no credit here** (an undercut head) is
 //!   a step in both.
+//! - **A refusal is not passed.** The chain first asks each boundary with every
+//!   operation as a stop. A carry that is refused there, for example into a
+//!   left-out setup on a different machine, refuses the chain.
 //!
 //! Provenance: our own design; the steps are the ones of the program sim.
 
@@ -27,13 +30,17 @@ use crate::rest::ahead::{ahead_of, all_ahead};
 
 /// The program ahead of `name`, one segment for each setup that the stock
 /// passes; the last one is the consumer's. A setup with no operation has an
-/// empty segment.
-pub(super) fn segments_of(world: &World, name: &str, setup: Option<&str>, with_moves: bool) -> Vec<Segment> {
-    let ahead = all_ahead(world, name, with_moves).into_iter().filter(|a| a.step || a.cut).collect();
-    passed(world, ahead, crate::setup::effective(world, setup))
+/// empty segment. Each operation is a stop, also one that the sim leaves out.
+pub(super) fn all_segments(world: &World, name: &str, setup: Option<&str>, with_moves: bool) -> Vec<Segment> {
+    passed(world, all_ahead(world, name, with_moves), crate::setup::effective(world, setup))
 }
 
-/// [`segments_of`] for the operations `ahead`, in program order.
+/// The operations of `segments` that are a step of the sim or have a cut on record.
+pub(super) fn steps_of(segments: Vec<Segment>) -> Vec<Ahead> {
+    segments.into_iter().flat_map(|s| s.ops).filter(|a| a.step || a.cut).collect()
+}
+
+/// [`all_segments`] for the operations `ahead`, in program order.
 pub(super) fn passed(world: &World, ahead: Vec<Ahead>, consumer: Option<String>) -> Vec<Segment> {
     let mut segments: Vec<Segment> = Vec::new();
     for a in ahead {

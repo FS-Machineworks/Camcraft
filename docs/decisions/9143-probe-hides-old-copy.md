@@ -21,13 +21,13 @@ clip, and judged the next operation on its own old copy of 20 mm. The program
 was posted with no message. A tilted operation behind a suppressed cut on the
 old copy was posted in the same way, because the hold of #110 left it out.
 
-**A refusal that goes away.** A setup on a different machine that the chain goes
-past no longer refuses the carry. The program does not go to that machine, and
-an empty setup there gave this answer before. The next operation is judged on
-the real block: the right program posts, and the one for the old copy is
-refused. A suppressed operation with a cut on record still refuses the carry
-while the chain reaches its cut. A last setup that is an old copy itself is held
-by the check of the old copies, as before.
+**No refusal goes away.** The chain first asks each boundary with every
+operation as a stop, as before. A carry that is refused there still refuses the
+generation, also when the simulation leaves out all operations of that setup.
+The usual case is a left-out setup on a different machine. An empty setup there
+does not refuse, as before. To lift this refusal is a separate issue. A last
+setup that is an old copy itself is held by the check of the old copies, as
+before.
 
 **A refusal that keeps its reason.** When no operation before cuts and the
 setup cannot take the stock, generation is refused with the reason of the carry
@@ -42,8 +42,9 @@ and the names of the setups. This is also so after an empty first setup.
 - To leave out only the probe: a suppressed operation gives the same result.
 - To leave out each suppressed operation: the hold of #110 reads its cut in
   the chain.
-- To keep the refusal for the different machine: it would then depend on a
-  probe that is not in the simulation.
+- To lift the refusal for the different machine in this change: the program does
+  not go to that machine, so the lift can be correct. But a repair of a silent
+  post must not also permit a program that was refused before.
 
 **Saved projects.** The stamp has the digest of this chain. An operation behind
 a setup that cuts nothing reads Stale one time when its chain is another one
