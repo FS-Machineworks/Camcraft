@@ -55,6 +55,19 @@ fn stock_that_only_stock_top_states_leaves_the_second_helix_within_one_stepdown(
     assert_none(faults);
 }
 
+/// Two more readings of the issue at helix radius 3: 3.600 and 3.000 mm.
+#[test]
+fn smaller_stepdowns_leave_the_second_helix_within_one_stepdown() {
+    let mut faults = Vec::new();
+    for (step, top) in [(3.0, 3.0), (2.5, 2.0)] {
+        let mut p = helix(step, 2.0, 3.0);
+        p.links.approach.stock_top = Some(top);
+        let t = contour(&square(20.0), &p).expect("the readings of the review of #9152");
+        faults.extend(fault(&t, &p, top).map(|w| format!("step {step}, stock +{top}: {w}")));
+    }
+    assert_none(faults);
+}
+
 /// The top of the stock is stated: the first descent is longer, but one turn
 /// of 7 or 8 mm can still come before two turns of 4.5 mm.
 #[test]
