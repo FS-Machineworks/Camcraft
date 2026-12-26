@@ -115,7 +115,7 @@ down. Design points:
   those footprints, and the hole's acquit reads the staged holes only.
   But the Zigzag rows end 0.01 mm short of the wall, so the wall pass's
   dive at its start stands on a sliver of at most 0.0142 mm that no row
-  reached (`FEED_RIM_MARGIN` in `thin_stock.rs` exempts it - tank-jay
+  reached (`FEED_RIM_MARGIN` in `thin_stock.rs` exempts it - the pre-check
   measured 0.040 mm2 of it, all beyond R - 0.02, in the test world). A
   rim descent into real standing stock is still refused: the job of
   #7469 stands 3.60 mm2 at this margin and is refused at the same place.
@@ -134,7 +134,7 @@ a_tool_that_is_not_centre_cutting_plunges_down_a_drilled_hole_and_posts`):
 the Zigzag Pocket with the proved hole posts end to end - the hole's
 acquit stands the centre descents down, and the rim descents find only
 the planner's sliver, which `FEED_RIM_MARGIN` exempts. This test is also
-the pin tank-jay asked for: with the rim margin removed it goes red
+the pin the pre-check asked for: with the rim margin removed it goes red
 again (measured: 27 of 27 Zigzag pockets refused).
 
 Mutation row (the whole-stock read is really read): with `thin_stock.rs`'
@@ -154,7 +154,7 @@ centre) and the programs post
 The draft head had changed these three tests to expect a refusal, on the
 reading that the rim descents go "straight down into standing stock";
 that stock is the planner's 0.014 mm sliver, and the refusal was false
-(tank-jay, comment 8084526389). With `FEED_RIM_MARGIN` the three tests
+(the pre-check, comment 8084526389). With `FEED_RIM_MARGIN` the three tests
 are back to their base state and post, and the issue's job - a real
 plunge into standing stock - is refused as before.
 
@@ -201,7 +201,7 @@ in the tree before the push, each fail-closed:
   and no Drill stand behind either job, so neither new acquittal can
   fire on them.
 
-**Pre-push blocker repair (ORDER 188191; tank-jay's measured pre-check,
+**Pre-push blocker repair (ORDER 188191; the measured pre-check,
 comment 8084526389).** The whole-stock feed read convicted the planner's
 own wall hand-off sliver: a Zigzag Pocket's rows end 0.01 mm short of the
 wall, the wall pass dives 0.0141 mm from the row's end, and at
@@ -219,8 +219,8 @@ jobs that main posts. The repair, taken as measured:
   `not_centre_cutting.rs`, one in `typed.rs`): the restored
   `a_tool_that_is_not_centre_cutting_plunges_down_a_drilled_hole_and_posts`
   is the pin that a Zigzag Pocket with a proved hole posts; with the
-  margin removed it goes red again (measured both ways by tank-jay).
-- **A second tool diameter in the pin is not covered** (tank-jay's
+  margin removed it goes red again (measured both ways by the pre-check).
+- **A second tool diameter in the pin is not covered** (the pre-check's
   suggestion): the predrilled world's drills are DR-0400/DR-0600, and a
   Ø6 non-CC mill needs a wider proved hole than the world has. The CLI
   fixture covers the Ø8 refusal direction. Recorded here, not taken.
@@ -261,7 +261,7 @@ tree before the second push, each one fail-closed:
   carried stock stages nothing and every conviction stands as on `main`.
   **The cost is named in the changelog line and the PR body** (ORDER
   189415): on a carried stock, a plunge down a hole that the SAME setup
-  drilled is refused. The gate was option 1 of tank-jay's three
+  drilled is refused. The gate was option 1 of the review pre-read's three
   (comment 8086185116): fail closed now, and the follow-up issue (filed
   with this PR) carries option 2 - the proof reads only same-setup
   drills (`ahead_of` filters same-setup), so a later change can relax
@@ -278,8 +278,9 @@ tree before the second push, each one fail-closed:
   `MissedZone`, threaded through `prior_reread.rs`): a dive or a proved
   hole whose own footprint (`MissedZone::blocks`, the rapid's disc)
   touches the missed zone keeps its conviction - the zone keeps `main`'s
-  stricter reading. A plunge into a flange in a hole drilled ahead is
-  therefore refused as on `main` (ORDER 189415 pin). Three new pins:
+  disc and its verdict on the zone. A plunge into a flange in a hole
+  drilled ahead is therefore refused (ORDER 189415 pin; the pin keeps
+  its historical name). Three new pins:
   `reach_laws thin_stock the_missed_zone_keeps_main_s_disc_and_a_disc_away_from_it_stays_clean`
   (the zone read and the prism read, both directions),
   `prior_center_cut_tests a_dive_standing_on_the_missed_zone_keeps_its_conviction`,
@@ -293,8 +294,8 @@ tree before the second push, each one fail-closed:
   and the CLI fixture (`non_cc_plunge_7469`) follow the new text.
 - **The shape statement is the measured one** (ORDER 189415 correction
   of ORDER 189089 item 4): round Zigzag pockets DO post (4 of 4
-  measured); turned squares and triangles are often refused. tank-jay's
-  rows (comment 8086185116) are the evidence: 0 unsafe jobs; all 17
+  measured); turned squares and triangles are often refused. The review
+  pre-read's rows (comment 8086185116) are the evidence: 0 unsafe jobs; all 17
   post-repair refusals are Zigzag; Waterline 0 refused. The PR body
   carries this statement, not a claim that all pockets refuse.
 
@@ -302,8 +303,8 @@ tree before the second push, each one fail-closed:
 review's blocker (a Zigzag Pocket on carried stock with a Drill ahead
 staging its holes) was built as a world fixture
 (`carried_predrilled_pocket.rs`, DR-0900 drill + EM-0800-4FL - the very
-tool of #7469; m3-agy's proposed EM-0400-4FL does not exist in the
-catalog). Two measurements killed it:
+tool of #7469; the EM-0400-4FL of an earlier pre-read does not exist
+in the catalog). Two measurements killed it:
 
 - The reseat does fire - the entry lands at (30.00, 31.01), inside the
   proved hole - but the Zigzag entry descent is **lateral** (one move
@@ -317,9 +318,51 @@ catalog). Two measurements killed it:
   strict gate would be a no-op for it.
 
 The world test cannot exercise the gate, so it was removed with its
-`files_c.rs` registration instead of pinning nothing. tank-jay's
-measured rows (comment 8086185116) stay the carried-stock evidence, and
+`files_c.rs` registration instead of pinning nothing. The review
+pre-read's measured rows (comment 8086185116) stay the carried-stock
+evidence, and
 the strict gate is held by the unit pins above plus the fail-closed
-reading itself. The deviation from m3-agy's proposal (the catalog has no
-EM-0400-4FL; the built fixture used DR-0900 + EM-0800-4FL) is recorded
-here so the removal reads as measured, not skipped.
+reading itself. The deviation from that earlier pre-read's proposal (the
+catalog has no EM-0400-4FL; the built fixture used DR-0900 + EM-0800-4FL)
+is recorded here so the removal reads as measured, not skipped.
+
+**The last push before the gate (ORDER 190622; the pre-read of comment
+8088071786).** Two items, and nothing else:
+
+- **The agent ids are replaced by roles and comment references** (rule
+  **No agent ids in documents**): the rim-sliver pin's doc comment in
+  `thin_stock.rs` and the eleven occurrences in this file now name the
+  pre-check (comment 8084526389), the review pre-read (comment
+  8086185116) or an earlier pre-read. No agent id remains in a
+  repository file of this branch.
+- **`acquit_center_cut_by_prior` reads `m.arc.is_none()`**: a full-turn
+  helix ends at the XY it started from, so its endpoints read as an axial
+  descent; the acquittal did not re-read it. The plunge law convicts
+  straight descents only, so an arc move keeps its conviction. Measured
+  first, per the order: the new pin
+  `a_full_turn_arc_keeps_its_conviction` (a plunge whose second move is
+  a full-turn arc, tip Z 16 over the pocket floor Z 15 that an earlier
+  op cleared, tool_r 2.0) was RED without the guard - `left: []`, the
+  arc was acquitted today - and GREEN with it (7 passed / 0 failed).
+- **The heavy step restarts on the new head** (ORDER 190622): the run on
+  e1e486c was stopped when this push moved the head.
+
+Dropped by "Nothing else" (ORDER 190622): the raw G-code verification
+text of `nc_sim/entry.rs:67` (a note of the pre-read, outside this
+issue's scope) and the entry-branch text of `plunge_text.rs` (the author
+reply of comment 8087818079: the branch sentence is entry-specific, the
+same message names all three remedies in `warning_text.rs`, and the text
+syncs with #9201; the head does not move for it).
+
+**The text repair of the zone refusal (ORDER 190821; the probe of
+comment 8088438460).** The probe measured what the zone's touch alone
+does not ask: whether metal stands above the tip. Over a column edge
+with a low flange below the tip, `main` finds no metal and posts, while
+this head keeps the conviction and refuses. The coordinator's answer:
+no code change - the strict answer stays, and the comments and this
+file say the truth: the plunge is refused although `main` posts it. The
+block reads the zone's touch alone; the probe's metal-above-the-tip
+read is not taken here and is added to the follow-up issue (#9201). The
+pin's name keeps its historical wording
+(`a_plunge_into_a_flange_in_a_hole_drilled_ahead_is_refused_as_on_main`);
+its comment carries the accurate text.

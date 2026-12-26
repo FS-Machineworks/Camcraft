@@ -112,12 +112,36 @@ fn a_center_cut_conviction_off_the_grid_or_past_the_end_stands() {
 }
 
 #[test]
+fn a_full_turn_arc_keeps_its_conviction() {
+    // #7469 review: a full-turn helix ends at the XY it started from,
+    // so its endpoints read as an axial descent. The plunge law convicts
+    // straight descents only; an arc move is not that shape, and the
+    // acquittal does not re-read it.
+    let mut p = feed_dive(35.0, 16.0);
+    if let Some(m) = p.moves.get_mut(1) {
+        *m = Move::new(
+            MoveKind::Plunge,
+            Point3::new(2.0, 0.0, 35.0),
+            Point3::new(2.0, 0.0, 16.0),
+            Some(80.0),
+        )
+        .with_arc(Point2::new(0.0, 0.0), true);
+    }
+    let mut w = vec![Warning::CenterCutPlunge { at: 1 }];
+    acquit_center_cut_by_prior(&p, &Columns::of_grid(&pocketed()), 2.0, 1e-3, None, &mut w);
+    assert_eq!(w, vec![Warning::CenterCutPlunge { at: 1 }], "an arc move is not the plunge law's shape");
+}
+
+#[test]
 fn a_dive_standing_on_the_missed_zone_keeps_its_conviction() {
     // #7469 review: the acquittals are the prism footprint's alone - a
-    // dive whose disc stands on the missed zone is never acquitted, and
-    // is refused as on main, even where the earlier op cleared everything
-    // under it. The same dive the `None`-zone call above acquits stands
-    // here, because the zone covers its centre.
+    // dive whose disc stands on the missed zone is never acquitted, even
+    // where the earlier op cleared everything under it. The block reads
+    // the zone's touch alone, not metal above the tip, so the refusal is
+    // stricter than main (a low flange below the tip is refused although
+    // main posts it); the strict answer stays. The same dive the
+    // `None`-zone call above acquits stands here, because the zone
+    // covers its centre.
     let region = match Loop::new(vec![
         Point2::new(-5.0, -5.0),
         Point2::new(5.0, -5.0),

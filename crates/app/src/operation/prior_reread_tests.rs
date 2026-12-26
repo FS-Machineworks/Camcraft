@@ -154,7 +154,10 @@ fn a_plunge_into_a_flange_in_a_hole_drilled_ahead_is_refused_as_on_main() {
     // hole drilled ahead in a flange: the missed zone (#5681) reaches
     // the plunge's disc, so the proved-hole proof does not stand the
     // conviction down - the same plunge the zone-free call above acquits
-    // is refused here, as on main.
+    // is refused here. The block reads the zone's touch alone, not
+    // metal above the tip, so the refusal is stricter than main: a low
+    // flange below the tip is refused although main posts it, and the
+    // strict answer stays.
     let hole = (crate::geo2d::Point2::new(0.0, 0.0), 5.0);
     let region = block_region();
     let zone = verify::MissedZone { region: &region, disc: 1.0 };

@@ -189,7 +189,7 @@ fn a_face_mill_plunge_into_air_is_clean() {
     assert!(judged(beside, false, true).is_empty(), "no stock stands under the disc at (35, 35)");
 }
 
-/// #7469 pre-check (tank-jay's measured reading): the planner's wall
+/// #7469 pre-check (comment 8084526389): the planner's wall
 /// hand-off leaves a sliver at the rim of the wall pass's dive disc, and
 /// the feed descent's rim margin (`FEED_RIM_MARGIN`, 0.02 mm) keeps it
 /// clear. A D4 (R2) mill, gouge_tol 0.01: the rapid read reaches

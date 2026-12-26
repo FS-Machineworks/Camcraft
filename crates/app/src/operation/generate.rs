@@ -4979,9 +4979,11 @@ fn run_job_arms(job: GenJob) -> Result<(Toolpath, Vec<Warning>), GenError> {
             // #1091, #5448: a dive or a band law (c4) held under the stock's highest point, re-read under the tool and the band.
             super::stock_top_law::acquit_both(&path, &ctx, &material, judged_stock.filter(|_| stock_fidelity_known), super::stock_top_law::kerf_stock(judged_stock, &src, &material.facets).filter(|_| stock_fidelity_known), &mut warns);
             // #7469 review: the acquittals are the prism footprint's
-            // alone - the missed zone (#5681) keeps main's disc and its
-            // verdict, so a plunge down there (a flange in a hole
-            // drilled ahead included) is refused as on main.
+            // alone - the missed zone (#5681) keeps main's disc. The
+            // block reads the zone's touch alone, not metal above the
+            // tip, so a plunge down there (a flange in a hole drilled
+            // ahead included) is refused although main posts it when no
+            // metal stands above the tip; the strict answer stays.
             let missed_zone = thin_missed.as_ref().map(|region| verify::MissedZone { region, disc: ctx.tool.radius - ctx.tightened(ctx.gouge_tol) });
             // The program ahead cut too (#96 review): a convicted dive, feed plunge and steep entry (#5447) are re-read on the
             // sure prior grid (#6260). The verifier re-reads law (c)'s own reach warnings before joining the laws above.

@@ -13,8 +13,12 @@ use crate::stock_sim::Columns;
 /// #7469 review: the missed zone (#5681) keeps main's disc and its
 /// conviction - the rim margin and the acquittals are the prism
 /// footprint's alone. A descent whose disc stands on the zone is never
-/// acquitted here: it is refused as on `main` (a flange in a hole
-/// drilled ahead included).
+/// acquitted here (a flange in a hole drilled ahead included): the
+/// block reads the zone's touch alone, not metal above the tip, so the
+/// refusal is stricter than `main` - a low flange below the tip, where
+/// `main` finds no metal and posts, is refused as well. The strict
+/// answer stays; the follow-up issue carries the metal-above-the-tip
+/// read.
 #[derive(Clone, Copy, Debug)]
 pub struct MissedZone<'a> {
     /// The stock's silhouette less its sliced footprint.
@@ -51,13 +55,20 @@ impl MissedZone<'_> {
 /// (#7236), and this finding holds the post, so its conviction stands
 /// there as the rapid law's does. A dive whose disc stands on the
 /// missed zone ([`MissedZone`]) is never acquitted (#7469 review): the
-/// zone keeps main's verdict.
+/// zone keeps main's disc; its refusal is stricter than `main` where
+/// no metal stands above the tip. An arc move is not the plunge law's
+/// shape: a full-turn helix ends at the XY it started from, so the
+/// acquittal does not re-read it (#7469 review).
 pub fn acquit_center_cut_by_prior(path: &Toolpath, prior: &Columns<'_>, tool_r: f64, z_tol: f64, zone: Option<MissedZone<'_>>, warns: &mut Vec<Warning>) {
     warns.retain(|w| {
         let Warning::CenterCutPlunge { at } = *w else { return true };
         let Some(m) = path.moves.get(at) else { return true };
         let (dx, dy) = (m.to.x - m.from.x, m.to.y - m.from.y);
+        // The arc check: a full-turn helix ends at the XY it started
+        // from, so its endpoints read as an axial descent; the plunge
+        // law convicts straight descents only (#7469 review).
         let feed_descent = m.kind != MoveKind::Rapid
+            && m.arc.is_none()
             && dx * dx + dy * dy <= z_tol * z_tol
             && m.to.z < m.from.z - z_tol;
         if !feed_descent {

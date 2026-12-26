@@ -64,8 +64,10 @@ pub(super) fn acquit_dives(path: &Toolpath, prior: &mut PriorCell, tool_r: f64, 
 /// staging on the sure grid). Empty list: nothing stands down. A dive
 /// whose disc stands on the missed zone ([`verify::MissedZone`]) keeps
 /// its conviction (#7469 review): the acquittals are the prism
-/// footprint's alone, so a flange in a hole drilled ahead is refused
-/// as on `main`.
+/// footprint's alone. The block reads the zone's touch alone, not
+/// metal above the tip, so a flange in a hole drilled ahead is refused
+/// although `main` posts it when no metal stands above the tip; the
+/// strict answer stays.
 pub(super) fn acquit_plunges_in_proved_holes(path: &Toolpath, holes: &[(Point2, f64)], zone: Option<verify::MissedZone<'_>>, warns: &mut Vec<Warning>) {
     if holes.is_empty() {
         return;
