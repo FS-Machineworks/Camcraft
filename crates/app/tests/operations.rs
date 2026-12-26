@@ -84,6 +84,8 @@ mod thread_bore_mouth;
 mod rotary_flow_exit;
 #[path = "operations/contour_dive_stock.rs"]
 mod contour_dive_stock;
+#[path = "operations/contour_helix_floor.rs"]
+mod contour_helix_floor;
 #[path = "operations/contour_dive_carried.rs"]
 mod contour_dive_carried;
 #[path = "operations/carried_stock_depths.rs"]
