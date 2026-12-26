@@ -149,6 +149,8 @@ pub mod nc_sim;
 pub mod program_entry;
 // #3012: pattern folders - linear and grid copies of member operations.
 pub mod pattern_folder;
+// #8984: one shown name for each row of the operation list.
+pub mod row_names;
 pub use camcraft_motion::plasma;
 // #1883: the waterjet profile and the 2D sheet kernel it shares.
 pub use camcraft_motion::{sheet, waterjet};
