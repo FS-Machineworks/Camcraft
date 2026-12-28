@@ -2,40 +2,29 @@
 //! chains only, so an outline that is open or lost does not count: a hole inside it reads as an
 //! outer boundary. This module says for which chains that can be so.
 //!
-//! A chain is inside when, from most of its points, the broken pieces cover more than half of all
-//! directions. That holds for each outline round the point that one straight line would close: the
-//! line itself covers less than a half turn. A dimension line beside the chain covers less.
+//! The rule is: refuse when not sure (#9675, #9642).
 //!
-//! Two crossed centre lines can cover more. So a chain that reads as inside is read again without
-//! the marks on it (`marks`), and it is unsure only when it still reads as inside.
+//! 1. Pieces that go straight on over a common end are one stroke (`stroke`).
+//! 2. A stroke is harmless only with a proof that it is a mark (`marks`).
+//! 3. Each other stroke can be a side of a broken outline. An outline does not cross a closed chain,
+//!    so a stroke counts in each region that it passes: directly inside of one closed chain, or
+//!    outside of all.
+//! 4. A closed chain that can lie inside an outline of the strokes of its region is unsure (`reach`).
+//! 5. A chain in an unsure chain is unsure, because its nesting counts the same loops.
 //!
-//! - A chain with no closed loop round it counts all the broken pieces of the drawing together, so
-//!   an outline that is open in many places is found.
-//! - A chain that has a closed loop round it counts one broken outline at a time: pieces whose ends
-//!   stand near each other (`outline`), and sides whose open corners are short beside the sides
-//!   (`far`, #9675). The bend lines of a good sheet thus do not make its holes unsure.
-//!
-//! An outline that lost a whole piece can cover less than a half turn. So a chain that does not read
-//! as inside is also read against each outline at its size before the loss (`lost`, #9642).
-//!
-//! Provenance: our own reading of the angle that a segment subtends at a point (plane geometry,
-//! textbook material); no vendor material.
+//! Provenance: our own reading of our own sketch chains (plane geometry: textbook material); no
+//! vendor material.
 
-use super::curve::{cross, dist, dot, sub};
-use super::far::far_outlines;
-use super::lost::wholes;
-use super::marks::Ring;
+use super::curve::dist;
+use super::marks::marks;
 use super::outline::{Outline, outlines};
+use super::reach::Region;
+use super::ring::{Ring, along};
+use super::stroke::{Stroke, steps, strokes};
 use super::{Budget, ChainError, ChainId, SketchChains, WORK_LIMIT};
 use crate::drawing::LayeredEntity as LayeredPrimitive;
 use crate::geo2d::Point2;
-use std::collections::BTreeMap;
-use std::f64::consts::{PI, TAU};
-
-/// The points of a chain that are read.
-const POINTS: usize = 8;
-/// The steps that one drawing may read, all points together.
-const STEP_LIMIT: u64 = 50_000_000;
+use std::collections::{BTreeMap, BTreeSet};
 
 /// The closed chains of a drawing whose nesting is not sure, because a broken outline can stand
 /// round them.
@@ -112,150 +101,135 @@ fn read(
 ) -> Result<BTreeMap<ChainId, Broken>, ChainError> {
     let outlines = outlines(primitives, chains, tol)?;
     let mut out = BTreeMap::new();
-    // The widest outline gives the name when all of them together stand round a chain.
-    let Some(widest) = outlines.iter().max_by(|p, q| p.size().total_cmp(&q.size())) else {
-        return Ok(out);
-    };
-    let mut all = Outline::new(widest.name.clone());
-    for piece in outlines.iter().flat_map(|outline| &outline.pieces.all) {
-        all.add(piece);
-    }
-    let mut budget = Budget(STEP_LIMIT);
     let mut work = Budget(WORK_LIMIT);
-    // For a chain that has a closed loop round it: each outline, then the sides far from each other.
-    let mut one_by_one = outlines;
-    let far = far_outlines(&one_by_one, chains, tol, &mut work)?;
-    one_by_one.extend(far);
-    // The marks of all parts, read when the first chain asks for them.
-    let mut of_parts: Option<Vec<bool>> = None;
+    let strokes = strokes(&outlines, tol, &mut work)?;
     let rings: Vec<Ring> = chains.closed.iter().map(Ring::of).collect();
+    let marks = marks(&strokes, &rings, tol, &mut work)?;
+    // The strokes of each region: `None` is the region outside of all closed chains.
+    let mut of_region: BTreeMap<Option<usize>, Vec<Stroke>> = BTreeMap::new();
+    let left = strokes.iter().zip(&marks).filter(|(_, mark)| !**mark);
+    for (stroke, _) in left {
+        for region in regions(stroke, &rings, tol, &mut work)? {
+            of_region.entry(region).or_default().push(*stroke);
+        }
+    }
+    if of_region.is_empty() {
+        return Ok(out);
+    }
     let number: BTreeMap<ChainId, usize> = (chains.closed.iter().map(|c| c.id)).zip(0..).collect();
-    let wholes = wholes(&one_by_one, tol, &mut work)?;
-    for (at, (chain, ring)) in chains.closed.iter().zip(&rings).enumerate() {
-        let has_loop = chain.nesting.as_ref().is_ok_and(|n| n.depth > 0);
-        let round = if has_loop {
-            &one_by_one[..]
-        } else {
-            std::slice::from_ref(&all)
-        };
-        work.spend(round.len())?;
-        for outline in round {
-            if !outline.is_round(ring, &[], &mut budget)? {
-                continue;
+    let mut in_region: BTreeMap<Option<usize>, Vec<usize>> = BTreeMap::new();
+    for (i, chain) in chains.closed.iter().enumerate() {
+        let Ok(nesting) = &chain.nesting else {
+            // It crosses another chain, so it can stand in each region.
+            for &region in of_region.keys().filter(|region| **region != Some(i)) {
+                in_region.entry(region).or_default().push(i);
             }
-            let mut marks = outline.pieces.marks_on(ring, &mut work)?;
-            if has_loop {
-                // Alone, the lines of one centre mark go round nothing.
-                if outline.pieces.is_star(tol) {
-                    continue;
-                }
-            } else {
-                // The parts beside this one have their own marks.
-                let parts = match of_parts.take() {
-                    Some(parts) => parts,
-                    None => marks_of_parts(&all, chains, &mut work)?,
-                };
-                for (mark, part) in marks.iter_mut().zip(&parts) {
-                    *mark |= part;
-                }
-                of_parts = Some(parts);
-            }
-            if outline.is_round(ring, &marks, &mut budget)? {
-                out.insert(chain.id, outline.name.clone());
-                break;
-            }
-        }
-        if out.contains_key(&chain.id) {
             continue;
+        };
+        let parent = nesting.parent.and_then(|id| number.get(&id).copied());
+        in_region.entry(parent).or_default().push(i);
+    }
+    for (region, strokes) in of_region {
+        let Some(inside) = in_region.get(&region) else {
+            continue;
+        };
+        let region = Region::of(&strokes, tol, &mut work)?;
+        let widest = widest(&region, &outlines);
+        for &i in inside {
+            let (Some(chain), Some(ring)) = (chains.closed.get(i), rings.get(i)) else {
+                continue;
+            };
+            let Some(one) = region.round(ring, tol, &mut work)? else {
+                continue;
+            };
+            // The widest outline gives the name when all of them together stand round a chain.
+            if let Some(outline) = one.or(widest).and_then(|of| outlines.get(of)) {
+                out.insert(chain.id, outline.name.clone());
+            }
         }
-        let parent = chain.nesting.as_ref().ok().and_then(|n| n.parent);
-        let parent = parent.and_then(|id| number.get(&id).copied());
-        work.spend(wholes.len())?;
-        for whole in &wholes {
-            if whole.is_round(at, parent, &rings, tol, &mut work)? {
-                out.insert(chain.id, whole.name().clone());
+    }
+    take_all_inside(chains, &number, &mut out, &mut work)?;
+    Ok(out)
+}
+
+/// The number of the widest outline of the region; the first one when two are equal.
+fn widest(region: &Region, outlines: &[Outline]) -> Option<usize> {
+    let size = |of: usize| outlines.get(of).map_or(0.0, Outline::size);
+    region
+        .outlines()
+        .collect::<BTreeSet<_>>()
+        .into_iter()
+        .reduce(|p, q| if size(q) > size(p) { q } else { p })
+}
+
+/// Adds each chain that stands in an unsure one.
+fn take_all_inside(
+    chains: &SketchChains,
+    number: &BTreeMap<ChainId, usize>,
+    out: &mut BTreeMap<ChainId, Broken>,
+    work: &mut Budget,
+) -> Result<(), ChainError> {
+    let parent = |i: usize| {
+        let nesting = chains.closed.get(i)?.nesting.as_ref().ok()?;
+        number.get(&nesting.parent?).copied()
+    };
+    let mut more = Vec::new();
+    for (i, chain) in chains.closed.iter().enumerate() {
+        let depth = chain.nesting.as_ref().map_or(0, |nesting| nesting.depth);
+        let mut at = parent(i);
+        // Each step goes one loop out, so there are at most `depth` steps.
+        for _ in 0..depth {
+            work.spend(1)?;
+            let Some(round) = at.and_then(|j| chains.closed.get(j)) else {
+                break;
+            };
+            if let Some(broken) = out.get(&round.id) {
+                more.push((chain.id, broken.clone()));
                 break;
             }
+            at = at.and_then(parent);
         }
     }
-    Ok(out)
+    for (id, broken) in more {
+        out.entry(id).or_insert(broken);
+    }
+    Ok(())
 }
 
-/// For each piece of `all`: whether it is a mark of a part, that is a closed chain with no loop
-/// round it. No such chain stands inside another one, so these pieces are round none of them.
-fn marks_of_parts(
-    all: &Outline,
-    chains: &SketchChains,
+/// The regions that `stroke` passes, each as the innermost closed chain round it. A part that runs
+/// on the rim of a chain counts outside of the chain: inside, it is a side of the chain itself.
+fn regions(
+    stroke: &Stroke,
+    rings: &[Ring],
+    tol: f64,
     work: &mut Budget,
-) -> Result<Vec<bool>, ChainError> {
-    let mut out = vec![false; all.pieces.all.len()];
-    for chain in &chains.closed {
-        if chain.nesting.as_ref().is_ok_and(|n| n.depth == 0) {
-            all.pieces.add_marks_of(&Ring::of(chain), &mut out, work)?;
+) -> Result<BTreeSet<Option<usize>>, ChainError> {
+    let bounds = stroke.piece.bounds();
+    work.spend(rings.len())?;
+    let near: Vec<(usize, &Ring)> = (rings.iter().enumerate())
+        .filter(|(_, ring)| ring.meets(bounds, tol))
+        .collect();
+    let corners: usize = near.iter().map(|(_, ring)| ring.pts.len()).sum();
+    let mut out = BTreeSet::new();
+    for (a, b) in steps(&stroke.piece) {
+        work.spend(corners)?;
+        let mut parts: Vec<f64> = near.iter().flat_map(|(_, ring)| ring.cuts(a, b)).collect();
+        parts.extend([0.0, 1.0]);
+        parts.sort_by(f64::total_cmp);
+        for w in parts.windows(2) {
+            let &[from, to] = w else { continue };
+            // A rest of the length of the tolerance is a rounding at the rim.
+            if (to - from) * dist(a, b) <= tol {
+                continue;
+            }
+            work.spend(corners.saturating_mul(2))?;
+            let middle = along(a, b, 0.5 * (from + to));
+            let round = near
+                .iter()
+                .filter(|(_, ring)| ring.contains(middle) && !ring.is_near(middle, tol));
+            let innermost = round.min_by(|(_, p), (_, q)| p.size().total_cmp(&q.size()));
+            out.insert(innermost.map(|&(i, _)| i));
         }
     }
     Ok(out)
-}
-
-impl Outline {
-    /// Whether `ring` stands inside this outline: most of its points do. A point between an arc
-    /// and its straight step can read wrong, so one point does not decide. The pieces with
-    /// `marks` do not count; an empty list counts all.
-    fn is_round(
-        &self,
-        ring: &Ring,
-        marks: &[bool],
-        budget: &mut Budget,
-    ) -> Result<bool, ChainError> {
-        // A point outside the box sees it within a half turn.
-        let beside = self.lo.x >= ring.hi.x
-            || self.hi.x <= ring.lo.x
-            || self.lo.y >= ring.hi.y
-            || self.hi.y <= ring.lo.y;
-        if beside {
-            return Ok(false);
-        }
-        let every = ring.pts.len().div_ceil(POINTS).max(1);
-        let (mut inside, mut read) = (0usize, 0usize);
-        for &p in ring.pts.iter().step_by(every) {
-            read += 1;
-            let boxed = self.lo.x < p.x && p.x < self.hi.x && self.lo.y < p.y && p.y < self.hi.y;
-            if boxed {
-                budget.spend(self.pieces.steps.len())?;
-                inside += usize::from(self.covers_half(p, marks));
-            }
-        }
-        Ok(2 * inside > read)
-    }
-
-    /// Whether the outline covers more than half of the directions from `p`.
-    fn covers_half(&self, p: Point2, marks: &[bool]) -> bool {
-        let steps = &self.pieces.steps;
-        let mut covered: Vec<(f64, f64)> = Vec::with_capacity(steps.len() + 1);
-        for &(piece, a, b) in steps {
-            if marks.get(piece).copied().unwrap_or(false) {
-                continue;
-            }
-            let (u, v) = (sub(a, p), sub(b, p));
-            // A step through the point itself has no side: it covers nothing.
-            if cross(u, v).abs() <= 1e-6 * dist(a, b) {
-                continue;
-            }
-            let turn = cross(u, v).atan2(dot(u, v));
-            let first = if turn < 0.0 { v } else { u };
-            let from = first.y.atan2(first.x).rem_euclid(TAU);
-            let to = from + turn.abs();
-            covered.push((from, to.min(TAU)));
-            if to > TAU {
-                covered.push((0.0, to - TAU));
-            }
-        }
-        covered.sort_by(|p, q| p.0.total_cmp(&q.0));
-        let (mut sum, mut end) = (0.0, 0.0f64);
-        for (from, to) in covered {
-            sum += (to - from.max(end)).max(0.0);
-            end = end.max(to);
-        }
-        sum > PI + 1e-9
-    }
 }

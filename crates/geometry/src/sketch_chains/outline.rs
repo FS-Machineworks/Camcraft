@@ -1,24 +1,20 @@
 //! The broken outlines of a drawing (#9580): its open chains and its lost pieces, in sets whose ends
-//! meet or stand near each other, each as straight steps.
+//! meet or stand near each other.
 //!
-//! Provenance: our own reading of our own sketch chains; the steps along an arc are textbook plane
-//! geometry; no vendor material.
+//! Provenance: our own reading of our own sketch chains (disjoint sets over near ends: textbook
+//! material); no vendor material.
 
 use super::connect::{Sets, clusters};
-use super::curve::{Piece, Shape, dist};
+use super::curve::{Piece, dist};
 use super::faults::place;
-use super::marks::Pieces;
 use super::surround::Broken;
 use super::{Budget, ChainError, SketchChains, WORK_LIMIT};
 use crate::drawing::LayeredEntity as LayeredPrimitive;
 use crate::geo2d::Point2;
 use std::collections::BTreeMap;
-use std::f64::consts::{PI, TAU};
 
 /// Free ends that stand within this distance (mm) belong to one broken outline.
 pub(super) const LINK: f64 = 1.0;
-/// The largest turn of one straight step along an arc.
-const STEP: f64 = PI / 18.0;
 
 /// The broken outlines of the drawing: its open chains and its lost pieces, in sets whose ends
 /// meet or stand near each other.
@@ -92,45 +88,35 @@ pub(super) fn outlines(
         join(&mut ends.iter().filter_map(|&end| Some(free.get(end / 2)?.0)));
     }
 
-    let mut ends_of: Vec<Vec<Point2>> = vec![Vec::new(); parts.len()];
-    for &(part, end) in &free {
-        if let Some(ends) = ends_of.get_mut(part) {
-            ends.push(end.a);
-        }
-    }
     // The first part of a set names it.
     let mut out: BTreeMap<usize, Outline> = BTreeMap::new();
-    for (i, ((name, pieces), ends)) in parts.into_iter().zip(ends_of).enumerate() {
+    for (i, (name, pieces)) in parts.into_iter().enumerate() {
         let outline = out
             .entry(sets.find(i))
             .or_insert_with(|| Outline::new(name));
         for piece in &pieces {
             outline.add(piece);
         }
-        outline.free.extend(ends);
     }
     Ok(out.into_values().collect())
 }
 
-/// One broken outline as straight steps, with its box.
+/// One broken outline, with its box.
 pub(super) struct Outline {
     pub name: Broken,
-    pub pieces: Pieces,
-    pub lo: Point2,
-    pub hi: Point2,
-    /// Its ends that meet no other piece.
-    pub free: Vec<Point2>,
+    pub pieces: Vec<Piece>,
+    lo: Point2,
+    hi: Point2,
 }
 
 impl Outline {
-    pub fn new(name: Broken) -> Outline {
+    fn new(name: Broken) -> Outline {
         let (lo, hi) = (name.at, name.at);
         Outline {
             name,
-            pieces: Pieces::default(),
+            pieces: Vec::new(),
             lo,
             hi,
-            free: Vec::new(),
         }
     }
 
@@ -139,35 +125,10 @@ impl Outline {
         dist(self.lo, self.hi)
     }
 
-    pub fn add(&mut self, piece: &Piece) {
+    fn add(&mut self, piece: &Piece) {
         let (lo, hi) = piece.bounds();
         self.lo = Point2::new(self.lo.x.min(lo.x), self.lo.y.min(lo.y));
         self.hi = Point2::new(self.hi.x.max(hi.x), self.hi.y.max(hi.y));
-        let number = self.pieces.all.len();
-        self.pieces.all.push(*piece);
-        let steps = &mut self.pieces.steps;
-        let (center, radius, start, sweep) = match piece.shape {
-            Shape::Line => {
-                steps.push((number, piece.a, piece.b));
-                return;
-            }
-            Shape::Arc {
-                center,
-                radius,
-                start,
-                sweep,
-            } => (center, radius, start, sweep),
-            Shape::Circle { center, radius } => (center, radius, 0.0, TAU),
-        };
-        // A sweep is at most a turn, so this is at most 37 steps.
-        let n = (sweep.abs() / STEP).ceil().clamp(1.0, 37.0) as usize;
-        let on = |k: usize| {
-            let angle = start + sweep * (k as f64 / n as f64);
-            Point2::new(
-                center.x + radius * angle.cos(),
-                center.y + radius * angle.sin(),
-            )
-        };
-        steps.extend((0..n).map(|k| (number, on(k), on(k + 1))));
+        self.pieces.push(*piece);
     }
 }

@@ -14,6 +14,11 @@ mod surround_far;
 // #9642: broken outlines that lost a whole piece.
 #[path = "sketch_chains/surround_lost.rs"]
 mod surround_lost;
+// #9675, #9642: the answer is the same for each form of a drawing.
+#[path = "sketch_chains/surround_forms.rs"]
+mod surround_forms;
+#[path = "sketch_chains/surround_same.rs"]
+mod surround_same;
 
 use camcraft_geometry::drawing::{Entity2D as Primitive, Unit, Units};
 use camcraft_geometry::geo2d::Point2;

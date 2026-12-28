@@ -1,66 +1,111 @@
-## #9675, #9642 - More broken outlines give no Auto side
+## #9675, #9642 - An open piece is a side unless it has a proof that it is a mark
 
-**What was decided.** `unsure_roles` finds four more kinds of broken outline.
-Each new rule only adds refusals: a chain that was unsure stays unsure.
+**What was decided.** `unsure_roles` refuses when it is not sure. The first
+version of this repair looked for reasons to refuse, so each drawing that it did
+not know was "sure". The coordinator turned the rule round
+(https://github.com/NeoTech/Camcraft/pull/9707#issuecomment-8160553938).
 
-- **Corners that are open wide (#9675, drawing 1).** In a good plate, two broken
-  pieces are one outline when their free ends stand within half of the size of
-  the smaller piece. Before, the limit was 1 mm. These pieces are left out: a
-  line across a part whose ends stand on the rim (a bend line), the centre line
-  of a part, and a centre mark that is drawn from its middle.
-- **A centre mark has like lines on the two sides of its middle (#9675,
-  drawing 2).** Two sides that meet in a corner are no centre mark.
-- **A circle on a side takes the side not away (#9675, drawing 3).** A line
-  through the middle of a part is the centre line of the part only when a
-  second line of the same mark crosses it there, or when no other piece ends
-  within its length. A line that ends near the rim can have parallel lines
-  beside it (a row of slots).
-- **An outline that lost a whole piece (#9642).** Arcs of one circle, a quarter
-  turn or more, are read as the full circle. An outline that turns a half turn
-  or less is read with its copy, turned by a half turn about the middle between
-  its outer free ends: a half arc makes the circle, two sides make the
-  rectangle. An outline that turns more is read with the corner in which its two
-  last sides meet. A closed chain that is fully inside the convex hull of these
-  points is unsure.
-- **An outline goes round only what it can enclose.** A line that is drawn in a
-  part goes round nothing outside of the part. A line that is drawn outside of
-  a loop goes round a hole in the loop only when it goes round the loop too.
-- A Laser Profile with picks that is now refused gets one more entry in its
-  stamp, as the other cuts do. Its old program reads Stale and does not post.
+1. Lines that go straight on over a common end are one line, and arcs of one
+   circle that meet are one arc. A side in two halves reads as one side.
+2. An open piece is harmless only with a proof from this closed list:
+   - a centre mark: two lines of one length that cross at a right angle in the
+     middle of both;
+   - a bend line: its two ends stand within 1 mm of the rim of one closed chain,
+     and its middle is inside of this chain and more than 1 mm from the rim;
+   - the centre line of one closed chain: it goes through the middle of the
+     chain, and goes past the rim by the same length on its two sides, at most
+     half of its length in the chain;
+   - a speck: linked pieces of less than 2 mm in all, with no other open piece
+     within three times this length.
 
-**Why.** In each of these drawings a hole or an island was cut on the wrong side
-without a word.
+   Two proofs hold for one chain only: a line along the rim of the chain, and a
+   dimension whose two extension lines are in line with the two outer sides of
+   the chain.
+3. Each other open piece can be a side. The size of a gap decides nothing. A
+   closed chain is unsure when one of these is true:
+   - more than half of its rim is in the convex hull of all such pieces;
+   - it is fully inside these pieces when a lost piece is put back: the circle of
+     an arc, the half turn of an open half, the corner where two sides meet;
+   - it stands straight out from a side of a run that is open wide, at any
+     distance;
+   - it is between the two lines on which an arc of a half turn or less goes on.
+
+   Pieces that are all on one straight line are no outline, because a line has no
+   inside.
+4. An outline does not cross a closed chain. So only the pieces that are directly
+   in the same closed chain count for a chain in it.
+5. A chain in an unsure chain is unsure.
+
+A Laser Profile with picks that is now refused gets one more entry in its stamp,
+as the other cuts do. Its old program reads Stale and does not post.
+
+**Why.** In each drawing of the two issues, of the review and of the pre-read, a
+hole or an island was cut on the wrong side without a word.
+
+**The two proofs that are more than the examples of the order.** Tests of good
+drawings that exist need them.
+
+- The speck: `a_sheet_with_many_holes_and_lines_is_read_fast` has 5000 text
+  strokes of 1.8 mm between 2000 holes, and all holes must stay sure.
+- The line along the rim and the dimension:
+  `lines_along_the_sides_of_a_part_are_no_outline_round_it`,
+  `a_part_with_two_sides_drawn_again_is_sure` and `a_part_with_dimensions_is_sure`.
 
 **Considered and dropped.**
 
-- No Auto side at all while the profile has an open chain (issue #9642). Each
-  good drawing with a centre line or a bend line would then be refused.
-- All broken pieces inside one loop read together. Bend lines that do not reach
-  the rim would then make the holes of a good sheet unsure.
-- The closed line itself in place of the convex hull. With more than two free
-  ends, the order of the pieces is not known.
-- The half turn for each outline. The copy of a nearly closed outline stands
-  beside it, and a good part there would be refused.
+- A repair of each of the six drawings of the review alone. The next drawing
+  that the rules do not know would be cut on the wrong side again.
+- A single loose line refuses each chain straight out from it. Eleven tests of
+  good drawings in `crates/app/tests/` have a hole or a part beside one open line
+  (`plate_dxf` in `contour_dxf_sketch.rs` is one), and they must keep their Auto
+  side. An outline of which only one straight side is left has the same geometry,
+  so no proof can tell the two apart.
+- The angle that the pieces cover, seen from the chain. It depends on the gaps.
+  The convex hull contains each chain that this angle finds.
+- No Auto side at all while the drawing has an open piece without a proof. The
+  tests for a good hole beside a broken window, and for a good part beside a
+  broken outline, need their Auto side.
 
-**What it changes for the user.** These good drawings are refused more. The
-way out is an explicit side.
+**What it changes for the user.** These good drawings are refused. The way out is
+an explicit side, or a drawing without the lines.
 
-- A pitch circle that is drawn as many short arcs, with a bore in it.
-- A centre mark of two lines in the form of an L, with a hole between them.
-- Bend lines on four sides that stop more than 1 mm before the rim.
-- Parts beside an L-shaped mark for the corner of the sheet.
-- A dimension between two holes that is drawn as lines inside the part, with a
-  third hole between the two.
-- A part, or a hole, fully inside the circle of an open arc of a quarter turn or
-  more, for example the arc of an angle dimension.
+- A bolt pattern whose holes share their centre lines: the holes, and a bore
+  between them.
+- A centre mark whose two lines have different lengths and go far past the rim, a
+  mark in the form of an L, and a mark with three lines.
+- A centre line that is longer on one side, or that goes through a chain that is
+  not symmetric.
+- Bend lines that stop more than 1 mm before the rim, or that a cutout breaks.
+- Two or more loose lines in one closed chain, or outside of all: each part and
+  each hole straight out from one of them. Examples are dimension lines without
+  their extension lines, leaders and cut lines that are not along a side. One
+  loose line alone refuses nothing.
+- A dimension that is wider or narrower than the part, or that measures over two
+  or more parts, and a dimension inside a part.
+- Dimensions at two or more parts: a part between them.
+- An open slit or an engraving in lines longer than 2 mm in a plate: the holes
+  between the lines and straight out from them.
+- A part or a hole in the circle of an open arc or in front of it, for example the
+  arc of an angle dimension or a pitch circle in short arcs.
+- A good part beside a broken outline that has wide open corners or lost sides,
+  when the part stands straight out from a side.
 
-**Known limit.** These holes still read as an outside:
+**Known limit.** A hole still reads as an outside in these drawings of #9642:
 
-- the pieces that are left have wide gaps, and cover half of the directions or
-  less, for example a plate of 100 x 60 that lost its fillets of radius 25;
-- one straight side, or an arc of less than a quarter turn, is all that is left;
-- the lost half was larger than the half that is left.
+- one straight side is all that is left of the outline;
+- half of the sides of the outline or more are lost, and the hole is not straight
+  out from a side that is left and not in the opening between them. Examples are
+  a hexagon of which two sides are left, and an L-shaped plate of which
+  only the two sides of its inner corner are left;
+- one side and pieces far from the hole are left, and the side reads as a mark: a circle
+  stands in its middle and the side goes past it by its radius or less, or a mark
+  of the same length crosses it there, or its two ends stand on the rim of a plate;
+- the three sides of a tab are all that is left, and a pocket below the tab is
+  exactly as wide as the tab: the tab reads as a dimension of the pocket;
+- only pieces of less than 2 mm are left, each one alone;
+- the outline is lost in full.
 
-**Cost to change later.** Small. The rules are in `far.rs`, `lost.rs` and
-`marks.rs` of `sketch_chains`, and the tests in `surround_far.rs` and
+**Cost to change later.** Small. The proofs are in `marks.rs` and `reach.rs` of
+`sketch_chains`, the reading in `reach.rs` and `lost.rs`, and the tests in
+`surround_same.rs`, `surround_forms.rs`, `surround_far.rs` and
 `surround_lost.rs`.

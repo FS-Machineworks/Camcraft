@@ -19,7 +19,6 @@ pub use clearance::ChainClearance;
 mod connect;
 mod crossing;
 mod curve;
-mod far;
 mod faults;
 mod identity;
 mod intersect;
@@ -27,7 +26,10 @@ mod lost;
 mod marks;
 mod nesting;
 mod outline;
+mod reach;
+mod ring;
 mod sample;
+mod stroke;
 mod surround;
 mod types;
 

@@ -50,7 +50,7 @@ fn circles_on_sides(gap: f64, circles: usize) -> String {
 #[test]
 fn a_ring_in_an_outline_that_reads_as_a_good_one_refuses_its_auto_side() {
     let mut broken = vec![("triangle".to_owned(), triangle(false))];
-    broken.extend([0.4, 0.8, 2.0, 5.0, 8.0].map(|gap| (format!("corners-{gap}"), open_corners(gap))));
+    broken.extend([0.4, 0.8, 2.0, 5.0, 8.0, 12.0, 16.0, 20.0].map(|gap| (format!("corners-{gap}"), open_corners(gap))));
     for gap in [5.0, 10.0, 16.0, 20.0] {
         broken.extend((0..3).map(|n| (format!("fillets-{gap}-{n}"), circles_on_sides(gap, n))));
     }
@@ -59,6 +59,22 @@ fn a_ring_in_an_outline_that_reads_as_a_good_one_refuses_its_auto_side() {
             let tag = format!("9675-{kind}-{tag}");
             let made = cut(&tag, dxf, |_| (layer("ring"), params.clone()));
             refuses(&tag, made, &["cannot determine inside vs outside automatically", "broken outline on layer 'window'"]);
+        }
+    }
+}
+
+/// Review 6534833692 of #9707: the centre line of the plate goes through the circles on its sides.
+/// The hole was cut 2 mm too large.
+#[test]
+fn a_hole_in_a_plate_with_its_centre_line_and_circles_on_its_sides_refuses() {
+    for (gap, circles) in [(16.0, 1), (20.0, 2)] {
+        let on: String = [[50.0, 0.0, 6.0], [50.0, 60.0, 6.0]][..circles].iter().map(|&c| circle("side", c)).collect();
+        let marks = lines("marks", &[[50.0, -10.0, 50.0, 70.0]]);
+        let dxf = drawing(&(sides("window", [0.0, 0.0, 100.0, 60.0], gap) + &on + &marks + &circle("ring", [50.0, 30.0, 8.0])));
+        for (kind, params) in [("contour", stock_contour_params()), ("chamfer", chamfer())] {
+            let tag = format!("9707-{kind}-{gap}");
+            let made = cut(&tag, &dxf, |_| (layer("ring"), params));
+            refuses(&tag, made, &["cannot determine inside vs outside automatically", "broken outline on layer"]);
         }
     }
 }
