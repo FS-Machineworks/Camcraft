@@ -27,6 +27,7 @@ impl StockUi {
             fit_margin: self.fit_margin,
             fit_per_side: self.fit_per_side,
             fit_sides: self.fit_sides,
+            fit_of: self.fit_of.take(),
             ..Self::default()
         };
     }
@@ -71,7 +72,19 @@ impl State {
     /// size mode: a box around the parts reads "Around the model", each other
     /// stock "Fixed size". After that the mode is the user's, and so is one
     /// field for four different sides (the page says them) until they change.
+    /// The room of another setup or document goes first (#9717): a stock
+    /// without a room to read has the start values, not the numbers typed there.
     pub(super) fn sync_stock_room(&mut self, setup: Option<&str>, stock_name: &str) {
+        let of = Some((self.history.identity(), stock_name.to_owned()));
+        if self.stock_ui.fit_of != of {
+            // The first sync has no owner yet: what was typed before it stays.
+            if self.stock_ui.fit_of.is_some() {
+                let start = StockUi::default();
+                self.stock_ui.fit_sides = start.fit_sides;
+                self.stock_ui.fit_margin = start.fit_margin;
+            }
+            self.stock_ui.fit_of = of;
+        }
         let sides = camcraft_app::stock_fit::sides(&self.world, setup);
         if let Some(sides) = sides {
             let first = self.stock_ui.fit_read.as_ref().is_none_or(|(id, name)| *id != self.history.identity() || name != stock_name);
@@ -82,8 +95,8 @@ impl State {
             }
         } else if !self.stock_ui.fit_per_side {
             // This stock has no sides of its own, and the page shows one field
-            // for the four: the sides that another setup left in the draft
-            // are not used.
+            // for the four: the different sides that its box had before are
+            // not used.
             let side = self.stock_ui.fit_sides[0];
             self.stock_ui.fit_sides[..4].fill(side);
         }

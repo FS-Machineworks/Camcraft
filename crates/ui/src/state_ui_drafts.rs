@@ -51,6 +51,9 @@ pub struct StockUi {
     pub(crate) edit: Option<StockEdit>,
     /// The stock that `fixed` and `fit_sides` were read from.
     pub(crate) fit_read: Option<(u64, String)>,
+    /// #9717: the document and the stock name that `fit_sides` and
+    /// `fit_margin` belong to, also while that stock is not made yet.
+    pub(crate) fit_of: Option<(u64, String)>,
 }
 
 impl Default for StockUi {
@@ -78,6 +81,7 @@ impl Default for StockUi {
             mirrored: false,
             edit: None,
             fit_read: None,
+            fit_of: None,
         }
     }
 }
