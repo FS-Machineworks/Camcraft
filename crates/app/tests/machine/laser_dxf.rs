@@ -293,6 +293,24 @@ fn a_picked_ring_in_a_broken_outline_is_refused() {
     }
 }
 
+/// #9675: the same for a window whose four corners are open by more than the link distance.
+#[test]
+fn a_picked_ring_in_a_window_with_open_corners_is_refused() {
+    for g in [0.8, 2.0, 3.0] {
+        let (lo, hi) = (10.0 + g, 30.0 - g);
+        let window: String =
+            [[(lo, 10.0), (hi, 10.0)], [(30.0, lo), (30.0, hi)], [(hi, 30.0), (lo, 30.0)], [(10.0, hi), (10.0, lo)]].iter().map(|s| path_of(s)).collect();
+        let (world, mut h) = dxf_doc(&(window + &square(15.0, 25.0).replace("cut", "island")));
+        let why = cut_picks(&world, &mut h, vec![layer("cut"), layer("island")]).expect_err("an island in an open window");
+        assert!(why.contains("cannot determine inside vs outside automatically") && why.contains("layer 'edge'"), "{g}: {why}");
+    }
+    // #9642: two sides that lost the other two.
+    let half = path_of(&[(30.0, 10.0), (10.0, 10.0), (10.0, 30.0)]);
+    let (world, mut h) = dxf_doc(&(half + &square(15.0, 25.0).replace("cut", "island")));
+    let why = cut_picks(&world, &mut h, vec![layer("cut"), layer("island")]).expect_err("an island in half a window");
+    assert!(why.contains("cannot determine inside vs outside automatically") && why.contains("layer 'edge'"), "{why}");
+}
+
 /// The Geometry tab says what the picks are, or why they are refused.
 #[test]
 fn the_picks_have_an_account_and_a_preview() {

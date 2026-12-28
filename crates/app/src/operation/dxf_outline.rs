@@ -186,6 +186,8 @@ fn has_unsure_side(world: &World, src: &SrcRef, params: &OpParams) -> bool {
         OpParams::PlasmaProfile(op) => &op.chain_overrides,
         OpParams::Contour { side: Side::Auto, chain_overrides, .. } => chain_overrides,
         OpParams::Chamfer2D { side: Side::Auto, .. } => &[],
+        // #9675: a laser reads the side of each picked ring (`laser_sketch`).
+        OpParams::LaserProfile(_) if matches!(src, SrcRef::Selection(_)) => &[],
         _ => return false,
     };
     let any = |name: &String| crate::sketch::find(world, name).is_some_and(|(_, s)| !s.data.unsure_roles().is_empty());
@@ -341,5 +343,10 @@ mod tests {
             h.finish()
         };
         assert_eq!(digest(&stated), DefaultHasher::new().finish(), "no entry at all");
+        // #9675: a laser reads the side of a picked ring, and refuses it. Its old program must read Stale.
+        let laser = seed_params(OpType::LaserProfile.ordinal());
+        assert!(has_unsure_side(&world, &src, &laser), "the picked hole of a laser cut");
+        assert_ne!(digest(&laser), DefaultHasher::new().finish());
+        assert!(!has_unsure_side(&world, &SrcRef::Entity("ring".into()), &laser), "a whole drawing has no picked ring");
     }
 }

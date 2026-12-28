@@ -8,6 +8,12 @@ mod faults;
 // #9580: the closed chains inside a broken outline.
 #[path = "sketch_chains/surround.rs"]
 mod surround;
+// #9675: broken outlines with wide open corners, lost sides and circles on a side.
+#[path = "sketch_chains/surround_far.rs"]
+mod surround_far;
+// #9642: broken outlines that lost a whole piece.
+#[path = "sketch_chains/surround_lost.rs"]
+mod surround_lost;
 
 use camcraft_geometry::drawing::{Entity2D as Primitive, Unit, Units};
 use camcraft_geometry::geo2d::Point2;

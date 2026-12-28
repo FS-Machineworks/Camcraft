@@ -9,7 +9,7 @@ use camcraft_geometry::sketch_chains::{ChainOptions, Unsure, chain, unsure_roles
 const TOL: f64 = 0.01;
 
 /// The layers of the closed chains that are not sure, sorted.
-fn unsure(input: &[LayeredPrimitive]) -> Vec<String> {
+pub(super) fn unsure(input: &[LayeredPrimitive]) -> Vec<String> {
     let chains = chain(input, ChainOptions::default()).unwrap();
     let roles = unsure_roles(input, &chains, TOL);
     let mut out: Vec<String> = chains
@@ -22,7 +22,7 @@ fn unsure(input: &[LayeredPrimitive]) -> Vec<String> {
     out
 }
 
-fn path(layer: &str, pts: &[(f64, f64)]) -> Vec<LayeredPrimitive> {
+pub(super) fn path(layer: &str, pts: &[(f64, f64)]) -> Vec<LayeredPrimitive> {
     pts.windows(2)
         .map(|w| line(layer, w[0].0, w[0].1, w[1].0, w[1].1))
         .collect()
@@ -42,7 +42,7 @@ fn plate(gap: f64) -> Vec<LayeredPrimitive> {
     )
 }
 
-fn with(
+pub(super) fn with(
     mut input: Vec<LayeredPrimitive>,
     more: impl IntoIterator<Item = LayeredPrimitive>,
 ) -> Vec<LayeredPrimitive> {
@@ -55,7 +55,7 @@ fn hole(x: f64, y: f64) -> LayeredPrimitive {
 }
 
 /// `input` turned by `angle` about the origin, and moved.
-fn turned(input: &[LayeredPrimitive], angle: f64) -> Vec<LayeredPrimitive> {
+pub(super) fn turned(input: &[LayeredPrimitive], angle: f64) -> Vec<LayeredPrimitive> {
     let (s, c) = angle.sin_cos();
     let at = |q: camcraft_geometry::geo2d::Point2| {
         p(c * q.x - s * q.y + 300.0, s * q.x + c * q.y - 200.0)
@@ -235,7 +235,7 @@ fn the_reading_does_not_depend_on_the_direction_of_the_drawing() {
 }
 
 /// Two centre lines that cross at (`x`, `y`) and go `half` to each side.
-fn cross(x: f64, y: f64, half: f64) -> Vec<LayeredPrimitive> {
+pub(super) fn cross(x: f64, y: f64, half: f64) -> Vec<LayeredPrimitive> {
     vec![
         line("marks", x - half, y, x + half, y),
         line("marks", x, y - half, x, y + half),
@@ -340,7 +340,8 @@ fn a_hole_over_a_corner_of_a_broken_outline_is_unsure() {
     assert_eq!(unsure(&input), ["hole"]);
 }
 
-/// Inside a good frame, the free ends within 1 mm make one broken outline.
+/// Inside a good frame, sides with open corners make one broken outline (#9675: also when the free
+/// ends stand more than 1 mm apart).
 #[test]
 fn pieces_with_near_ends_are_one_outline_in_a_good_frame() {
     // Each side stops `gap` before each corner, so two free ends stand 1.41 `gap` apart.
@@ -353,9 +354,12 @@ fn pieces_with_near_ends_are_one_outline_in_a_good_frame() {
             line("window", 20.0, hi, 20.0, lo),
         ]
     };
-    for (gap, says) in [(0.6, vec!["island"]), (0.8, vec![])] {
-        let input = with(with(plate(0.0), window(gap)), [circle("island", 40.0, 40.0, 5.0)]);
-        assert_eq!(unsure(&input), says, "gap {gap}");
+    for gap in [0.6, 0.8] {
+        let input = with(
+            with(plate(0.0), window(gap)),
+            [circle("island", 40.0, 40.0, 5.0)],
+        );
+        assert_eq!(unsure(&input), ["island"], "gap {gap}");
     }
 }
 

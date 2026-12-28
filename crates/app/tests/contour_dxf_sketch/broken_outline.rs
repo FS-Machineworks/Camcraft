@@ -60,7 +60,7 @@ fn broken() -> [(&'static str, String); 4] {
 }
 
 /// The tip stands 0.6 mm off the edge, so the radius of the ride shows its side.
-fn chamfer() -> OpParams {
+pub(super) fn chamfer() -> OpParams {
     let mut params = operation::seed_params(OpType::Chamfer2D.ordinal());
     if let OpParams::Chamfer2D { width, minimum_cone_radius, clearance_z, top_z, tolerance, .. } = &mut params {
         *width = 0.5;
@@ -76,7 +76,7 @@ fn whole() -> SrcRef {
     SrcRef::Entity("plate".into())
 }
 
-fn layer(name: &str) -> SrcRef {
+pub(super) fn layer(name: &str) -> SrcRef {
     SrcRef::Selection(vec![GeoSel { entity: "plate".into(), feature: FeatureSel::SketchLayer(name.into()) }])
 }
 
@@ -104,7 +104,7 @@ fn sheet(tag: &str, dxf: &str) -> (PathBuf, World, History) {
 }
 
 /// What an operation makes of `dxf`; `of` gives its source and its parameters.
-fn cut(tag: &str, dxf: &str, of: impl FnOnce(&World) -> (SrcRef, OpParams)) -> Result<Toolpath, String> {
+pub(super) fn cut(tag: &str, dxf: &str, of: impl FnOnce(&World) -> (SrcRef, OpParams)) -> Result<Toolpath, String> {
     let (dir, world, mut h) = sheet(tag, dxf);
     let (src, params) = of(&world);
     let tool = if matches!(params, OpParams::Chamfer2D { .. }) { CONE } else { TOOL };
@@ -121,7 +121,7 @@ fn radius(path: &Toolpath) -> f64 {
     arcs.map(|m| (m.to.x - 50.0).hypot(m.to.y - 30.0)).fold(0.0, f64::max)
 }
 
-fn refuses(tag: &str, made: Result<Toolpath, String>, says: &[&str]) {
+pub(super) fn refuses(tag: &str, made: Result<Toolpath, String>, says: &[&str]) {
     match made {
         Ok(path) => panic!("{tag}: generates {} moves, round the hole at radius {:.3}", path.moves.len(), radius(&path)),
         Err(why) => says.iter().for_each(|text| assert!(why.contains(text), "{tag}: '{text}' is not in: {why}")),

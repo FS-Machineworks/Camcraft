@@ -234,6 +234,30 @@ fn a_picked_hole_in_a_broken_outline_refuses_and_names_the_way_out() {
     assert!(both.is_err(), "the run and the hole: {both:?}");
 }
 
+/// #9675: the hole of `HOLE` in three broken outlines that read as good ones: a window with wide
+/// open corners in a good plate, a window that lost one side, and a plate that lost its fillets and
+/// has a circle on a side.
+#[test]
+fn a_ring_in_an_outline_that_reads_as_a_good_one_refuses() {
+    let sides = |[x, y, u, v]: [f64; 4], g: f64| lines(&[[x + g, y, u - g, y], [u, y + g, u, v - g], [u - g, v, x + g, v], [x, v - g, x, y + g]]);
+    let plate = sides([-0.5, -0.5, 4.5, 3.5], 0.0).replace("8\n0\n", "8\nouter\n");
+    let window = |gap| plate.clone() + &sides([0.0, 0.0, 4.0, 3.0], gap);
+    let two_sides = plate.clone() + &lines(&[[0.0, 0.0, 4.0, 0.0], [0.0, 0.0, 2.4, 3.2]]);
+    let on_side = |gap| sides([0.0, 0.0, 4.0, 3.0], gap) + "0\nCIRCLE\n8\nside\n10\n2\n20\n0\n40\n0.3\n";
+    // The hole stands lower in the window of two sides.
+    let low = HOLE.replace("20\n1.5\n", "20\n1\n").replace("40\n0.5\n", "40\n0.3\n");
+    let rows = [
+        ("corners-1", window(0.04), HOLE), ("corners-2", window(0.3), HOLE), ("two-sides", two_sides, low.as_str()),
+        ("side-1", on_side(0.65), HOLE), ("side-2", on_side(0.8), HOLE),
+        // #9642: two sides of a plate that lost the other two.
+        ("half", lines(&[[0.0, 0.0, 4.0, 0.0], [0.0, 0.0, 0.0, 3.0]]), HOLE),
+    ];
+    for (tag, outline, hole) in rows {
+        let why = cut(&format!("9675-{tag}"), &hole_layer(&inches(&(outline + hole))), |_| holes()).expect_err(tag);
+        assert!(why.contains("cannot determine inside vs outside automatically") && why.contains("layer '0'"), "{tag}: {why}");
+    }
+}
+
 /// Review 1 of #9616: two centre lines that cross in a disc and end past it are no outline.
 #[test]
 fn a_round_part_with_centre_marks_is_cut_outside() {

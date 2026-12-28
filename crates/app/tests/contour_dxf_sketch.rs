@@ -430,3 +430,6 @@ mod open_side_json_contract;
 // #9574, #9580: a drawing whose outline is open or lost.
 #[path = "contour_dxf_sketch/broken_outline.rs"]
 mod broken_outline;
+// #9675: broken outlines that read as good ones.
+#[path = "contour_dxf_sketch/broken_outline_far.rs"]
+mod broken_outline_far;
