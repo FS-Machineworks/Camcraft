@@ -236,6 +236,7 @@ fn stamp_full(
     // #5821: the 2D start-side air entry reads a model stock's whole silhouette.
     super::stamp_air_stock::write(world, setup, params, &mut h);
     super::stamp_8755::write(world, op_name, setup, params, &mut h); // #8755: the setup probe on the stock that its setup stands on
+    super::stamp_9091::write(world, op_name, setup, params, &mut h); // #9091: setup probe with declared stock beyond uncut carried stock
     super::stamp_8118::write(params, &mut h); // #8118: the finishing march's run ends; the traverse-law salts (#2965 to #3100, #6021), in their old order
     traverse::write(world, setup, params, &mut h);
     super::stamp_8367::write(params, &mut h); // #8367: the ridge under a vertical lead-in height
@@ -296,6 +297,7 @@ fn stamp_full(
     super::stamp_8959::write(world, setup, src, params, &mut h); // #8959: the shank and the holder on a rapid over cut stock
     super::stamp_9056::write(params, &mut h); // #9056: the shank and the holder on a leaning rapid over standing stock
     super::stamp_9000::write(world, tool_name, setup, src, params, &mut h); // #9000: a wide shank or holder in open stock on a feed
+    super::stamp_9716::write(world, tool_name, setup, src, params, &mut h); // #9716: a neck in stock over the flutes on a feed
     super::stamp_9073::write(world, op_name, setup, &mut h); // #9073: a declared block over the carried stock
     super::stamp_9351::write(world, setup, &mut h); // #9351: the stock that a tilted turn carries is read to its edges
     super::stamp_8488::write(src, params, &mut h); // #8488: 3D paths on picked faces - the face map of another facet order
