@@ -13,6 +13,8 @@ use crate::geo2d::Point2;
 
 /// The chord error (mm) of the polygon.
 const CHORD: f64 = 0.02;
+/// The smallest sine of the turn at an inner corner.
+const INNER: f64 = 0.01;
 
 /// A closed chain as a polygon, with its box.
 pub(super) struct Ring {
@@ -63,6 +65,20 @@ impl Ring {
     /// Whether `p` stands within `reach` of the rim.
     pub fn is_near(&self, p: Point2, reach: f64) -> bool {
         self.sides().any(|(a, b)| off(p, a, b) <= reach)
+    }
+
+    /// Whether the rim has an inner corner within `reach` of `p`: there the ring is not convex.
+    pub fn has_inner_corner(&self, p: Point2, reach: f64) -> bool {
+        let area: f64 = self
+            .sides()
+            .map(|(a, b)| cross(sub(a, self.lo), sub(b, self.lo)))
+            .sum();
+        let next = self.sides().skip(1).chain(self.sides().take(1));
+        self.sides().zip(next).any(|((a, b), (_, c))| {
+            let (u, v) = (sub(b, a), sub(c, b));
+            let turn = cross(u, v) * area.signum();
+            turn < -INNER * dist(a, b) * dist(b, c) && dist(b, p) <= reach
+        })
     }
 
     /// Whether the box of the ring, wider by `reach`, meets the box from `lo` to `hi`.

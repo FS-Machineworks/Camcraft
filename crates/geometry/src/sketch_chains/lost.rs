@@ -14,8 +14,7 @@
 //! of two lines: textbook material); no vendor material.
 
 use super::curve::{Piece, Shape, cross, dist, dot, sub};
-use super::outline::LINK;
-use super::ring::{along, off};
+use super::ring::along;
 use super::{Budget, ChainError};
 use crate::geo2d::{Loop, Point2};
 use std::f64::consts::{PI, TAU};
@@ -25,6 +24,9 @@ use std::f64::consts::{PI, TAU};
 const HALF: f64 = PI + PI / 6.0;
 /// A run whose outer free ends stand farther apart than this part of its size is open wide.
 const WIDE: f64 = 0.5;
+/// A corner of a hull whose angle is nearer than this to a half turn is a rounding: its end stands on
+/// a side.
+const FLAT: f64 = 1e-3;
 /// Two distances that differ by less than this (mm) are equal.
 const EQUAL: f64 = 1e-3;
 
@@ -89,8 +91,7 @@ pub(super) fn whole(
 }
 
 /// All sides of a region as one outline, whose straight steps are `steps`: the hull, and what each
-/// opening of it can hold. An opening is a side of the hull between two free ends with no piece at
-/// its middle.
+/// opening of it can hold. An opening is a side of the hull between two free ends.
 pub(super) fn with_openings(
     steps: &[(Point2, Point2)],
     free: &[Point2],
@@ -107,16 +108,11 @@ pub(super) fn with_openings(
         if !is_free(e) || !is_free(f) {
             continue;
         }
-        work.spend(steps.len())?;
-        let middle = along(e, f, 0.5);
-        if steps.iter().any(|&(a, b)| off(middle, a, b) <= LINK) {
-            continue;
-        }
         let (Some(at_e), Some(at_f)) = (corner(&rim, e, tol), corner(&rim, f, tol)) else {
             continue;
         };
         if at_e.angle + at_f.angle <= HALF {
-            pts.extend(half_turn(&rim, middle));
+            pts.extend(half_turn(&rim, along(e, f, 0.5)));
         } else {
             pts.extend(meet(&at_e, &at_f));
         }
@@ -190,10 +186,11 @@ fn corner(rim: &[Point2], end: Point2, tol: f64) -> Option<Corner> {
     let before = *rim.get((i + rim.len() - 1) % rim.len())?;
     let after = *rim.get((i + 1) % rim.len())?;
     let (u, v) = (sub(before, at), sub(after, at));
-    Some(Corner {
+    let angle = cross(u, v).abs().atan2(dot(u, v));
+    (angle < PI - FLAT).then_some(Corner {
         at,
         beside: [before, after],
-        angle: cross(u, v).abs().atan2(dot(u, v)),
+        angle,
     })
 }
 

@@ -181,7 +181,7 @@ fn a_sheet_of_slots_with_one_centre_line_each_is_sure() {
     let mut input = Vec::new();
     for i in 0..5 {
         let y = f64::from(i) * 20.0;
-        input.extend(rect("slot", 0.0, y, 80.0, 10.0));
+        input.extend(rect("slot", 0.0, y, 80.0, y + 10.0));
         input.push(line("marks", -3.0, y + 5.0, 83.0, y + 5.0));
     }
     reads(&input, &NONE, "slots");
@@ -195,7 +195,7 @@ fn parts_with_marks_of_two_lengths_are_sure() {
         for i in 0..3 {
             for j in 0..3 {
                 let (x, y) = (f64::from(i) * 130.0, f64::from(j) * 130.0);
-                input.extend(rect("part", x - 50.0, y - 25.0, 100.0, 50.0));
+                input.extend(rect("part", x - 50.0, y - 25.0, x + 50.0, y + 25.0));
                 input.push(line("marks", x - h, y, x + h, y));
                 input.push(line("marks", x, y - v, x, y + v));
             }

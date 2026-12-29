@@ -14,16 +14,18 @@
 //! Two more proofs hold for one chain only, and are in `reach`: a line along the rim of the chain,
 //! and a dimension that stands on the two sides of the chain.
 //!
-//! A line that is drawn as dashes is read as one line too. The gap between two dashes is at most as
-//! long as the shorter one.
+//! No proof is read for a piece that can be a side together with other open pieces: each proof takes a
+//! `Loose`, and only `gate` makes one.
 //!
-//! Provenance: our own reading of plane geometry (segment intersection, sweep over sorted boxes:
+//! Provenance: our own reading of plane geometry (segment intersection, sweep over sorted ends:
 //! textbook material); no vendor material.
 
 use super::connect::{Sets, clusters};
-use super::curve::{Piece, Shape, cross, dist, dot, sub};
+use super::curve::{Piece, cross, dist, dot, sub};
+use super::gate::{Gate, Loose, Regions, loose_run};
+use super::line::{Line, ROUND, lines, pairs};
 use super::outline::LINK;
-use super::ring::{Ring, along};
+use super::ring::{Ring, along, bounds};
 use super::stroke::{Stroke, steps};
 use super::{Budget, ChainError};
 use crate::geo2d::Point2;
@@ -34,8 +36,6 @@ const SQUARE: f64 = 0.01;
 /// A centre line passes the middle of its chain this near, and goes past the rim on its two sides
 /// by lengths that differ by this at most, as a part of the length in the chain.
 const MIDDLE: f64 = 0.02;
-/// The margin on a limit that a good drawing reaches exactly.
-const ROUND: f64 = 1.01;
 /// A run of pieces shorter than this in all (mm) can be a speck.
 const SPECK: f64 = 2.0;
 /// No other open piece ends within this many times the length of a speck.
@@ -45,178 +45,113 @@ const ALONE: f64 = 3.0;
 pub(super) fn marks(
     strokes: &[Stroke],
     rings: &[Ring],
+    regions: &Regions,
     tol: f64,
     work: &mut Budget,
 ) -> Result<Vec<bool>, ChainError> {
-    let mut out = specks(strokes, work)?;
-    let mut lines: Vec<Line> = Vec::new();
-    for (i, stroke) in strokes.iter().enumerate() {
-        let long = dist(stroke.piece.a, stroke.piece.b) > tol;
-        if stroke.piece.shape == Shape::Line && long && out.get(i) == Some(&false) {
-            lines.push(Line::of(stroke.piece.a, stroke.piece.b, vec![i]));
-        }
-    }
-    let dashed = dashed(&mut lines, tol, work)?;
-    lines.extend(dashed);
-    let mut good = crossed(&mut lines, tol, work)?;
-    for (line, good) in lines.iter().zip(&mut good) {
-        for ring in rings {
-            work.spend(1)?;
-            if *good {
-                break;
-            }
-            if ring.meets((line.lo, line.hi), LINK) {
-                work.spend(4 * ring.pts.len())?;
-                *good = line.is_bend_of(ring) || line.is_centre_line_of(ring, tol);
-            }
-        }
-    }
-    for (line, _) in lines.iter().zip(good).filter(|(_, good)| *good) {
+    let mut out = specks(strokes, rings, tol, work)?;
+    let mut lines = lines(strokes, tol, work)?;
+    lines.sort_by(|p, q| p.lo.x.total_cmp(&q.lo.x));
+    let mut gate = Gate::of(strokes, &lines, work, tol)?;
+    let prove = |out: &mut Vec<bool>, line: &Line| {
         for &i in &line.of {
             if let Some(slot) = out.get_mut(i) {
                 *slot = true;
             }
         }
+    };
+    let (crossed, equal) = crossed(&mut lines, &gate, tol, work)?;
+    for (line, _) in lines.iter().zip(equal).filter(|(_, good)| *good) {
+        prove(&mut out, line);
+    }
+    let known = (out.as_slice(), crossed.as_slice());
+    gate.read_round((strokes, &lines, rings), regions, known, tol, work)?;
+    for (i, line) in lines.iter().enumerate() {
+        for ring in rings {
+            work.spend(1)?;
+            if !ring.meets((line.lo, line.hi), LINK) {
+                continue;
+            }
+            work.spend(4 * ring.pts.len())?;
+            let bend = gate.loose(i, line, false);
+            let centre = gate.loose(i, line, true);
+            if bend.is_some_and(|line| is_bend_of(&line, ring))
+                || centre.is_some_and(|line| is_centre_line_of(&line, ring, tol))
+            {
+                prove(&mut out, line);
+                break;
+            }
+        }
     }
     Ok(out)
 }
 
-/// A straight line, with its box and the strokes that it is made of.
-struct Line {
-    a: Point2,
-    b: Point2,
-    lo: Point2,
-    hi: Point2,
-    of: Vec<usize>,
+/// Whether the two lines cross at a right angle in the middle of both.
+fn is_cross(p: &Loose<Line>, q: &Loose<Line>, tol: f64) -> bool {
+    let (u, v) = (sub(p.b, p.a), sub(q.b, q.a));
+    dist(p.middle(), q.middle()) <= 2.0 * tol && dot(u, v).abs() <= SQUARE * p.length() * q.length()
 }
 
-impl Line {
-    fn of(a: Point2, b: Point2, of: Vec<usize>) -> Line {
-        let (lo, hi) = Piece::line(a, b).bounds();
-        Line { a, b, lo, hi, of }
-    }
-
-    fn length(&self) -> f64 {
-        dist(self.a, self.b)
-    }
-
-    fn middle(&self) -> Point2 {
-        along(self.a, self.b, 0.5)
-    }
-
-    /// Whether the two lines are one centre mark.
-    fn is_mark_with(&self, other: &Line, tol: f64) -> bool {
-        let (u, v) = (sub(self.b, self.a), sub(other.b, other.a));
-        let (p, q) = (self.length(), other.length());
-        dist(self.middle(), other.middle()) <= 2.0 * tol
-            && (p - q).abs() <= 4.0 * tol
-            && dot(u, v).abs() <= SQUARE * p * q
-    }
-
-    /// Whether `other` is the next dash of the same line.
-    fn goes_on_in(&self, other: &Line, tol: f64) -> bool {
-        let (long, short) = if self.length() < other.length() {
-            (other, self)
-        } else {
-            (self, other)
-        };
-        let (u, length) = (sub(long.b, long.a), long.length());
-        let at = |p: Point2| dot(sub(p, long.a), u) / length;
-        let on = |p: Point2| cross(u, sub(p, long.a)).abs() <= tol * length;
-        let (s, t) = (at(short.a), at(short.b));
-        let gap = (s.min(t) - length).max(-s.max(t));
-        on(short.a) && on(short.b) && gap >= 0.0 && gap <= ROUND * short.length()
-    }
-
-    fn is_bend_of(&self, ring: &Ring) -> bool {
-        let middle = self.middle();
-        ring.is_near(self.a, LINK)
-            && ring.is_near(self.b, LINK)
-            && !ring.is_near(middle, LINK)
-            && ring.contains(middle)
-    }
-
-    fn is_centre_line_of(&self, ring: &Ring, tol: f64) -> bool {
-        let (u, length) = (sub(self.b, self.a), self.length());
-        let cuts = ring.cuts(self.a, self.b);
-        let first = cuts.iter().copied().fold(f64::INFINITY, f64::min);
-        let last = cuts.iter().copied().fold(f64::NEG_INFINITY, f64::max);
-        let inside = (last - first) * length;
-        let (before, after) = (first * length, (1.0 - last) * length);
-        inside > tol
-            && cross(u, sub(ring.middle, self.a)).abs() <= (MIDDLE * inside + tol) * length
-            && (before - after).abs() <= MIDDLE * inside + tol
-            && before.max(after) <= ROUND * 0.5 * inside
-            && ring.contains(along(self.a, self.b, 0.5 * (first + last)))
-    }
+/// Whether the two lines of a cross are one centre mark.
+fn is_mark(p: &Loose<Line>, q: &Loose<Line>, tol: f64) -> bool {
+    is_cross(p, q, tol) && (p.length() - q.length()).abs() <= 4.0 * tol
 }
 
-/// Calls `pair` for each two lines whose boxes stand near each other: the first one, longer by
-/// `wider` times its length, reaches the second one in x and in y.
-fn pairs(
+fn is_bend_of(line: &Loose<Line>, ring: &Ring) -> bool {
+    let middle = line.middle();
+    ring.is_near(line.a, LINK)
+        && ring.is_near(line.b, LINK)
+        && !ring.is_near(middle, LINK)
+        && ring.contains(middle)
+}
+
+fn is_centre_line_of(line: &Loose<Line>, ring: &Ring, tol: f64) -> bool {
+    let (u, length) = (sub(line.b, line.a), line.length());
+    let cuts = ring.cuts(line.a, line.b);
+    let first = cuts.iter().copied().fold(f64::INFINITY, f64::min);
+    let last = cuts.iter().copied().fold(f64::NEG_INFINITY, f64::max);
+    let inside = (last - first) * length;
+    let (before, after) = (first * length, (1.0 - last) * length);
+    inside > tol
+        && cross(u, sub(ring.middle, line.a)).abs() <= (MIDDLE * inside + tol) * length
+        && (before - after).abs() <= MIDDLE * inside + tol
+        && before.max(after) <= ROUND * 0.5 * inside
+        && ring.contains(along(line.a, line.b, 0.5 * (first + last)))
+}
+
+/// For each line: whether another one crosses it in the middle of both, and whether the two are a
+/// centre mark. `lines` are sorted by the lower end of their boxes, as `pairs` leaves them, so that
+/// their numbers stay the same.
+fn crossed(
     lines: &mut [Line],
-    wider: f64,
+    gate: &Gate,
+    tol: f64,
     work: &mut Budget,
-    mut pair: impl FnMut(usize, usize, &Line, &Line),
-) -> Result<(), ChainError> {
-    lines.sort_by(|p, q| p.lo.x.total_cmp(&q.lo.x));
-    for (i, p) in lines.iter().enumerate() {
-        let reach = wider * p.length();
-        for (j, q) in lines.iter().enumerate().skip(i + 1) {
-            work.spend(1)?;
-            if q.lo.x > p.hi.x + reach {
-                break;
-            }
-            if q.lo.y <= p.hi.y + reach && q.hi.y >= p.lo.y - reach {
-                pair(i, j, p, q);
-            }
-        }
-    }
-    Ok(())
-}
-
-/// The lines that two or more of `lines` make as dashes.
-fn dashed(lines: &mut [Line], tol: f64, work: &mut Budget) -> Result<Vec<Line>, ChainError> {
-    let mut sets = Sets::new(lines.len());
-    pairs(lines, ROUND, work, |i, j, p, q| {
-        if p.goes_on_in(q, tol) {
-            sets.union(i, j);
-        }
-    })?;
-    let mut runs: BTreeMap<usize, Vec<&Line>> = BTreeMap::new();
-    for (i, line) in lines.iter().enumerate() {
-        runs.entry(sets.find(i)).or_default().push(line);
-    }
-    let run = |run: Vec<&Line>| {
-        let first = *run.first().filter(|_| run.len() > 1)?;
-        let u = sub(first.b, first.a);
-        let ends = run.iter().flat_map(|line| [line.a, line.b]);
-        let at = |p: &Point2| dot(*p, u);
-        let a = ends.clone().min_by(|p, q| at(p).total_cmp(&at(q)))?;
-        let b = ends.max_by(|p, q| at(p).total_cmp(&at(q)))?;
-        let of = run.iter().flat_map(|line| line.of.iter().copied());
-        Some(Line::of(a, b, of.collect()))
-    };
-    Ok(runs.into_values().filter_map(run).collect())
-}
-
-/// For each line: whether it is one of the two lines of a centre mark.
-fn crossed(lines: &mut [Line], tol: f64, work: &mut Budget) -> Result<Vec<bool>, ChainError> {
-    let mut out = vec![false; lines.len()];
+) -> Result<(Vec<bool>, Vec<bool>), ChainError> {
+    let (mut crossed, mut equal) = (vec![false; lines.len()], vec![false; lines.len()]);
     pairs(lines, 0.0, work, |i, j, p, q| {
-        if p.is_mark_with(q, tol) {
-            for at in [i, j] {
+        let (Some(p), Some(q)) = (gate.with_free_ends(i, p), gate.with_free_ends(j, q)) else {
+            return;
+        };
+        let (is_cross, is_mark) = (is_cross(&p, &q, tol), is_mark(&p, &q, tol));
+        for at in [i, j] {
+            for (out, is_so) in [(&mut crossed, is_cross), (&mut equal, is_mark)] {
                 if let Some(slot) = out.get_mut(at) {
-                    *slot = true;
+                    *slot |= is_so;
                 }
             }
         }
     })?;
-    Ok(out)
+    Ok((crossed, equal))
 }
 
 /// For each stroke: whether it is a part of a speck.
-fn specks(strokes: &[Stroke], work: &mut Budget) -> Result<Vec<bool>, ChainError> {
+fn specks(
+    strokes: &[Stroke],
+    rings: &[Ring],
+    tol: f64,
+    work: &mut Budget,
+) -> Result<Vec<bool>, ChainError> {
     let items: Vec<(usize, Piece)> = strokes.iter().map(|s| (s.of, s.piece)).collect();
     let mut sets = Sets::new(items.len());
     for ends in clusters(&items, LINK, work)?.members {
@@ -226,11 +161,15 @@ fn specks(strokes: &[Stroke], work: &mut Budget) -> Result<Vec<bool>, ChainError
     }
     let run: Vec<usize> = (0..items.len()).map(|i| sets.find(i)).collect();
     let mut length = vec![0.0; items.len()];
+    let mut pts: BTreeMap<usize, Vec<Point2>> = BTreeMap::new();
     for ((_, piece), &run) in items.iter().zip(&run) {
-        let own: f64 = steps(piece).iter().map(|&(a, b)| dist(a, b)).sum();
+        let steps = steps(piece);
+        let own: f64 = steps.iter().map(|&(a, b)| dist(a, b)).sum();
         if let Some(sum) = length.get_mut(run) {
             *sum += own;
         }
+        let ends = steps.iter().flat_map(|&(a, b)| [a, b]);
+        pts.entry(run).or_default().extend(ends);
     }
     let long = |run: usize| length.get(run).copied().unwrap_or(f64::INFINITY);
     let mut small: Vec<bool> = length.iter().map(|&l| l < SPECK).collect();
@@ -256,6 +195,19 @@ fn specks(strokes: &[Stroke], work: &mut Budget) -> Result<Vec<bool>, ChainError
                 {
                     *slot = false;
                 }
+            }
+        }
+    }
+    // A very small outline with a gap is no speck.
+    for (&run, pts) in &pts {
+        let Some(slot) = small.get_mut(run).filter(|small| **small) else {
+            continue;
+        };
+        let bounds = bounds(pts);
+        for ring in rings {
+            work.spend(1)?;
+            if ring.size() < SPECK && ring.meets(bounds, 0.0) {
+                *slot &= loose_run(pts, ring, tol, work)?.is_some();
             }
         }
     }

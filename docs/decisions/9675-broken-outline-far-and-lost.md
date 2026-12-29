@@ -21,7 +21,20 @@ not know was "sure". The coordinator turned the rule round
    Two proofs hold for one chain only: a line along the rim of the chain, and a
    dimension whose two extension lines are in line with the two outer sides of
    the chain.
-3. Each other open piece can be a side. The size of a gap decides nothing. A
+3. No proof is read for a piece that can be a side together with other open
+   pieces, or whose run is itself an outline with a gap. In doubt the answer is
+   "not sure" (https://github.com/NeoTech/Camcraft/pull/9707#issuecomment-8179232857,
+   https://github.com/NeoTech/Camcraft/pull/9707#issuecomment-8179888632). One place
+   asks this, `gate.rs`: each proof takes a `Loose`, and only `gate.rs` makes one. So
+   a new proof cannot go round the question. The piece gets no proof when:
+   - one of its ends stands within 3 mm of an end of another open piece that is not
+     on the same straight line (for a centre line, also within a quarter of its
+     length);
+   - it goes round a closed chain together with others: the chain is on one side of
+     each of three of them, no two of the three cross, and they leave no more than
+     one side open;
+   - its run of linked pieces goes round the chain.
+4. Each other open piece can be a side. The size of a gap decides nothing. A
    closed chain is unsure when one of these is true:
    - more than half of its rim is in the convex hull of all such pieces;
    - it is fully inside these pieces when a lost piece is put back: the circle of
@@ -34,9 +47,11 @@ not know was "sure". The coordinator turned the rule round
    inside. When one corner of two lines is all that there is, a chain that the line
    of one of them goes through, past its ends, is not straight out from the corner:
    an outline without an inner corner stands on one side of each of its lines.
-4. An outline does not cross a closed chain. So only the pieces that are directly
-   in the same closed chain count for a chain in it.
-5. A chain in an unsure chain is unsure.
+5. An outline does not cross a closed chain. So only the pieces that are directly
+   in the same closed chain count for a chain in it. When a side goes through a
+   chain, that chain is unsure. When a side only ends in a chain, all that stands
+   in this chain is unsure.
+6. A chain in an unsure chain is unsure.
 
 A Laser Profile with picks that is now refused gets one more entry in its stamp,
 as the other cuts do. Its old program reads Stale and does not post.
@@ -53,7 +68,30 @@ drawings that exist need them.
   `lines_along_the_sides_of_a_part_are_no_outline_round_it`,
   `a_part_with_two_sides_drawn_again_is_sure` and `a_part_with_dimensions_is_sure`.
 
+**Where the question of item 3 is asked in a narrower way.** Tests of good drawings
+that exist need it. The coordinator is asked on the PR to confirm it.
+
+- The two equal lines of a centre mark, and specks, are asked about their ends
+  only: `a_sheet_of_parts_with_centre_marks_is_sure` and
+  `a_sheet_with_many_holes_and_lines_is_read_fast`. The marks of the parts round a
+  part go round it too.
+- Two centre lines of different lengths that cross in the middle of both count as
+  round a chain only when neighbours end nearer to each other than they are long:
+  `parts_with_marks_of_two_lengths_are_sure`.
+- A bend line between two inner corners of the rim, the fold of a flap, is asked
+  about its ends only: `the_bend_lines_of_a_good_sheet_make_no_window`.
+
+**Removed.** The special case for an opening whose middle is on a piece
+(`with_openings` in `lost.rs`). No test needed it, and without it more is refused.
+Two sides that meet at 180 degrees, less 0.001 radian, have no corner: rounding
+decided the answer there, and it changed with the angle of the drawing.
+
 **Considered and dropped.**
+
+- One more exception for each proof that a review found open. The three proofs
+  failed in the same way, so the question is asked before each proof.
+- "Goes round" for two lines. Each sheet with two parallel bend lines and a hole
+  between them would be refused.
 
 - A repair of each of the six drawings of the review alone. The next drawing
   that the rules do not know would be cut on the wrong side again.
@@ -83,6 +121,15 @@ an explicit side, or a drawing without the lines.
 - A centre line that is longer on one side, or that goes through a chain that is
   not symmetric.
 - Bend lines that stop more than 1 mm before the rim, or that a cutout breaks.
+- Three bend lines or centre lines round a hole that do not cross, for example the
+  bends of a box whose corners stop before they meet, and bends that meet at a
+  corner. Bend lines that cross each other stay marks.
+- Parts that stand near each other, when the ends of their centre lines come within
+  3 mm of each other, or their centre lines of different lengths go round a part.
+- A dimension with a piece that is not between its extension lines, or that also
+  stands beside the part.
+- A chain that a loose line goes through, and all that stands in a chain in which a
+  loose line ends.
 - Two or more loose lines in one closed chain, or outside of all: each part and
   each hole straight out from one of them. Examples are dimension lines without
   their extension lines, leaders and cut lines that are not along a side. One
@@ -100,6 +147,12 @@ an explicit side, or a drawing without the lines.
 **Known limit.** A hole still reads as an outside in these drawings of #9642:
 
 - one straight side is all that is left of the outline;
+- a lug or a tab is lost in full, and the outline without it looks whole: a hole
+  that stood in the lug is outside of all that is left;
+- each side of the outline has a mark of its own length across its middle, as the
+  centre marks of a sheet of parts have: the two drawings are the same;
+- two parallel sides are all that is left in a plate, and their ends stand on its
+  rim: they read as two bend lines;
 - half of the sides of the outline or more are lost, and the hole is not straight
   out from a side that is left and not in the opening between them. Examples are
   a hexagon of which two sides are left, and an L-shaped plate of which
@@ -114,7 +167,8 @@ an explicit side, or a drawing without the lines.
 - only pieces of less than 2 mm are left, each one alone;
 - the outline is lost in full.
 
-**Cost to change later.** Small. The proofs are in `marks.rs` and `reach.rs` of
-`sketch_chains`, the reading in `reach.rs` and `lost.rs`, and the tests in
-`surround_same.rs`, `surround_forms.rs`, `surround_far.rs` and
+**Cost to change later.** Small. The proofs are in `marks.rs`, `reach.rs`
+and `dimension.rs` of `sketch_chains`, the question before them in `gate.rs` and
+`go_round.rs`, the reading in `reach.rs`, `beside.rs` and `lost.rs`, and the tests in
+`surround_gate.rs`, `surround_same.rs`, `surround_same_good.rs`, `surround_forms.rs`, `surround_far.rs` and
 `surround_lost.rs`.

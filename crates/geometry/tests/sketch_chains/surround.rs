@@ -195,7 +195,7 @@ fn a_good_drawing_with_lines_that_are_no_outline_is_sure() {
 
 #[test]
 fn a_part_beside_a_broken_outline_is_sure() {
-    let beside = rect("part", 120.0, 0.0, 50.0, 40.0);
+    let beside = rect("part", 120.0, 0.0, 170.0, 40.0);
     let input = with(plate(0.05), beside);
     assert_eq!(unsure(&with(input, [hole(50.0, 40.0)])), ["hole"]);
 }

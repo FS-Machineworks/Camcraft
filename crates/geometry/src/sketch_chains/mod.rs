@@ -16,12 +16,17 @@
 
 mod clearance;
 pub use clearance::ChainClearance;
+mod beside;
 mod connect;
 mod crossing;
 mod curve;
+mod dimension;
 mod faults;
+mod gate;
+mod go_round;
 mod identity;
 mod intersect;
+mod line;
 mod lost;
 mod marks;
 mod nesting;

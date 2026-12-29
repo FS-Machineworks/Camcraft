@@ -19,6 +19,11 @@ mod surround_lost;
 mod surround_forms;
 #[path = "sketch_chains/surround_same.rs"]
 mod surround_same;
+#[path = "sketch_chains/surround_same_good.rs"]
+mod surround_same_good;
+// #9675: sides of a broken outline that look like marks.
+#[path = "sketch_chains/surround_gate.rs"]
+mod surround_gate;
 
 use camcraft_geometry::drawing::{Entity2D as Primitive, Unit, Units};
 use camcraft_geometry::geo2d::Point2;

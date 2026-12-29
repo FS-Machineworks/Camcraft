@@ -12,6 +12,11 @@
 //! - It stands beside a side of a run that is open wide, at any distance: straight out from the side.
 //!   That side can be all that is left there of an outline.
 //! - It is fully between the two lines on which a single arc of a half turn or less goes on.
+//! - A side goes through it, in at one place of its rim and out at another one. The closed outline
+//!   crosses this chain.
+//!
+//! A side that only ends in a chain says nothing about the chain, but the outline can go on in there. So
+//! all that stands in this chain is unsure.
 //!
 //! Pieces that are all on one straight line make no outline: a line has no inside. One loose line in
 //! a good part thus takes no Auto side away. An outline of which only one straight side is left looks
@@ -23,13 +28,17 @@
 //!
 //! Two proofs hold for one chain only. A line along the rim of a chain is no side of an outline round
 //! it, because no material is between the two. A dimension stands on the chain: two parallel lines
-//! of the run are in line with the two outer sides of the chain.
+//! of the run are in line with the two outer sides of the chain, and the run stays between them. As in
+//! `marks`, none of the two is read for a piece that can be a side together with others (`gate`).
 //!
 //! Provenance: our own reading of our own sketch chains (convex hull, projection on a line, half
 //! planes: textbook material); no vendor material.
 
+use super::beside::{Cuts, cuts, opens_to, stands_beside};
 use super::connect::Sets;
-use super::curve::{Piece, Shape, cross, dist, dot, sub};
+use super::curve::{Piece, Shape, dist, sub};
+use super::dimension::is_dimension_of;
+use super::gate::{keep_loose_on_rim, loose_run};
 use super::lost::{Whole, hull, whole, with_openings};
 use super::outline::LINK;
 use super::ring::{Ring, off, scaled};
@@ -37,13 +46,6 @@ use super::stroke::{Stroke, steps};
 use super::{Budget, ChainError};
 use crate::geo2d::Point2;
 use std::collections::BTreeMap;
-use std::f64::consts::PI;
-
-/// The largest turn of an arc that is read as a half turn. The margin is for the rounding of a
-/// drawing.
-const HALF_TURN: f64 = PI + 0.02;
-/// The largest sine between two parallel lines.
-const PARALLEL: f64 = 1e-3;
 
 /// The open pieces of one region that can be sides.
 pub(super) struct Region {
@@ -150,8 +152,17 @@ impl Region {
                 *no_side = ring.has_along(&side.stroke.piece, &side.steps, tol);
             }
         }
+        let pieces: Vec<&Piece> = self.sides.iter().map(|side| &side.stroke.piece).collect();
+        keep_loose_on_rim(&mut no_side, &pieces, tol, work)?;
         for run in &self.runs {
-            if self.is_dimension_of(run, ring, tol, work)? {
+            let of = run.of.iter().filter_map(|&i| self.sides.get(i));
+            let pts = points(&of.collect::<Vec<_>>());
+            let loose = loose_run(&pts, ring, tol, work)?;
+            let of = run.of.iter().filter_map(|&i| self.sides.get(i));
+            let pieces: Vec<&Piece> = of.map(|side| &side.stroke.piece).collect();
+            if let Some(pts) = loose
+                && is_dimension_of(&pieces, &pts, ring, tol, work)?
+            {
                 for &i in &run.of {
                     if let Some(slot) = no_side.get_mut(i) {
                         *slot = true;
@@ -173,6 +184,11 @@ impl Region {
         };
         if all.is_line {
             return Ok(None);
+        }
+        for side in self.sides.iter().zip(&no_side).filter(|(_, no)| !**no) {
+            if cuts(&side.0.stroke.piece, &side.0.steps, ring, tol, work)? == Cuts::Two {
+                return Ok(Some(Some(side.0.stroke.of)));
+            }
         }
         if let Some(hull) = &all.hull {
             work.spend(hull.len().saturating_mul(ring.pts.len()))?;
@@ -219,6 +235,24 @@ impl Region {
         Ok(None)
     }
 
+    /// The broken outline of a side that ends in `ring`.
+    pub fn ends_in(
+        &self,
+        ring: &Ring,
+        tol: f64,
+        work: &mut Budget,
+    ) -> Result<Option<usize>, ChainError> {
+        if self.all.is_line {
+            return Ok(None);
+        }
+        for side in &self.sides {
+            if cuts(&side.stroke.piece, &side.steps, ring, tol, work)? == Cuts::One {
+                return Ok(Some(side.stroke.of));
+            }
+        }
+        Ok(None)
+    }
+
     /// Whether one corner of two lines is all that the region has, and the line of one of them, past
     /// its ends, goes through `ring`. An outline without an inner corner stands on one side of each
     /// of its lines, so `ring` is not inside.
@@ -244,68 +278,6 @@ impl Region {
         };
         let is_on = |piece: &&Piece| !ring.cuts(piece.a, piece.b).is_empty();
         Ok(lines.iter().any(goes_through) && !lines.iter().any(is_on))
-    }
-
-    /// Whether `run` is a dimension that stands on `ring`: two parallel lines of it are in line with
-    /// the two outer sides of the ring. An outline that goes round the ring has more room there.
-    fn is_dimension_of(
-        &self,
-        run: &Run,
-        ring: &Ring,
-        tol: f64,
-        work: &mut Budget,
-    ) -> Result<bool, ChainError> {
-        let sides = run.of.iter().filter_map(|&i| self.sides.get(i));
-        let lines: Vec<&Piece> = sides
-            .map(|side| &side.stroke.piece)
-            .filter(|piece| piece.shape == Shape::Line)
-            .collect();
-        for (k, p) in lines.iter().enumerate() {
-            work.spend(ring.pts.len() + lines.len())?;
-            let length = dist(p.a, p.b);
-            if length <= tol {
-                continue;
-            }
-            let u = scaled(sub(p.b, p.a), 1.0 / length);
-            // The line stands on one outer side when all of the ring is on one side of it.
-            let across = Point2::new(-u.y, u.x);
-            let (lo, hi) = ring.extent(p.a, across);
-            let far = if lo.abs() <= tol {
-                hi
-            } else if hi.abs() <= tol {
-                lo
-            } else {
-                continue;
-            };
-            let on_far = |q: &&&Piece| {
-                let v = sub(q.b, q.a);
-                let off = |r: Point2| (dot(sub(r, p.a), across) - far).abs() <= tol;
-                off(q.a) && off(q.b) && cross(u, v).abs() <= PARALLEL * dist(q.a, q.b)
-            };
-            // The two lines stand past the same end of the ring, and not beside it.
-            let (from, to) = ring.extent(p.a, u);
-            let past = |q: &Piece| {
-                let (s, t) = (dot(sub(q.a, p.a), u), dot(sub(q.b, p.a), u));
-                if s.min(t) >= to - LINK {
-                    1
-                } else if s.max(t) <= from + LINK {
-                    -1
-                } else {
-                    0
-                }
-            };
-            let end = past(p);
-            if end != 0
-                && lines
-                    .iter()
-                    .skip(k + 1)
-                    .filter(on_far)
-                    .any(|q| past(q) == end)
-            {
-                return Ok(true);
-            }
-        }
-        Ok(false)
     }
 }
 
@@ -359,40 +331,4 @@ fn is_line(pts: &[Point2], tol: f64) -> bool {
 fn points(sides: &[&Side]) -> Vec<Point2> {
     let steps = sides.iter().flat_map(|side| &side.steps);
     steps.flat_map(|&(a, b)| [a, b]).collect()
-}
-
-/// Whether a part of `ring` stands straight out from the side `piece`, at any distance. An arc of less
-/// than a half turn is read as its chord. A larger one shows its circle.
-fn stands_beside(piece: &Piece, ring: &Ring, tol: f64) -> bool {
-    let length = dist(piece.a, piece.b);
-    let is_flat = match piece.shape {
-        Shape::Line => true,
-        Shape::Arc { sweep, .. } => sweep.abs() < 2.0 * PI - HALF_TURN,
-        Shape::Circle { .. } => false,
-    };
-    if !is_flat || length <= tol {
-        return false;
-    }
-    let (from, to) = ring.extent(piece.a, scaled(sub(piece.b, piece.a), 1.0 / length));
-    to.min(length) - from.max(0.0) > tol
-}
-
-/// Whether all of `ring` stands between the two lines on which the arc `piece` goes on.
-fn opens_to(piece: &Piece, ring: &Ring, tol: f64) -> bool {
-    let Shape::Arc {
-        center,
-        radius,
-        sweep,
-        ..
-    } = piece.shape
-    else {
-        return false;
-    };
-    // A point is on the inner side of the tangent at `end` when it is nearer to the centre than the
-    // tangent is, seen along the radius.
-    let deep = |end: Point2| {
-        let (_, far) = ring.extent(center, scaled(sub(end, center), 1.0 / radius));
-        far < radius - tol
-    };
-    sweep.abs() <= HALF_TURN && deep(piece.a) && deep(piece.b)
 }

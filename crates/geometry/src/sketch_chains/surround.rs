@@ -5,17 +5,20 @@
 //! The rule is: refuse when not sure (#9675, #9642).
 //!
 //! 1. Pieces that go straight on over a common end are one stroke (`stroke`).
-//! 2. A stroke is harmless only with a proof that it is a mark (`marks`).
+//! 2. A stroke is harmless only with a proof that it is a mark (`marks`). A stroke that can be a side
+//!    together with other strokes gets no proof (`gate`).
 //! 3. Each other stroke can be a side of a broken outline. An outline does not cross a closed chain,
 //!    so a stroke counts in each region that it passes: directly inside of one closed chain, or
 //!    outside of all.
 //! 4. A closed chain that can lie inside an outline of the strokes of its region is unsure (`reach`).
-//! 5. A chain in an unsure chain is unsure, because its nesting counts the same loops.
+//! 5. A chain in an unsure chain is unsure, because its nesting counts the same loops. A chain in one
+//!    that a side ends in is unsure too, because the outline can go on in there.
 //!
 //! Provenance: our own reading of our own sketch chains (plane geometry: textbook material); no
 //! vendor material.
 
 use super::curve::dist;
+use super::gate::Regions;
 use super::marks::marks;
 use super::outline::{Outline, outlines};
 use super::reach::Region;
@@ -104,24 +107,18 @@ fn read(
     let mut work = Budget(WORK_LIMIT);
     let strokes = strokes(&outlines, tol, &mut work)?;
     let rings: Vec<Ring> = chains.closed.iter().map(Ring::of).collect();
-    let marks = marks(&strokes, &rings, tol, &mut work)?;
-    // The strokes of each region: `None` is the region outside of all closed chains.
-    let mut of_region: BTreeMap<Option<usize>, Vec<Stroke>> = BTreeMap::new();
-    let left = strokes.iter().zip(&marks).filter(|(_, mark)| !**mark);
-    for (stroke, _) in left {
-        for region in regions(stroke, &rings, tol, &mut work)? {
-            of_region.entry(region).or_default().push(*stroke);
-        }
-    }
-    if of_region.is_empty() {
-        return Ok(out);
-    }
+    let of = strokes
+        .iter()
+        .map(|stroke| regions(stroke, &rings, tol, &mut work));
+    let of = of.collect::<Result<Vec<_>, _>>()?;
+    // The regions with a stroke: `None` is the region outside of all closed chains.
+    let used: BTreeSet<Option<usize>> = of.iter().flatten().copied().collect();
     let number: BTreeMap<ChainId, usize> = (chains.closed.iter().map(|c| c.id)).zip(0..).collect();
     let mut in_region: BTreeMap<Option<usize>, Vec<usize>> = BTreeMap::new();
     for (i, chain) in chains.closed.iter().enumerate() {
         let Ok(nesting) = &chain.nesting else {
             // It crosses another chain, so it can stand in each region.
-            for &region in of_region.keys().filter(|region| **region != Some(i)) {
+            for &region in used.iter().filter(|region| **region != Some(i)) {
                 in_region.entry(region).or_default().push(i);
             }
             continue;
@@ -129,8 +126,26 @@ fn read(
         let parent = nesting.parent.and_then(|id| number.get(&id).copied());
         in_region.entry(parent).or_default().push(i);
     }
+    let regions = Regions {
+        of,
+        rings: in_region,
+    };
+    let marks = marks(&strokes, &rings, &regions, tol, &mut work)?;
+    let mut of_region: BTreeMap<Option<usize>, Vec<Stroke>> = BTreeMap::new();
+    for ((stroke, of), _) in strokes
+        .iter()
+        .zip(&regions.of)
+        .zip(&marks)
+        .filter(|(_, mark)| !**mark)
+    {
+        for &region in of {
+            of_region.entry(region).or_default().push(*stroke);
+        }
+    }
+    // The chains that a side ends in, so that only what stands in them is unsure.
+    let mut entered = BTreeMap::new();
     for (region, strokes) in of_region {
-        let Some(inside) = in_region.get(&region) else {
+        let Some(inside) = regions.rings.get(&region) else {
             continue;
         };
         let region = Region::of(&strokes, tol, &mut work)?;
@@ -140,6 +155,12 @@ fn read(
                 continue;
             };
             let Some(one) = region.round(ring, tol, &mut work)? else {
+                if let Some(outline) = region
+                    .ends_in(ring, tol, &mut work)?
+                    .and_then(|of| outlines.get(of))
+                {
+                    entered.insert(chain.id, outline.name.clone());
+                }
                 continue;
             };
             // The widest outline gives the name when all of them together stand round a chain.
@@ -148,7 +169,7 @@ fn read(
             }
         }
     }
-    take_all_inside(chains, &number, &mut out, &mut work)?;
+    take_all_inside(chains, &number, &entered, &mut out, &mut work)?;
     Ok(out)
 }
 
@@ -162,10 +183,11 @@ fn widest(region: &Region, outlines: &[Outline]) -> Option<usize> {
         .reduce(|p, q| if size(q) > size(p) { q } else { p })
 }
 
-/// Adds each chain that stands in an unsure one.
+/// Adds each chain that stands in an unsure one, or in one that a side of a broken outline ends in.
 fn take_all_inside(
     chains: &SketchChains,
     number: &BTreeMap<ChainId, usize>,
+    entered: &BTreeMap<ChainId, Broken>,
     out: &mut BTreeMap<ChainId, Broken>,
     work: &mut Budget,
 ) -> Result<(), ChainError> {
@@ -183,7 +205,7 @@ fn take_all_inside(
             let Some(round) = at.and_then(|j| chains.closed.get(j)) else {
                 break;
             };
-            if let Some(broken) = out.get(&round.id) {
+            if let Some(broken) = out.get(&round.id).or(entered.get(&round.id)) {
                 more.push((chain.id, broken.clone()));
                 break;
             }
