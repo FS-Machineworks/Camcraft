@@ -11,6 +11,7 @@ use std::sync::atomic::AtomicBool;
 
 use super::budget::{PAIRS_MAX, Work};
 use super::guard::{TOUCH, crossed, crosses, crossing_pairs, proper};
+use super::lift::{LiftSpec, lift};
 use super::lift_coarse::coarsen;
 use super::lift_split::Piece;
 use super::*;
@@ -207,6 +208,48 @@ fn the_check_stops_at_its_budget_and_at_a_cancel() {
     assert!(!within.add_pairs(1) && within.over_pairs().is_some());
     let _s = crate::cancel::Scope::install(Arc::new(AtomicBool::new(true)));
     assert_eq!(coarsen(&mut pieces, &[], &Work::default()), Err(GenError::Cancelled));
+}
+
+/// Only a piece that crosses keeps its fine chords: one clear of the
+/// others takes its longer ones, also where the others all cross.
+#[test]
+fn a_piece_clear_of_the_crossing_ones_still_takes_longer_chords() {
+    let mut pieces = riders(20);
+    let arc = (0..=60).map(|i| 0.01 * f64::from(i)).map(|a| Point2::new(50.0 + 5.0 * a.cos(), 5.0 * a.sin())).collect();
+    pieces.push(Piece { pts: arc, lead: Vec::new(), tail: Vec::new(), fine: None });
+    assert_eq!(coarsen(&mut pieces, &[], &Work::default()), Ok(true));
+    assert!(pieces[..20].iter().all(|p| p.fine.is_none()), "each of these crosses its neighbours");
+    assert!(pieces[20].fine.is_some(), "this one crosses nothing");
+}
+
+/// A dense grid cell can hold every chord, so the check asks for a cancel
+/// at each chord it reads, not at each cell.
+#[test]
+fn the_check_asks_for_a_cancel_at_every_chord() {
+    // Side by side, nothing crosses: every chord is read to its end.
+    let walks: Vec<Vec<Point2>> = (0..40).map(|w| (0..=20).map(|i| Point2::new(f64::from(i), 1e-3 * f64::from(w))).collect()).collect();
+    let before = crate::cancel::inner_points_reached();
+    let Ok(Some(hit)) = crossed(&walks, 40, |_| usize::MAX, &Work::default()) else { panic!("read") };
+    assert!(!hit.contains(&true));
+    let points = crate::cancel::inner_points_reached().wrapping_sub(before);
+    assert!(points >= 800, "{points} cancel points at 800 chords");
+}
+
+/// The schedule of the pieces has its own cancel point: two cuts with air
+/// between them, too few points to thin, so the crossing check reads none.
+#[test]
+fn a_cancel_ends_the_schedule_of_the_pieces() {
+    let block = region(&[&[(0.0, 0.0), (60.0, 0.0), (60.0, 40.0), (0.0, 40.0)]]);
+    let center = region(&[&[(5.0, 5.0), (55.0, 5.0), (55.0, 35.0), (5.0, 35.0)]]);
+    let Ok(mut ras) = Raster::from_region(&block, 0.1, 5.0) else { panic!("raster") };
+    let rim = crate::quality::rim_for(10.0, 0.1);
+    ras.walk(&[Point2::new(5.0, 20.0), Point2::new(55.0, 20.0)], 5.0, rim, 0.5);
+    let walk: Vec<Point2> = [(10.0, 20.0), (10.0, 24.0), (10.0, 20.0), (45.0, 20.0), (45.0, 24.0), (45.0, 20.0)].iter().map(|&(x, y)| Point2::new(x, y)).collect();
+    let s = LiftSpec { r: 5.0, rim, step: 0.5, bite: crate::load::deg_at_rim(0.005, 10.0, rim), bound: 180.0, laps: (5, 5), orbit: (Point2::new(0.0, 0.0), 0.0) };
+    let Ok(Some(l)) = lift(&walk, &ras, &center, &s, &Work::default()) else { panic!("lifted") };
+    assert!(l.passes.len() > 1, "{} pieces", l.passes.len());
+    let _s = crate::cancel::Scope::install(Arc::new(AtomicBool::new(true)));
+    assert!(matches!(lift(&walk, &ras, &center, &s, &Work::default()), Err(GenError::Cancelled)));
 }
 
 /// The issue's own area: grown whole, planned and not refused, its

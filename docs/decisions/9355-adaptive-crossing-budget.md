@@ -26,8 +26,9 @@ pieces, and the caller drops them.
    `PAIRS_MAX` = 2,000 million the area is refused by name. The Offset rings
    (or a trochoid) then cut it, as for the other three laws. The count does
    not depend on the computer.
-4. The check and the schedule of the pieces have cancel points. Before,
-   a cancel had no effect there.
+4. The check asks for a cancel at each chord that it reads, because one
+   dense cell can hold them all. The schedule of the pieces asks at each
+   piece. Before, a cancel had no effect there.
 
 **Calibration.** Release, pairs read by one area:
 
@@ -36,9 +37,10 @@ pieces, and the caller drops them.
 | the 24-sided boss of the issue | 0.2 million |
 | the 80 slowest of 1,300 random jobs (3 to 64 sides) | 6.1 million |
 | 29 jobs that took more than 60 s before | 11.6 million |
+| a 30 x 30 mm pocket, 3 mm tool, 2 % load (1,497 pieces) | 36.4 million |
 
-The limit is 170 times the largest of these. It is there for a shape that
-nobody has seen, and it stops the reading after some ten seconds. No job in
+The limit is 55 times the largest of these. It is there for a shape that
+nobody has seen, and it stops the reading after some eight to ten seconds. No job in
 these sets is refused by it.
 
 **Considered and dropped.**

@@ -98,12 +98,12 @@ pub(super) fn crossing_pairs(walks: &[Vec<Point2>]) -> Vec<(usize, usize)> {
 /// of its chords and the walks past `m` cross each other a hundred million
 /// times, crossings the caller has no use for. Here only a pair that can
 /// still mark a walk is read, each counted on `work` (`budget`, law 4);
-/// `None`: past that budget. A cancel point every few cells.
+/// `None`: past that budget. A cancel point at every chord read: one cell can
+/// hold them all.
 pub(super) fn crossed(walks: &[Vec<Point2>], m: usize, own: impl Fn(usize) -> usize, work: &Work) -> Result<Option<Vec<bool>>, GenError> {
     let mut hit: Vec<bool> = walks.iter().take(m).map(|w| w.iter().any(|p| !(p.x.is_finite() && p.y.is_finite()))).collect();
     let Some((segs, grid)) = buckets(walks) else { return Ok(Some(hit)) };
-    for (k, bucket) in grid.iter().enumerate() {
-        crate::cancel::check_every(k, 63)?;
+    for bucket in &grid {
         for &i in bucket {
             let s = segs[i];
             // Chords are bucketed walk by walk: no candidate comes later.
@@ -111,6 +111,7 @@ pub(super) fn crossed(walks: &[Vec<Point2>], m: usize, own: impl Fn(usize) -> us
             if *marked {
                 continue;
             }
+            crate::cancel::check_inner()?;
             let mut read = 0;
             for t in bucket.iter().map(|&j| segs[j]) {
                 if t.0 == own(s.0) || (t.0 == s.0 && t.1.abs_diff(s.1) <= 1) {
