@@ -27,9 +27,12 @@ not know was "sure". The coordinator turned the rule round
    https://github.com/NeoTech/Camcraft/pull/9707#issuecomment-8179888632). One place
    asks this, `gate.rs`: each proof takes a `Loose`, and only `gate.rs` makes one. So
    a new proof cannot go round the question. The piece gets no proof when:
-   - one of its ends stands within 3 mm of an end of another open piece that is not
-     on the same straight line (for a centre line, also within a quarter of its
-     length);
+   - it has a corner: any end of any piece of its line comes within 3 mm of another
+     open piece that is not on the same straight line, or another piece ends on it or
+     within 3 mm of it. An end, a body and an inner end between two pieces are the same
+     here. One rule in `corner.rs` says this for all lines
+     (https://github.com/NeoTech/Camcraft/pull/9707#issuecomment-8193656064, item 1).
+     For a centre line, ends within a quarter of its length are a corner too;
    - it goes round a closed chain together with others: the chain is on one side of
      each of three of them, no two of the three cross, and they leave no more than
      one side open;
@@ -52,6 +55,24 @@ not know was "sure". The coordinator turned the rule round
    chain, that chain is unsure. When a side only ends in a chain, all that stands
    in this chain is unsure.
 6. A chain in an unsure chain is unsure.
+7. No drawing that `main` refused gets a side from this repair (item 2 of the same
+   decision). The corner rule alone does not give that. So the first reading, that of
+   `main`, stays as a second condition in `cover.rs` and `cover_marks.rs`: a chain is
+   sure only when both say so. The square whose four sides stop 4 mm before each corner
+   stays refused, with and without marks.
+8. The answer does not change with the angle of the drawing. The first reading alone
+   did change: its points and its boxes were taken along the axes. Now its points on a
+   rim are read from more than one start, those of a circle are fixed to the drawing,
+   and the box of a mark is read at 18 angles. In doubt the answer is "not sure" at
+   each angle. Tests hold this by samples (one drawing at 360 angles, 400 random ones
+   at 12). A drawing with more than 50 million steps to read keeps the points of
+   `main`, so there the answer can still change with the angle.
+
+**Where two lines cross.** Sides of an outline do not go through each other, so two
+lines make no corner near the place where both of them pass. A line passes when one
+piece goes on for more than 3 mm to both sides, or when the place is in the middle of
+a gap of at most 3 mm between two dashes. Two pieces that cross in the middle of both,
+a small centre mark, are asked about their ends only.
 
 A Laser Profile with picks that is now refused gets one more entry in its stamp,
 as the other cuts do. Its old program reads Stale and does not post.
@@ -69,7 +90,8 @@ drawings that exist need them.
   `a_part_with_two_sides_drawn_again_is_sure` and `a_part_with_dimensions_is_sure`.
 
 **Where the question of item 3 is asked in a narrower way.** Tests of good drawings
-that exist need it. The coordinator is asked on the PR to confirm it.
+that exist need it. The coordinator confirmed the three
+(https://github.com/NeoTech/Camcraft/pull/9707#issuecomment-8189668903).
 
 - The two equal lines of a centre mark, and specks, are asked about their ends
   only: `a_sheet_of_parts_with_centre_marks_is_sure` and
@@ -88,6 +110,10 @@ decided the answer there, and it changed with the angle of the drawing.
 
 **Considered and dropped.**
 
+- The corner rule without the second condition. Outlines whose corners are open by
+  more than 3 mm, with a mark on each side, would get a side that `main` refuses.
+- The second condition with "one covered point of the rim is enough", and with evenly
+  spaced points only. Both refused good drawings that have a test.
 - One more exception for each proof that a review found open. The three proofs
   failed in the same way, so the question is asked before each proof.
 - "Goes round" for two lines. Each sheet with two parallel bend lines and a hole
@@ -121,6 +147,16 @@ an explicit side, or a drawing without the lines.
 - A centre line that is longer on one side, or that goes through a chain that is
   not symmetric.
 - Bend lines that stop more than 1 mm before the rim, or that a cutout breaks.
+- Bend lines with something within 3 mm of them: another bend line beside them or
+  ending on them, or a text. Dashed bend lines of which two ends of different lines
+  come within 3 mm of each other (item 3 of the decision: the user sets the side).
+- Centre lines whose dashes meet at the place where they cross, and a centre mark with
+  an open middle, when the ends in the middle come within 3 mm of each other and the
+  place is not in the middle of a gap.
+- A centre mark on a circle that is small beside the gap, when the first reading takes
+  its lines for sides.
+- A slot between other slots that each have one centre line, when they stand close:
+  `main` refuses the slots in the middle of the sheet too.
 - Three bend lines or centre lines round a hole that do not cross, for example the
   bends of a box whose corners stop before they meet, and bends that meet at a
   corner. Bend lines that cross each other stay marks.
@@ -150,7 +186,10 @@ an explicit side, or a drawing without the lines.
 - a lug or a tab is lost in full, and the outline without it looks whole: a hole
   that stood in the lug is outside of all that is left;
 - each side of the outline has a mark of its own length across its middle, as the
-  centre marks of a sheet of parts have: the two drawings are the same;
+  centre marks of a sheet of parts have, the corners are open by more than 3 mm, and
+  the sides cover so little of the way round the hole that `main` is sure too. A
+  square of which the sides stop 4 mm before each corner is not such a drawing: `main`
+  refuses it, and it stays refused;
 - two parallel sides are all that is left in a plate, and their ends stand on its
   rim: they read as two bend lines;
 - half of the sides of the outline or more are lost, and the hole is not straight
@@ -168,7 +207,9 @@ an explicit side, or a drawing without the lines.
 - the outline is lost in full.
 
 **Cost to change later.** Small. The proofs are in `marks.rs`, `reach.rs`
-and `dimension.rs` of `sketch_chains`, the question before them in `gate.rs` and
-`go_round.rs`, the reading in `reach.rs`, `beside.rs` and `lost.rs`, and the tests in
-`surround_gate.rs`, `surround_same.rs`, `surround_same_good.rs`, `surround_forms.rs`, `surround_far.rs` and
+and `dimension.rs` of `sketch_chains`, the question before them in `gate.rs`,
+`corner.rs` and `go_round.rs`, the second condition in `cover.rs` and
+`cover_marks.rs`, the reading in `reach.rs`, `beside.rs` and `lost.rs`, and the tests in
+`surround_corner.rs` (the grid), `surround_corner_marks.rs`, `surround_gate.rs`,
+`surround_gate_good.rs`, `surround_same.rs`, `surround_same_good.rs`, `surround_forms.rs`, `surround_far.rs` and
 `surround_lost.rs`.

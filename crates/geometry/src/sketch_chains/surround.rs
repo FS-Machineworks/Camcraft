@@ -13,10 +13,13 @@
 //! 4. A closed chain that can lie inside an outline of the strokes of its region is unsure (`reach`).
 //! 5. A chain in an unsure chain is unsure, because its nesting counts the same loops. A chain in one
 //!    that a side ends in is unsure too, because the outline can go on in there.
+//! 6. A chain is sure only when the first reading of the open pieces (`cover`) says so too. The proofs
+//!    repair a wrong side, and no chain that was refused before them gets a side from them.
 //!
 //! Provenance: our own reading of our own sketch chains (plane geometry: textbook material); no
 //! vendor material.
 
+use super::cover::covered;
 use super::curve::dist;
 use super::gate::Regions;
 use super::marks::marks;
@@ -169,6 +172,22 @@ fn read(
             }
         }
     }
+    // The second condition: the first reading, for each chain that is sure until here.
+    let all = outlines
+        .iter()
+        .reduce(|p, q| if q.size() > p.size() { q } else { p });
+    let mut more = Vec::new();
+    covered(
+        chains,
+        &outlines,
+        tol,
+        |id| out.contains_key(&id),
+        |id, one| {
+            let outline = one.map_or(all, |i| outlines.get(i));
+            more.extend(outline.map(|outline| (id, outline.name.clone())));
+        },
+    )?;
+    out.extend(more);
     take_all_inside(chains, &number, &entered, &mut out, &mut work)?;
     Ok(out)
 }

@@ -175,16 +175,25 @@ fn a_bore_in_a_ring_of_marked_holes_is_sure() {
     }
 }
 
-/// Slots side by side, each with one centre line that ends 3 mm past its ends.
+/// Slots side by side, each with one centre line that ends 3 mm past its ends. The first reading (`cover`)
+/// refuses each slot between two others, and nothing that it refuses gets a side.
 #[test]
-fn a_sheet_of_slots_with_one_centre_line_each_is_sure() {
+fn a_slot_between_slots_with_one_centre_line_each_is_refused() {
     let mut input = Vec::new();
     for i in 0..5 {
         let y = f64::from(i) * 20.0;
         input.extend(rect("slot", 0.0, y, 80.0, y + 10.0));
         input.push(line("marks", -3.0, y + 5.0, 83.0, y + 5.0));
     }
-    reads(&input, &NONE, "slots");
+    reads(&input, &["slot"; 3], "slots");
+    // Farther from each other, their centre lines cover less.
+    let mut input = Vec::new();
+    for i in 0..5 {
+        let y = f64::from(i) * 120.0;
+        input.extend(rect("slot", 0.0, y, 80.0, y + 10.0));
+        input.push(line("marks", -3.0, y + 5.0, 83.0, y + 5.0));
+    }
+    reads(&input, &NONE, "slots far from each other");
 }
 
 /// The marks of a part that is not square are equally long past it, or equally long in all.

@@ -99,9 +99,13 @@ pub(super) fn with_openings(
     work: &mut Budget,
 ) -> Result<Option<Vec<Point2>>, ChainError> {
     let mut pts: Vec<Point2> = steps.iter().flat_map(|&(a, b)| [a, b]).collect();
-    let Some(rim) = hull(&pts)? else {
+    let Some(mut rim) = hull(&pts)? else {
         return Ok(None);
     };
+    // A point on a side of the hull is a corner of it at some angles of the drawing only. It would stand
+    // between two free ends that are neighbours.
+    let all = rim.clone();
+    rim.retain(|&p| corner(&all, p, 0.0).is_some());
     work.spend(rim.len().saturating_mul(free.len()))?;
     let is_free = |p: Point2| free.iter().any(|&end| dist(end, p) <= tol);
     for (&e, &f) in rim.iter().zip(rim.iter().cycle().skip(1)) {

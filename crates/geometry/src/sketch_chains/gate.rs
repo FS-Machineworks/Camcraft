@@ -5,8 +5,8 @@
 //! Each proof in `marks` and in `reach` takes a [`Loose`], and only this module makes one. So a new
 //! proof can not go round the question. The answer is yes in these cases:
 //!
-//! - A line has a corner: one of its ends stands near an end of another open piece that is not on the
-//!   same straight line. A dash of the line, or the other half of a side, is on that line.
+//! - A line has a corner (`corner`): an end of one of its pieces stands near another open piece that is
+//!   not on the same straight line, or another piece ends near it.
 //! - Lines go round a closed chain together: the chain is on one side of each of three of them, no two
 //!   of the three cross, and the three leave no more than one side open. Two sides of an outline do
 //!   not cross, so the bend lines of a sheet that cross each other go round nothing.
@@ -24,6 +24,7 @@
 //! Provenance: our own reading of our own sketch chains (half planes, sweep over sorted ends: textbook
 //! material); no vendor material.
 
+use super::corner::{NEAR, apart, corners};
 use super::curve::{Piece, Shape, cross, dist, sub};
 use super::go_round::{OPEN, Side, facing, go_round};
 use super::line::Line;
@@ -35,9 +36,7 @@ use super::{Budget, ChainError};
 use crate::geo2d::Point2;
 use std::collections::{BTreeMap, BTreeSet};
 
-/// Two ends within this distance (mm) can be a corner of an outline.
-pub(super) const NEAR: f64 = 3.0;
-/// The same for a centre line, as a part of its length.
+/// Two ends within this part of the length of a centre line can be a corner of an outline.
 const CORNER: f64 = 0.25;
 
 /// Something that can not be a side together with other open pieces.
@@ -59,9 +58,8 @@ pub(super) struct Regions {
 
 /// What is known about each line of a drawing.
 pub(super) struct Gate {
-    /// The distance from an end of the line to the nearest end that can make a corner with it.
-    corner: Vec<f64>,
-    /// The same, to an end of a piece that is not a parallel line.
+    has_corner: Vec<bool>,
+    /// The distance from an end of the line to the nearest end of a piece that is not a parallel line.
     turned: Vec<f64>,
     /// For each stroke: whether it goes round a chain together with others.
     round: Vec<bool>,
@@ -79,11 +77,10 @@ impl Gate {
             ends.extend([(stroke.piece.a, i), (stroke.piece.b, i)]);
         }
         ends.sort_by(|p, q| p.0.x.total_cmp(&q.0.x));
-        let mut corner = Vec::with_capacity(lines.len());
         let mut turned = Vec::with_capacity(lines.len());
         for line in lines {
-            let reach = NEAR.max(CORNER * line.length());
-            let (mut nearest, mut nearest_turned) = (f64::INFINITY, f64::INFINITY);
+            let reach = CORNER * line.length();
+            let mut nearest = f64::INFINITY;
             for own in [line.a, line.b] {
                 let first = ends.partition_point(|end| end.0.x < own.x - reach);
                 for &(at, i) in ends.iter().skip(first) {
@@ -95,27 +92,23 @@ impl Gate {
                     let Some(piece) = strokes.get(i).map(|stroke| &stroke.piece) else {
                         continue;
                     };
-                    if apart < nearest && !is_on(piece, line, tol) {
+                    if apart < nearest && !is_parallel(piece, line) {
                         nearest = apart;
-                    }
-                    if apart < nearest_turned && !is_parallel(piece, line) {
-                        nearest_turned = apart;
                     }
                 }
             }
-            corner.push(nearest);
-            turned.push(nearest_turned);
+            turned.push(nearest);
         }
         Ok(Gate {
-            corner,
+            has_corner: corners(strokes, lines, tol, work)?,
             turned,
             round: vec![false; strokes.len()],
         })
     }
 
-    /// The line number `i`, when its ends are free of corners.
+    /// The line number `i`, when it has no corner.
     pub fn with_free_ends<'a>(&self, i: usize, line: &'a Line) -> Option<Loose<'a, Line>> {
-        (*self.corner.get(i)? > NEAR).then_some(Loose(line))
+        (!*self.has_corner.get(i)?).then_some(Loose(line))
     }
 
     /// The line number `i`, when it is no side. `is_centre_line` asks for the wider corner.
@@ -217,17 +210,11 @@ pub(super) fn keep_loose_on_rim(
     {
         work.spend(pieces.len())?;
         let has_corner = pieces.iter().zip(&was).any(|(other, was)| {
-            let near = |p: Point2| dist(p, piece.a).min(dist(p, piece.b)) <= NEAR;
-            !was && (near(other.a) || near(other.b)) && !is_straight_on(other, piece, tol)
+            !was && apart(other, piece) <= NEAR && !is_straight_on(other, piece, tol)
         });
         *slot = !has_corner;
     }
     Ok(())
-}
-
-/// Whether `piece` is a line on the straight line through `line`.
-fn is_on(piece: &Piece, line: &Line, tol: f64) -> bool {
-    piece.shape == Shape::Line && line.is_on(piece.a, tol) && line.is_on(piece.b, tol)
 }
 
 fn is_parallel(piece: &Piece, line: &Line) -> bool {

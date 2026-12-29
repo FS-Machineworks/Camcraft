@@ -9,8 +9,6 @@ use super::surround_forms::forms;
 use camcraft_geometry::drawing::LayeredEntity as LayeredPrimitive;
 use std::f64::consts::{PI, TAU};
 
-const NONE: [&str; 0] = [];
-
 /// The forms of `input` in which `layer` is not among the unsure chains.
 fn lost(tag: &str, input: &[LayeredPrimitive], layer: &str) -> Vec<String> {
     let mut out = Vec::new();
@@ -23,7 +21,10 @@ fn lost(tag: &str, input: &[LayeredPrimitive], layer: &str) -> Vec<String> {
 }
 
 /// No form of any of `drawings` reads `layer` as sure.
-fn all_held(layer: &str, drawings: impl IntoIterator<Item = (String, Vec<LayeredPrimitive>)>) {
+pub(super) fn all_held(
+    layer: &str,
+    drawings: impl IntoIterator<Item = (String, Vec<LayeredPrimitive>)>,
+) {
     let mut out = Vec::new();
     for (tag, input) in drawings {
         out.extend(lost(&tag, &input, layer));
@@ -360,53 +361,4 @@ fn a_pocket_below_a_tab_with_shoulders_is_unsure() {
     );
     let input = with(tab, rect("pocket", 40.0, 20.0, 60.0, 40.0));
     all_held("pocket", [("tab".to_owned(), input)]);
-}
-
-/// The good drawings that stand next to the refused ones and keep their Auto side.
-#[test]
-fn marks_that_go_round_nothing_are_sure() {
-    let same = |tag: &str, input: Vec<LayeredPrimitive>| {
-        for (form, drawing) in forms(&input) {
-            assert_eq!(unsure(&drawing), NONE, "{tag}, {form}");
-        }
-    };
-    let good = || {
-        with(
-            rect("plate", 0.0, 0.0, 120.0, 90.0),
-            [circle("hole", 60.0, 45.0, 8.0)],
-        )
-    };
-    let grid = [
-        line("bend", 20.0, 0.5, 20.0, 89.5),
-        line("bend", 100.0, 0.5, 100.0, 89.5),
-        line("bend", 0.5, 15.0, 119.5, 15.0),
-        line("bend", 0.5, 75.0, 119.5, 75.0),
-    ];
-    same("two bends", with(good(), grid[..2].to_vec()));
-    same("four bends that cross", with(good(), grid.to_vec()));
-    // Each bend line as dashes: the lines cross, and no dash goes round the hole.
-    let dashed = (0..4).flat_map(|k| {
-        let (a, b) = (30.0 * f64::from(k), 22.5 * f64::from(k));
-        [
-            line("bend", 20.0, b + 0.5, 20.0, b + 14.5),
-            line("bend", 100.0, b + 0.5, 100.0, b + 14.5),
-            line("bend", a + 0.5, 12.0, a + 19.5, 12.0),
-            line("bend", a + 0.5, 78.0, a + 19.5, 78.0),
-        ]
-    });
-    // The last dash of each line ends at the rim.
-    let ends = [
-        line("bend", 20.0, 84.0, 20.0, 89.5),
-        line("bend", 100.0, 84.0, 100.0, 89.5),
-        line("bend", 113.0, 12.0, 119.5, 12.0),
-        line("bend", 113.0, 78.0, 119.5, 78.0),
-    ];
-    same("dashed bends", with(with(good(), dashed), ends));
-    let flange = [
-        circle("flange", 0.0, 0.0, 40.0),
-        circle("bore", 0.0, 0.0, 12.0),
-        line("marks", -46.0, 0.0, 46.0, 0.0),
-        line("marks", 0.0, -44.0, 0.0, 44.0),
-    ];
-    same("centre lines of two lengths", flange.to_vec());
 }

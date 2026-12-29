@@ -3,8 +3,8 @@
 //! Provenance: our own reading of our own sketch chains (half planes, sorted directions: textbook
 //! material); no vendor material.
 
+use super::corner::NEAR;
 use super::curve::{Piece, cross, dist, sub};
-use super::gate::NEAR;
 use super::ring::{Ring, along, scaled};
 use super::stroke::steps;
 use super::{Budget, ChainError};
@@ -120,7 +120,11 @@ pub(super) fn facing<'a>(
 /// Whether three of `all` go round the chain: no two of them cross, they are not all parallel, and no
 /// gap between their directions is wider than a half turn. With `is_near`, neighbours of the three also
 /// end nearer to each other than they are long.
-pub(super) fn go_round(all: &[Facing], is_near: bool, work: &mut Budget) -> Result<bool, ChainError> {
+pub(super) fn go_round(
+    all: &[Facing],
+    is_near: bool,
+    work: &mut Budget,
+) -> Result<bool, ChainError> {
     let is_pair = |p: &Facing, q: &Facing| !p.crosses(q) && (!is_near || p.side.is_near(q.side));
     let is_small = |gap: f64| gap <= PI + OPEN;
     let (Some(first), Some(last)) = (all.first(), all.last()) else {
