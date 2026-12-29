@@ -217,9 +217,14 @@ fn a_piece_clear_of_the_crossing_ones_still_takes_longer_chords() {
     let mut pieces = riders(20);
     let arc = (0..=60).map(|i| 0.01 * f64::from(i)).map(|a| Point2::new(50.0 + 5.0 * a.cos(), 5.0 * a.sin())).collect();
     pieces.push(Piece { pts: arc, lead: Vec::new(), tail: Vec::new(), fine: None });
+    // A long chord over a bend crosses its own fine walk, which is no
+    // crossing: in the second round that walk has another place in the list.
+    let bend = (0..=400).map(|i| 0.02 * f64::from(i)).map(|t| Point2::new(70.0 + t, (t + 0.3).sin())).collect();
+    pieces.push(Piece { pts: bend, lead: Vec::new(), tail: Vec::new(), fine: None });
     assert_eq!(coarsen(&mut pieces, &[], &Work::default()), Ok(true));
     assert!(pieces[..20].iter().all(|p| p.fine.is_none()), "each of these crosses its neighbours");
-    assert!(pieces[20].fine.is_some(), "this one crosses nothing");
+    assert!(pieces[20].fine.is_some(), "the arc crosses nothing");
+    assert!(pieces[21].fine.is_some(), "the bend crosses only its own fine walk");
 }
 
 /// A dense grid cell can hold every chord, so the check asks for a cancel
