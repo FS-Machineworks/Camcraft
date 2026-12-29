@@ -295,6 +295,73 @@ fn a_hole_in_a_very_small_outline_is_unsure() {
     all_held("hole", [("small".to_owned(), input)]);
 }
 
+/// Two flats of a triangle in a bar: the third one is lost. Two lines go round nothing, and only their
+/// corner says that they are no bend lines.
+#[test]
+fn a_bore_in_two_flats_with_a_corner_is_unsure() {
+    let round = [
+        circle("bar", 0.0, 0.0, 50.0),
+        circle("bore", 0.0, 0.0, 8.0),
+    ];
+    let drawings = [0.02, 0.6, 2.0].map(|gap| {
+        let two = flats(3, 49.6, gap, &[1])[..2].to_vec();
+        (format!("gap {gap}"), with(two, round.clone()))
+    });
+    all_held("bore", drawings);
+}
+
+/// A side with a circle and a mark across it: the mark has a different length, so the two look like the
+/// centre lines of the circle.
+#[test]
+fn a_hole_in_a_plate_with_circles_and_marks_on_its_sides_is_unsure() {
+    let side = |x: f64, y: f64| {
+        let (dx, dy) = if y == 20.0 { (0.0, 10.0) } else { (10.0, 0.0) };
+        [
+            line("outer", x - dx, y - dy, x + dx, y + dy),
+            line("marks", x - 0.8 * dy, y - 0.8 * dx, x + 0.8 * dy, y + 0.8 * dx),
+            circle("on", x, y, 7.0),
+        ]
+    };
+    let four = [(20.0, 0.0), (40.0, 20.0), (20.0, 40.0), (0.0, 20.0)];
+    let sides: Vec<_> = four.iter().flat_map(|&(x, y)| side(x, y)).collect();
+    let input = with(sides, [circle("hole", 20.0, 20.0, 5.0)]);
+    all_held("hole", [("marks".to_owned(), input)]);
+}
+
+/// A pocket whose rim stands on a side of a corner that is left: the side is no line that is drawn
+/// again.
+#[test]
+fn a_pocket_on_a_side_with_a_corner_is_unsure() {
+    let drawings = [0.02, 1.0].map(|gap| {
+        let sides = [
+            line("outer", gap, 0.0, 100.0, 0.0),
+            line("outer", 0.0, gap, 0.0, 60.0),
+        ];
+        let pocket = rect("pocket", 5.0, 0.0, 95.0, 40.0);
+        (format!("gap {gap}"), with(sides.to_vec(), pocket))
+    });
+    all_held("pocket", drawings);
+}
+
+/// A tab with its two shoulders, and a pocket that is exactly as wide as the tab. A dimension of the
+/// pocket has nothing outside of its two extension lines.
+#[test]
+fn a_pocket_below_a_tab_with_shoulders_is_unsure() {
+    let tab = path(
+        "outer",
+        &[
+            (0.0, 60.0),
+            (40.0, 60.0),
+            (40.0, 80.0),
+            (60.0, 80.0),
+            (60.0, 60.0),
+            (100.0, 60.0),
+        ],
+    );
+    let input = with(tab, rect("pocket", 40.0, 20.0, 60.0, 40.0));
+    all_held("pocket", [("tab".to_owned(), input)]);
+}
+
 /// The good drawings that stand next to the refused ones and keep their Auto side.
 #[test]
 fn marks_that_go_round_nothing_are_sure() {
