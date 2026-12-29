@@ -31,7 +31,9 @@ not know was "sure". The coordinator turned the rule round
    - it is between the two lines on which an arc of a half turn or less goes on.
 
    Pieces that are all on one straight line are no outline, because a line has no
-   inside.
+   inside. When one corner of two lines is all that there is, a chain that the line
+   of one of them goes through, past its ends, is not straight out from the corner:
+   an outline without an inner corner stands on one side of each of its lines.
 4. An outline does not cross a closed chain. So only the pieces that are directly
    in the same closed chain count for a chain in it.
 5. A chain in an unsure chain is unsure.
@@ -60,6 +62,11 @@ drawings that exist need them.
   (`plate_dxf` in `contour_dxf_sketch.rs` is one), and they must keep their Auto
   side. An outline of which only one straight side is left has the same geometry,
   so no proof can tell the two apart.
+- One loose corner of two lines refuses each chain straight out from it, also a
+  chain across the line of one of them. Four tests of the arrows of a chamfer
+  (`crates/ui/src/chamfer_side_viz_tests.rs`) have a plate with a bore beside such
+  a corner, and it must keep its Auto side. The proof is for exactly one corner:
+  with a third open piece, or a gap in the corner, the chain is refused.
 - The angle that the pieces cover, seen from the chain. It depends on the gaps.
   The convex hull contains each chain that this angle finds.
 - No Auto side at all while the drawing has an open piece without a proof. The
@@ -97,6 +104,8 @@ an explicit side, or a drawing without the lines.
   out from a side that is left and not in the opening between them. Examples are
   a hexagon of which two sides are left, and an L-shaped plate of which
   only the two sides of its inner corner are left;
+- two sides that meet are all that is left of an outline with an inner corner, and
+  the hole stands across the line of one of them;
 - one side and pieces far from the hole are left, and the side reads as a mark: a circle
   stands in its middle and the side goes past it by its radius or less, or a mark
   of the same length crosses it there, or its two ends stand on the rim of a plate;

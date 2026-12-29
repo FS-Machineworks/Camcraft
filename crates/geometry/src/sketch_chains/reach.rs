@@ -17,6 +17,10 @@
 //! a good part thus takes no Auto side away. An outline of which only one straight side is left looks
 //! the same, and is not found.
 //!
+//! One corner of two lines, with no other piece in the region, has its inside in its angle. A chain
+//! that the line of one of the two goes through, past its ends, is not straight out from the corner.
+//! An outline with an inner corner of which only these two sides are left looks the same.
+//!
 //! Two proofs hold for one chain only. A line along the rim of a chain is no side of an outline round
 //! it, because no material is between the two. A dimension stands on the chain: two parallel lines
 //! of the run are in line with the two outer sides of the chain.
@@ -182,6 +186,7 @@ impl Region {
                 return Ok(Some(None));
             }
         }
+        let is_across = self.is_across_corner(ring, tol, work)?;
         for run in &self.runs {
             let left = |i: &&usize| no_side.get(**i) == Some(&false);
             let Some(first) = run.of.iter().find(left).and_then(|&i| self.sides.get(i)) else {
@@ -193,7 +198,7 @@ impl Region {
                     return Ok(Some(Some(first.stroke.of)));
                 }
             }
-            if !run.whole.is_open_wide {
+            if !run.whole.is_open_wide || is_across {
                 continue;
             }
             for side in run
@@ -212,6 +217,33 @@ impl Region {
             }
         }
         Ok(None)
+    }
+
+    /// Whether one corner of two lines is all that the region has, and the line of one of them, past
+    /// its ends, goes through `ring`. An outline without an inner corner stands on one side of each
+    /// of its lines, so `ring` is not inside.
+    fn is_across_corner(
+        &self,
+        ring: &Ring,
+        tol: f64,
+        work: &mut Budget,
+    ) -> Result<bool, ChainError> {
+        let [p, q] = self.sides.as_slice() else {
+            return Ok(false);
+        };
+        let lines = [&p.stroke.piece, &q.stroke.piece];
+        let is_corner = self.runs.len() == 1 && self.free.len() == 2;
+        if !is_corner || lines.iter().any(|piece| piece.shape != Shape::Line) {
+            return Ok(false);
+        }
+        work.spend(4 * ring.pts.len())?;
+        let goes_through = |piece: &&Piece| {
+            let u = scaled(sub(piece.b, piece.a), 1.0 / dist(piece.a, piece.b));
+            let (lo, hi) = ring.extent(piece.a, Point2::new(-u.y, u.x));
+            lo < -tol && hi > tol
+        };
+        let is_on = |piece: &&Piece| !ring.cuts(piece.a, piece.b).is_empty();
+        Ok(lines.iter().any(goes_through) && !lines.iter().any(is_on))
     }
 
     /// Whether `run` is a dimension that stands on `ring`: two parallel lines of it are in line with

@@ -379,6 +379,35 @@ fn one_loose_line_makes_no_outline() {
     same("dashes", &with(plate(dashes.to_vec()), [hole()]), &NONE);
 }
 
+/// A plate beside one loose corner of two lines, and the line of one of them goes through the plate.
+/// In an outline without an inner corner, all that is inside stands on one side of each side.
+#[test]
+fn a_plate_across_the_line_of_one_loose_corner_is_sure() {
+    let good = || with(plate(vec![]), [circle("hole", 60.0, 45.0, 8.0)]);
+    let corner = |y: f64| path("open", &[(200.0, y), (230.0, y), (230.0, y + 30.0)]);
+    same("across", &with(good(), corner(20.0)), &NONE);
+    // The plate stands in the angle of the corner, so the corner can be what is left round it.
+    same(
+        "in the angle",
+        &with(good(), corner(-10.0)),
+        &["hole", "plate"],
+    );
+    // One more loose line, and the proof does not hold.
+    let more = [line("open", 200.0, 95.0, 215.0, 95.0)];
+    let input = with(with(good(), corner(20.0)), more);
+    same("a corner and a line", &input, &["hole", "plate"]);
+    // A gap in the corner, and the proof does not hold.
+    let gap = [
+        line("open", 200.0, 20.0, 227.0, 20.0),
+        line("open", 230.0, 23.0, 230.0, 50.0),
+    ];
+    same("an open corner", &with(good(), gap), &["hole", "plate"]);
+    // A circle on a side of the corner is not beside the corner.
+    let on = [circle("on", 230.0, 35.0, 3.0)];
+    let input = with(corner(20.0), on);
+    same("a circle on a side", &input, &["on"]);
+}
+
 /// The good drawings with a proof, in each form.
 #[test]
 fn good_drawings_with_a_proof_are_sure() {
