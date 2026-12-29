@@ -107,7 +107,14 @@ fn shown(world: &World, op_name: &str, setup: Option<&str>) -> Shown {
 /// #9280: the blocks that only another folder shows. An operation in no folder is read beside them too, so it takes the program
 /// ahead into its stamp as a member does (`copies`: [`write_copies`] did it). #9377: the first traverse of each milling kind goes over
 /// them, a rotary one too. No law reads them for a turning kind.
+///
+/// #9402: seen along a tilted tool, two blocks that only touch could count as one, at each pitch. So each such path reads Stale once.
 fn write_shown(world: &World, op_name: &str, setup: Option<&str>, (params, others): (&OpParams, &Shown), copies: bool, h: &mut std::hash::DefaultHasher) {
+    let leans = params.tilt().is_some_and(|t| t.frame().is_none_or(|f| !f.is_upright()));
+    if leans && !skip_salt() && (copies || *others != Ok(Vec::new())) {
+        h.write(b"blocks-that-touch-along-a-tilted-tool-9402");
+        h.write_u64(crate::rest::pitch_stretch(world).to_bits());
+    }
     if skip_salt() || *others == Ok(Vec::new()) || params.kind().info().mode == Mode::Revolve {
         return;
     }

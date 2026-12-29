@@ -720,9 +720,9 @@ pub(super) fn check_and_apply(world: &World, mut file: ProjectFile) -> Result<Ve
     notes.extend(super::row_labels::settle(&mut file.entities)); // #8984
     // #4779: after the kind-specific name checks, so theirs speak first.
     super::row_checks::check(&file.entities)?;
-    // #813: a machine embedded before #804 may hold a table A the
-    // index-swing clause cannot judge; say so by name.
+    // By name: a table A the index-swing clause cannot judge (#813), a spindle with no limit (#9770).
     notes.extend(super::swing_note::notes(&file));
+    notes.extend(super::spindle_limit_note::notes(&file));
     if let Some(r) = file.machine.as_ref().and_then(|m| crate::machine::tooling_refusal(&m.machine)) {
         return Err(corrupt(format!("machine definition {r}")));
     }
@@ -928,7 +928,7 @@ pub(super) fn check_and_apply(world: &World, mut file: ProjectFile) -> Result<Ve
                 if let Some(f) = &odto.failure {
                     entity.entity_view(world).set(f.to_failure(&dto.name)?);
                 }
-                // #7729: the probe measurements imported from a controller log.
+                crate::open_feeds::set(world, &entity, odto.open_feeds.unwrap_or_default());
                 if let Some(pr) = &odto.probe_results {
                     entity.entity_view(world).set(pr.to_results(&dto.name)?);
                 }

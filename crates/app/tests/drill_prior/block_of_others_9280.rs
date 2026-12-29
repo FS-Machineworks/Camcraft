@@ -129,7 +129,7 @@ fn slot_row() -> Doc {
 }
 
 /// "Slot" in Setup1, in a folder of the kind.
-fn slot_in(kind: &PatternKind) -> Doc {
+pub(super) fn slot_in(kind: &PatternKind) -> Doc {
     let mut d = Doc::new(30.0, None);
     d.activate("Setup1");
     let mut slot = super::super::super::super::declared_over_9073::channel();
@@ -142,7 +142,7 @@ fn slot_in(kind: &PatternKind) -> Doc {
     d
 }
 
-fn is_hit(d: &Doc, op: &str) -> bool {
+pub(super) fn is_hit(d: &Doc, op: &str) -> bool {
     let path = model::toolpath_of(&d.world, &model::find_by_name(&d.world, op).expect("op")).expect("path");
     path.warnings.iter().any(|w| matches!(w, Warning::ShankHit { .. } | Warning::RapidInStock { .. }))
 }

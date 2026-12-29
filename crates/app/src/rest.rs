@@ -79,7 +79,7 @@ mod on_the_table;
 pub(crate) use on_the_table::OnTheTable;
 mod one_part; mod plan; mod plate; mod reach_box; mod cut_reading;
 pub(crate) use plan::{SharedCuts, cut_before};
-pub(crate) use one_part::{OnePart, write_ahead};
+pub(crate) use one_part::{OnePart, write_ahead}; pub(crate) use plate::pitch_stretch;
 mod cuts_there;
 pub(crate) use cuts_there::CutsThere;
 pub use plan::prior_plan;
@@ -164,7 +164,7 @@ pub fn prior_digest(world: &World, name: &str, setup: Option<&str>) -> Option<u6
             return Some(h.finish());
         }
     };
-    let copies = copies::term(world, name, &chain); // #9212
+    let copies = copies::term(world, name, setup, &chain); // #9212
     if !chain.crosses() && copies.is_none() {
         let ahead = chain.into_ops();
         return ahead.iter().any(|a| a.cut).then(|| digest_of(&ahead));
