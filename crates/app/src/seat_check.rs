@@ -66,6 +66,8 @@ mod inside;
 mod judged;
 #[path = "seat_check_kept.rs"]
 mod kept;
+#[path = "seat_check_mod_jaw.rs"]
+mod mod_jaw;
 #[path = "seat_check_other.rs"]
 mod other;
 #[path = "seat_check_own.rs"]
@@ -340,6 +342,7 @@ fn of_setup(world: &World, name: String, from: String, out: &mut Vec<Finding>) {
     }
     let holders = if plain { Vec::new() } else { judged::steel(&scene, out) };
     inside::steel_inside(world, &scene, out);
+    mod_jaw::judge(&scene, out);
     if !plain && !scene.held.exact() {
         // The same questions at the usual contact: what differs within the cell.
         scene.held.tol = TOL;

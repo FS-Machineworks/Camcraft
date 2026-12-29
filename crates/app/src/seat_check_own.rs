@@ -20,7 +20,7 @@
 
 use flecs_ecs::prelude::World;
 
-use super::{Finding, NOT_CHECKED, NOT_KNOWN, Scene, beside, carriers, finding, has_seat, inside, is_plain, judged, steel_of};
+use super::{Finding, NOT_CHECKED, NOT_KNOWN, Scene, beside, carriers, finding, has_seat, inside, is_plain, judged, mod_jaw, steel_of};
 use crate::held_stock::{self, TOL};
 use crate::seat_check::Level;
 
@@ -59,6 +59,7 @@ pub(super) fn of_setup(world: &World, declared: Option<&str>, out: &mut Vec<Find
         within.retain(|f| f.level == Level::Hold && !found.iter().any(|o| o.fixture == f.fixture));
         found.extend(within.iter().map(|f| scene.unchecked(&f.fixture, format!("{read}. Measured: {}", f.what))));
     }
+    mod_jaw::judge(&scene, &mut found);
     // Not the words on fixtures under each other (#8329), or on a bar that can roll.
     found.retain(|f| f.level != Level::Unchecked || ([NOT_CHECKED, carriers::LOWER].contains(&f.kind) && !f.by_eye()));
     out.extend(found);
