@@ -11,18 +11,18 @@ use camcraft_app::geometry::{Mesh, Triangle};
 use camcraft_app::project;
 
 /// The stop of [`stop`] from `y0` to `y1` in its own frame, in place of -10 to 10.
-fn stop_shape(y0: f64, y1: f64) -> Vec<Triangle> {
+pub(super) fn stop_shape(y0: f64, y1: f64) -> Vec<Triangle> {
     cuboid(Point3::new(-10.0, y0, 0.0), Point3::new(10.0, y1, 20.0))
 }
 
 impl Job {
-    fn import_over(&mut self, name: &str, shape: Vec<Triangle>) {
+    pub(super) fn import_over(&mut self, name: &str, shape: Vec<Triangle>) {
         let cmd = UpdateModel::new(&self.world, name, Mesh::from_facets(shape)).expect("shape");
         self.h.execute(&self.world, cmd);
     }
 
     /// No hold. One warning, on `block`, that names the empty vise and the one with the shape.
-    fn said(&self, block: &str, shape: &str, case: &str) {
+    pub(super) fn said(&self, block: &str, shape: &str, case: &str) {
         let all = seat_check::findings(&self.world);
         let words = format!("it stands at the vise '{}', and '{shape}' has an imported shape", self.empty);
         let said: Vec<&Finding> = all.iter().filter(|f| f.what.contains("imported shape")).collect();
@@ -32,14 +32,14 @@ impl Job {
     }
 
     /// No hold, and no word of a shape.
-    fn silent(&self, case: &str) {
+    pub(super) fn silent(&self, case: &str) {
         let all = seat_check::findings(&self.world);
         assert!(!all.iter().any(|f| f.level == Level::Hold || f.what.contains("imported shape")), "{case}: {all:?}");
     }
 }
 
 /// The mesh of the empty vise of [`two_vises`] with one more piece in it.
-fn other_vise(soft: bool) -> Vec<Triangle> {
+pub(super) fn other_vise(soft: bool) -> Vec<Triangle> {
     let mut t = sized(CENTRED, if soft { 84.0 } else { 44.0 }).mesh().expect("vise");
     t.extend(cuboid(Point3::new(-1.0, -1.0, 1.0), Point3::new(1.0, 1.0, 2.0)));
     t

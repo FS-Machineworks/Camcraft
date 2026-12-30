@@ -29,6 +29,8 @@ use camcraft_app::world::new_world;
 
 #[path = "block_in_an_empty_vise/imported_shapes.rs"]
 mod imported_shapes;
+#[path = "block_in_an_empty_vise/imported_vise_soft_jaws.rs"]
+mod imported_vise_soft_jaws;
 
 const CENTRED: &str = "125 mm self-centering";
 const STRIKES: &str = "strikes a fixture";

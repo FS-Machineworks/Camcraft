@@ -42,6 +42,19 @@ fn a_stock_that_cannot_be_read_does_not_hide_the_block() {
     assert!(program.is_ok(), "{program:?}");
 }
 
+/// A seat that waits for a toolpath of the setup before does not hide the block.
+#[test]
+fn a_seat_that_waits_does_not_hide_the_block() {
+    let mut j = job(false, true, pair());
+    j.beside(-40.0);
+    j.h.execute(&j.world, ActivateSetup::new(&j.world, Some("Setup1")).expect("Setup1"));
+    let later = CreateOperation::new(&j.world, "Later", "EM-0600-4FL", SrcRef::Stock, face(TALL - 0.6)).expect("Later");
+    j.h.execute(&j.world, later);
+    let all = seat_check::findings(&j.world);
+    assert!(all.iter().any(|f| f.kind == "fixture_seat_waits"), "the row needs a seat that waits: {all:?}");
+    assert_eq!(j.holds().iter().filter(|f| f.kind == "fixture_in_a_jaw").count(), 1, "{all:?}");
+}
+
 #[test]
 fn a_document_with_no_stock_reads_the_block() {
     let mut j = plain();
