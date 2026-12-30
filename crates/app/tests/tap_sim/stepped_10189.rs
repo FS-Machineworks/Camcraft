@@ -5,7 +5,9 @@
 //! hole must post as before.
 
 use super::*;
+use camcraft_app::commands::{CreatePatternFolder, CreateSetup};
 use camcraft_app::posting;
+use camcraft_app::schema::PatternKind;
 
 const STEP: f64 = 12.0;
 
@@ -173,6 +175,47 @@ fn a_part_with_a_smaller_lower_hole_added_after_the_tap_is_refused_at_the_post()
     let why = part_added_later(stepped(8.0, 7.0, -2.0)).expect("the live check refuses");
     assert!(why.contains("Op1 now cuts part 'block'") && why.contains("cuts past the finish surface"), "{why}");
     assert_eq!(part_added_later(stepped(8.0, 8.0, -2.0)), None, "one 8.0 mm hole is the tap's own wall");
+}
+
+/// What the post says of a folder with two copies, 40 mm apart along X, of a
+/// 6.65 mm drill and the tap. Each copy has a round block with a 6.8 mm hole
+/// that is `low` wide under the step at the second one.
+fn copied(low: f64) -> Option<String> {
+    let world = new_world();
+    let mut h = History::default();
+    h.execute(&world, AddTool::new(&world, "TAP-M8", tool("TAP-M8")).expect("tap"));
+    let bit = Tool { diameter: 6.65, shank_d: 6.65, flute_len: 40.0, ..tool("DR-0680") };
+    h.execute(&world, AddTool::new(&world, "DRILL", bit).expect("drill"));
+    let moved = |p: Point3| Point3::new(p.x + 40.0, p.y, p.z);
+    let mut facets: Vec<Triangle> = stepped(6.8, 6.8, -2.0).facets.iter().cloned().collect();
+    facets.extend(stepped(6.8, low, -2.0).facets.iter().map(|t| Triangle::new(moved(t.a), moved(t.b), moved(t.c))));
+    h.execute(&world, ImportModel::from_mesh("block", Mesh::from_facets(facets)));
+    let at = Location { pos: Point3::new(20.0, 0.0, BOTTOM), ..Location::default() };
+    let stock = SetStock::new(&world, StockShape::Box { dx: 80.0, dy: 40.0, dz: TOP - BOTTOM }, at);
+    h.execute(&world, stock.expect("stock"));
+    h.execute(&world, CreateSetup::new(&world, None, None).expect("setup"));
+    let src = || SrcRef::Entity("block".into());
+    let ahead = drilling(CycleChoice::Drill, Hole { floor_z: 1.0, ..hole(3.325) }, 1.0);
+    h.execute(&world, CreateOperation::new(&world, "Drill1", "DRILL", src(), ahead).expect("create drill"));
+    let tap = drilling(CycleChoice::Tap, Hole { floor_z: STEP, ..hole(3.4) }, 4.0);
+    h.execute(&world, CreateOperation::new(&world, "Op1", "TAP-M8", src(), tap).expect("create tap"));
+    let row = PatternKind::Linear { dir: [1.0, 0.0, 0.0], count: 2, spacing: 40.0 };
+    let members = ["Drill1".to_owned(), "Op1".to_owned()];
+    h.execute(&world, CreatePatternFolder::new(&world, &row, Default::default(), &members).expect("folder"));
+    for op in ["Drill1", "Op1"] {
+        h.execute(&world, GenerateOperation::new(&world, op).unwrap_or_else(|e| panic!("generate {op}: {e}")));
+    }
+    assert_eq!(blocking_warnings(&world), Vec::<String>::new(), "copy 1 is in one 6.8 mm hole");
+    posting::post_setup_unwritten(&world).err()
+}
+
+#[test]
+fn a_copy_of_the_tap_over_a_smaller_lower_hole_is_refused_at_the_post() {
+    // The tap is generated at copy 1, where nothing is wrong: the check of
+    // the copies has to say it.
+    let why = copied(6.7).expect("the smaller lower hole of copy 2 is refused");
+    assert!(why.contains("Op1") && why.contains("copy 2") && why.contains("not there at copy 1"), "{why}");
+    assert_eq!(copied(6.8), None, "the same hole at the two copies posts");
 }
 
 #[test]

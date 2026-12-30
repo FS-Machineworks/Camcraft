@@ -40,6 +40,11 @@ each side, and the program posted.
 - *Change the stock simulation.* It sweeps the tap at its core and still
   reports no gouge for these jobs. The verdict of the operation holds the post.
 
+**Copies and tilt.** The check runs on the path of copy 1. A smaller lower hole
+at a different copy of a pattern folder is held by the check of the copies
+(#9434), with the full diameter of the tap. A Drill operation takes no tilt, so
+there is no 3+2 case.
+
 **Limit.** A lower hole of the same size or wider on the same axis is not
 refused: the record does not say if the user wants the thread there.
 
