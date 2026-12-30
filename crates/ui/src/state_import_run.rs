@@ -108,7 +108,10 @@ impl State {
             None => {}
         }
         // Still running: keep the elapsed readout honest in the status bar.
+        // #9782: not over a refusal, which this frame's commands can have
+        // just written; the progress card counts the seconds meanwhile.
         if self.import.rx.is_some()
+            && !crate::egui_app::status_alert::is_alert(self)
             && let Some(t0) = self.import.started
         {
             let secs = t0.elapsed().as_secs_f64();

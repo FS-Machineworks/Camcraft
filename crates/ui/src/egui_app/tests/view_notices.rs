@@ -20,6 +20,7 @@ use super::structural::painted;
 use super::*;
 use egui_kittest::kittest::NodeT;
 
+mod import_refusal;
 mod step_refusal;
 
 fn import_row(h: &Harness<'static, ShellUi>) -> Option<String> {
@@ -203,7 +204,9 @@ fn an_ordinary_status_waits_behind_a_running_import_and_a_refusal_does_not() {
     assert!(!shows(&h, "saved part.camproj"), "the progress row speaks while the import runs");
     *h.state_mut().state.status = "cannot add an operation: no tool".to_owned();
     h.run_steps(2);
-    assert!(shows(&h, "cannot add an operation: no tool"), "a refusal shows during an import");
+    let texts: Vec<String> = painted(&h).into_iter().map(|(t, _)| t).collect();
+    let status = &h.state().state.status;
+    assert!(shows(&h, "cannot add an operation: no tool"), "a refusal shows during an import: status {status:?}; painted {texts:?}");
 }
 
 #[test]
