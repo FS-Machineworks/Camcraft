@@ -307,11 +307,14 @@ fn of_setup(world: &World, name: String, from: String, out: &mut Vec<Finding>) {
     if tagged.is_empty() || (plain && !held_stock::untouched(world, &name)) {
         return;
     }
+    // It needs no stock, so no answer about the stock leaves it out.
+    let in_jaws = mod_jaw::judge(&tagged, &name, &from);
     if let Some(op) = held_stock::waits(world, &name) {
         for s in tagged.iter().filter(|s| has_seat(&s.def)) {
             let what = format!("its seat is not known yet: {op} has no current toolpath");
             out.push(finding(&s.name, &name, &from, Level::Note, "fixture_seat_waits", what));
         }
+        out.extend(in_jaws);
         return;
     }
     let read = held_stock::rough(world, Some(&name)).and_then(|h| match h {
@@ -325,6 +328,7 @@ fn of_setup(world: &World, name: String, from: String, out: &mut Vec<Finding>) {
                 let what = format!("its seat cannot be judged: {why}");
                 out.push(finding(&s.name, &name, &from, Level::Hold, NOT_KNOWN, what));
             }
+            out.extend(in_jaws);
             return;
         }
     };
@@ -342,7 +346,7 @@ fn of_setup(world: &World, name: String, from: String, out: &mut Vec<Finding>) {
     }
     let holders = if plain { Vec::new() } else { judged::steel(&scene, out) };
     inside::steel_inside(world, &scene, out);
-    mod_jaw::judge(&scene, out);
+    out.extend(in_jaws);
     if !plain && !scene.held.exact() {
         // The same questions at the usual contact: what differs within the cell.
         scene.held.tol = TOL;

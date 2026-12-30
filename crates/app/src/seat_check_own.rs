@@ -31,6 +31,8 @@ pub(super) fn of_setup(world: &World, declared: Option<&str>, out: &mut Vec<Find
         return;
     }
     let setup = declared.unwrap_or_default().to_owned();
+    // Before the stock: this law needs none, and a stock that cannot be read ends here.
+    out.extend(mod_jaw::judge(&tagged, &setup, &setup));
     let read = held_stock::own(world, declared).and_then(|h| match h {
         Some(h) => h.whole().map(|all| Some((h, all))),
         None => Ok(None),
@@ -59,7 +61,6 @@ pub(super) fn of_setup(world: &World, declared: Option<&str>, out: &mut Vec<Find
         within.retain(|f| f.level == Level::Hold && !found.iter().any(|o| o.fixture == f.fixture));
         found.extend(within.iter().map(|f| scene.unchecked(&f.fixture, format!("{read}. Measured: {}", f.what))));
     }
-    mod_jaw::judge(&scene, &mut found);
     // Not the words on fixtures under each other (#8329), or on a bar that can roll.
     found.retain(|f| f.level != Level::Unchecked || ([NOT_CHECKED, carriers::LOWER].contains(&f.kind) && !f.by_eye()));
     out.extend(found);

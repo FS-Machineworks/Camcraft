@@ -2,6 +2,8 @@
 //! machine it cannot stand there: the operator puts it against the jaw, nearer
 //! to the cut, and every fixture check read it in the wrong place.
 //!
+//! - **No stock is read.** Steel in steel is wrong with each stock, also with
+//!   none, or with one that cannot be read. The callers ask before they read it.
 //! - **The steel as it is.** A jaw is two boxes: the body, and the insert on its
 //!   face, each with its own width and height. The drawn solid takes the wider
 //!   of the two for both (`modvise::mesh`); a block can stand in that space.
@@ -9,15 +11,21 @@
 //!   not by the box round it.
 //! - **Each pair of a jaw and a block**, whether the vise has the stock or not:
 //!   steel in steel is wrong beside a spare vise too.
-//! - **The depth is the shortest way out**, mm. Up to [`TOL`] it is a touch.
+//! - **The depth is the shortest way out** of all of the jaw, mm ([`way_out`]).
+//!   A block that is in no part of the jaw by more than [`TOL`] is a touch.
+//! - **An imported shape has no sizes.** A jaw that is cut for a block keeps the
+//!   sizes that it was made with, and they say nothing of the cut. Where the
+//!   boxes round the two real shapes meet, the post says that it was not checked.
 //!
-//! Provenance: the separating axis test for two boxes (public literature:
-//! Gottschalk, Lin and Manocha, "OBBTree", 1996); our own code.
+//! Provenance: the separating axis test for two boxes, and for boxes that move
+//! (public literature: Gottschalk, Lin and Manocha, "OBBTree", 1996; Ericson,
+//! "Real-Time Collision Detection", 2005); our own code.
 
-use super::{Finding, Scene};
+use super::steel::Steel;
+use super::{Finding, Level, NOT_CHECKED, finding};
 use crate::accessory::Accessory;
 use crate::geometry::{Point3, quat_rotate_point, transform_point};
-use crate::held_stock::TOL;
+use crate::held_stock::{Range, TOL};
 use crate::modvise::JawParams;
 use crate::schema::Location;
 
@@ -58,79 +66,124 @@ impl Solid {
         self.half.iter().map(|h| dot(*h, n).abs()).sum()
     }
 
-    /// How far it must move to be clear of `o`; zero or less when it is clear.
-    fn depth_in(&self, o: &Solid) -> f64 {
-        let apart = Point3::new(self.mid.x - o.mid.x, self.mid.y - o.mid.y, self.mid.z - o.mid.z);
-        let faces = self.half.iter().chain(&o.half).filter_map(|h| unit(*h));
-        // Edges against edges. For near parallel edges the faces give the answer.
+    /// From the middle of `o` to its own.
+    fn from(&self, o: &Solid) -> Point3 {
+        Point3::new(self.mid.x - o.mid.x, self.mid.y - o.mid.y, self.mid.z - o.mid.z)
+    }
+
+    /// The directions along which two boxes can be apart: the faces of the two,
+    /// and an edge of the one against an edge of the other. For near parallel
+    /// edges the faces give the answer.
+    fn axes(&self, o: &Solid) -> Vec<Point3> {
         let directions = |s: &Solid| s.half.map(unit);
         let (mine, other) = (directions(self), directions(o));
         let edges = mine.iter().flatten().flat_map(|a| other.iter().flatten().filter_map(|b| unit(cross(*a, *b))));
-        faces.chain(edges).map(|n| self.reach(n) + o.reach(n) - dot(apart, n).abs()).fold(f64::INFINITY, f64::min)
+        mine.iter().chain(&other).flatten().copied().chain(edges).collect()
+    }
+
+    /// How far it must move to be clear of `o`; zero or less when it is clear.
+    fn depth_in(&self, o: &Solid) -> f64 {
+        let apart = self.from(o);
+        self.axes(o).into_iter().map(|n| self.reach(n) + o.reach(n) - dot(apart, n).abs()).fold(f64::INFINITY, f64::min)
+    }
+
+    /// Between which distances along the unit direction `d` it is in `o`.
+    fn meets_along(&self, o: &Solid, d: Point3) -> Option<Range> {
+        let (apart, mut in_it) = (self.from(o), (f64::NEG_INFINITY, f64::INFINITY));
+        for n in self.axes(o) {
+            let (room, off, rate) = (self.reach(n) + o.reach(n), dot(apart, n), dot(d, n));
+            if rate.abs() < 1e-9 {
+                // It moves along this side. A touch of the side is no contact.
+                if off.abs() >= room - TOL {
+                    return None;
+                }
+                continue;
+            }
+            let (a, b) = ((-room - off) / rate, (room - off) / rate);
+            in_it = (in_it.0.max(a.min(b)), in_it.1.min(a.max(b)));
+        }
+        (in_it.1 > in_it.0).then_some(in_it)
     }
 }
 
-/// The steel of jaw `j` at `at`: its body, and its insert.
-fn steel_of(j: &JawParams, at: &Location) -> [Solid; 2] {
+/// The shortest straight move that takes `steel` out of all of `jaw`, along a
+/// face or an edge of the two, mm. Out of one box alone it can come into the next
+/// one: out of the insert into the body. A jaw stands on its base, so nothing
+/// goes out down through it (`up` is its height).
+fn way_out(steel: &Solid, jaw: &[Solid], up: Point3) -> f64 {
+    // The boxes of a jaw have one pose, so the first one has all directions.
+    let Some(first) = jaw.first() else { return 0.0 };
+    let ways = steel.axes(first).into_iter().flat_map(|d| [d, Point3::new(-d.x, -d.y, -d.z)]).filter(|d| dot(*d, up) > -1e-9);
+    ways.map(|d| {
+        let mut full: Vec<Range> = jaw.iter().filter_map(|j| steel.meets_along(j, d)).collect();
+        full.sort_by(|a, b| a.0.total_cmp(&b.0));
+        full.iter().fold(0.0, |gone, r| if r.0 <= gone + TOL { r.1.max(gone) } else { gone })
+    })
+    .fold(f64::INFINITY, f64::min)
+}
+
+/// The steel of jaw `j` at `at`: its body, its insert, and what goes through the
+/// two. Without the last one, steel on the seam is in each of them by a half.
+fn steel_of(j: &JawParams, at: &Location) -> [Solid; 3] {
     let (x, face) = (j.centre_x(), j.face_y());
     let front = face - j.jaw_thickness;
+    let rear = front - j.body_length;
     let part = |wide: f64, y0: f64, y1: f64, tall: f64| {
         Solid::new(at, Point3::new(x - 0.5 * wide, y0, 0.0), Point3::new(x + 0.5 * wide, y1, tall))
     };
-    [part(j.body_width, front - j.body_length, front, j.body_height), part(j.jaw_width, front, face, j.jaw_height)]
+    [
+        part(j.body_width, rear, front, j.body_height),
+        part(j.jaw_width, front, face, j.jaw_height),
+        part(j.body_width.min(j.jaw_width), rear, face, j.body_height.min(j.jaw_height)),
+    ]
 }
 
-/// One hold for each block of the setup and each mod vise jaw that it stands in.
-pub(super) fn judge(s: &Scene, out: &mut Vec<Finding>) {
-    for b in &s.tagged {
-        let Some(Accessory::Block { length, width, height }) = b.def.accessory else { continue };
+/// Can the real shapes of `a` and `b` meet, by the boxes round them? Two that
+/// have no box can.
+fn can_meet(a: &Steel, b: &Steel) -> bool {
+    let (Some(a), Some(b)) = (&a.solid, &b.solid) else {
+        return true;
+    };
+    let over = |a0: f64, a1: f64, b0: f64, b1: f64| a1.min(b1) - a0.max(b0) > TOL;
+    over(a.min.x, a.max.x, b.min.x, b.max.x) && over(a.min.y, a.max.y, b.min.y, b.max.y) && over(a.min.z, a.max.z, b.min.z, b.max.z)
+}
+
+/// One finding for each block of `setup` and each mod vise jaw that it stands
+/// in. `from` is the setup that leaves the stock.
+pub(super) fn judge(tagged: &[Steel], setup: &str, from: &str) -> Vec<Finding> {
+    let mut out = Vec::new();
+    for b in tagged {
+        let Some(Accessory::Block { length, width, height }) = b.def.accessory else {
+            continue;
+        };
         let block = Solid::new(&b.at, Point3::new(-0.5 * length, -0.5 * width, 0.0), Point3::new(0.5 * length, 0.5 * width, height));
-        for o in &s.tagged {
+        for o in tagged {
             let Some(jaw) = &o.def.mod_jaw else { continue };
-            let deep = steel_of(jaw, &o.at).iter().map(|part| block.depth_in(part)).fold(0.0, f64::max);
-            if deep <= TOL {
+            if let Some(shape) = [b, o].into_iter().find(|s| s.reshaped) {
+                if can_meet(b, o) {
+                    let what = format!(
+                        "it stands at the mod vise jaw '{}', and '{}' has an imported shape: nothing checked if the two are in each other",
+                        o.name, shape.name
+                    );
+                    out.push(finding(&b.name, setup, from, Level::Unchecked, NOT_CHECKED, what));
+                }
                 continue;
             }
-            let mut f = s.hold(&b.name);
-            f.kind = "fixture_in_a_jaw";
-            f.what = format!(
-                "the block '{}' stands {deep:.3} mm in the mod vise jaw '{}'. On the machine it cannot stand there: move it clear of the jaw",
-                b.name, o.name
+            let jaw = steel_of(jaw, &o.at);
+            if !jaw.iter().any(|j| block.depth_in(j) > TOL) {
+                continue;
+            }
+            let deep = way_out(&block, &jaw, quat_rotate_point(o.at.rot, Point3::new(0.0, 0.0, 1.0)));
+            let what = format!(
+                "it stands {deep:.3} mm in the mod vise jaw '{}'. On the machine it cannot stand there: move it clear of the jaw",
+                o.name
             );
-            out.push(f);
+            out.push(finding(&b.name, setup, from, Level::Hold, "fixture_in_a_jaw", what));
         }
     }
+    out
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-
-    fn cube(at: Location) -> Solid {
-        Solid::new(&at, Point3::new(-5.0, -5.0, -5.0), Point3::new(5.0, 5.0, 5.0))
-    }
-
-    /// Two edges that cross with no face between them: only an edge direction
-    /// shows the gap.
-    #[test]
-    fn crossed_edges_are_read_by_their_own_direction() {
-        let (s, c) = std::f64::consts::FRAC_PI_8.sin_cos();
-        // One cube on its edge along X, one on its edge along Y, over it.
-        let low = cube(Location { pos: Point3::ZERO, rot: [s, 0.0, 0.0, c] });
-        let edge = 5.0 * std::f64::consts::SQRT_2;
-        for (gap, want) in [(0.5, -0.5), (0.0, 0.0), (-0.5, 0.5)] {
-            let high = cube(Location { pos: Point3::new(0.0, 0.0, 2.0 * edge + gap), rot: [0.0, s, 0.0, c] });
-            assert!((high.depth_in(&low) - want).abs() < 1e-9, "{gap}: {}", high.depth_in(&low));
-            assert!((low.depth_in(&high) - want).abs() < 1e-9, "{gap}: the other way round");
-        }
-    }
-
-    /// A box that is all inside another one has the depth of the way out.
-    #[test]
-    fn a_box_all_inside_has_the_way_out() {
-        let big = cube(Location::default());
-        let at = Location::default();
-        let small = Solid::new(&at, Point3::new(1.0, -1.0, -1.0), Point3::new(3.0, 1.0, 1.0));
-        assert!((small.depth_in(&big) - 4.0).abs() < 1e-9, "{}", small.depth_in(&big));
-    }
-}
+#[path = "seat_check_mod_jaw_tests.rs"]
+mod tests;

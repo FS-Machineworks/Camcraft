@@ -8,11 +8,13 @@
 
 - **The steel, not the drawn solid.** A jaw is two boxes, the body and the insert, each with its own width and height. The drawn solid takes the wider one for both. A block can stand beside a narrow insert, so the law does not hold it there.
 - **The real pose.** The test is the separating axis test for two boxes. A turned or tilted block is read as it stands. The box round it would hold a block that is clear by its corner.
-- **The depth is the shortest way out.** For the block of the issue it is the distance across the jaw. For a block that overlaps the end of a jaw by less, it is that distance.
+- **No stock is read.** The law comes before the stock in the two paths. Thus a stock in two pieces, or no stock, does not hide the block.
+- **The depth is the distance to move.** It is the shortest straight move after which the block is in no part of the jaw. Out of the insert alone a block can come into the body behind it. The way down does not count: the jaw stands on the plate.
+- **An imported shape is said, not held.** A user can import a jaw that is cut for the block over the built-in one. The jaw then keeps its old sizes, and they say nothing of the cut. Where the boxes round the two real shapes meet, the post gives a warning that nothing checked the pair. An imported fixture has the same answer now. A hold by the old sizes refused a right job.
 - **Each jaw, also of a spare pair.** The law does not ask if the vise has the stock.
 - **A file of its own, on `main`.** It does not wait for #9721. The block reader of #9721 is for the plan of a plain vise, with a grip step and a bed. A mod jaw has neither.
 
-**Dropped:** the use of `block_spans` and `block_across_within` of #9721 (that PR is in rework, and its across span is not exact for a tilted block); a test of the two meshes against each other (it gives no depth in mm, and it reads the drawn envelope).
+**Dropped:** a hold for an imported shape with the way out in its text (the user deletes the jaw and adds the same steel again, and then nothing reads it); the use of `block_spans` and `block_across_within` of #9721 (that PR is in rework, and its across span is not exact for a tilted block); a test of the two meshes against each other (it gives no depth in mm, and it reads the drawn envelope).
 
 **Not in this change:** parallels, step blocks and clamps in a mod vise jaw.
 
