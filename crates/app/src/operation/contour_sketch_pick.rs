@@ -280,7 +280,7 @@ pub(super) fn collect_chains(
                 match (nest, unsure) {
                     // #9580, #9675: the nesting does not know a contour that is not closed.
                     (Ok(_), Some(why)) => {
-                        let way_out = super::dxf_outline::SIDE_WAY_OUT;
+                        let way_out = super::dxf_way_out::CONTOUR;
                         auto_role_err = Some(format!("{label}: cannot determine inside vs outside automatically, because {why} {way_out}"));
                     }
                     (Ok(n), None) => {

@@ -180,3 +180,44 @@ pub fn good_with_lines() -> Vec<Job> {
         job("line-beside", lines("marks", &[[0.0, 80.0, 100.0, 80.0]])),
     ]
 }
+
+/// The plate of [`mixed`], and its rings: the layer, the circle, and if it is a hole. The ring that
+/// is no hole is an island that stays in the third hole.
+pub const PLATE: [f64; 4] = [20.0, 20.0, 140.0, 100.0];
+pub const RINGS: [(&str, [f64; 3], bool); 4] = [
+    ("holes", [40.0, 60.0, 8.0], true),
+    ("holes", [120.0, 60.0, 9.0], true),
+    ("holes", [80.0, 60.0, 14.0], true),
+    ("stays", [80.0, 60.0, 5.0], false),
+];
+
+/// A job that needs both sides: the plate on the layer `cut`, its holes on `holes`, the island on
+/// `stays`. `mark` adds an engraving line, and `frame` a closed frame round all.
+pub fn mixed(mark: bool, frame: bool) -> String {
+    let rings: String = RINGS.iter().map(|(layer, c, _)| circle(layer, *c)).collect();
+    let mark = lines("mark", if mark { &[[30.0, 90.0, 70.0, 90.0]] } else { &[] });
+    let frame = if frame { sides("frame", [2.0, 2.0, 290.0, 230.0], 0.0) } else { String::new() };
+    drawing(&(sides("cut", PLATE, 0.0) + &rings + &mark + &frame))
+}
+
+/// What the text of each cut says about a closed frame.
+pub const FRAME: &str = "A closed frame round the part turns the sides round: take it out of the drawing";
+
+/// How far the points of `cut` stand outside their contour of [`mixed`], less than `near` away: for
+/// each ring, then for the plate. A value below zero is inside. A contour that nothing is near to has none.
+pub fn stands(cut: &[[f64; 2]], near: f64) -> [Option<f64>; 5] {
+    let [x0, y0, x1, y1] = PLATE;
+    let plate = |[x, y]: [f64; 2]| {
+        let (dx, dy) = ((x0 - x).max(x - x1), (y0 - y).max(y - y1));
+        if dx > 0.0 && dy > 0.0 { dx.hypot(dy) } else { dx.max(dy) }
+    };
+    let mean = |off: &dyn Fn([f64; 2]) -> f64| {
+        let all: Vec<f64> = cut.iter().map(|p| off(*p)).filter(|d| d.abs() < near).collect();
+        (!all.is_empty()).then(|| all.iter().sum::<f64>() / all.len() as f64)
+    };
+    let ring = |i: usize| {
+        let [cx, cy, r] = RINGS[i].1;
+        mean(&move |[x, y]| (x - cx).hypot(y - cy) - r)
+    };
+    [ring(0), ring(1), ring(2), ring(3), mean(&plate)]
+}

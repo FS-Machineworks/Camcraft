@@ -67,11 +67,31 @@ Blue shows the operation travel; dashed orange shows approach and retract; gray 
 from the closed chains round it. It does not know a contour with a gap. Thus
 while a drawing has an open contour, Auto gives no side to its closed chains
 and the operation asks: it is refused with the layer, the two ends and the gap
-of the open contour. There are two ways out. Close the gap in the drawing, or
-choose **Inside** or **Outside** for the chain (for an open chain, **Left** or
-**Right**). A centre mark, a bend line, a dimension line and a cut line are open
-contours too. A job that has one and that was cut on Auto before now reads Stale
-and asks for the side. A side that you choose works as before.
+of the open contour. A centre mark, a bend line, a dimension line and a cut line
+are open contours too. A job that has one and that was cut on Auto before now
+reads Stale and asks for the side. A side that you choose works as before.
+
+The ways out:
+
+- **Close the gap in the drawing.** When the gap is only a little larger than the
+  join tolerance (0.01 mm), an import with a larger `join_tol` (script or MCP)
+  closes it too.
+- **State the side.** **Outside** is for the outlines and for the islands that
+  stay. **Inside** is for the holes. The **Side** of an operation goes to each of
+  its chains, so one operation with a stated Side is wrong for an outline and its
+  holes together. Pick the outlines and the islands in one operation with
+  **Outside**, and the holes in a second one with **Inside**. In 2D Contour you
+  can also set the side of each chain (for an open chain, **Left** or **Right**).
+- **Take the open line out of the drawing**, or its layer, when it is no part of
+  an outline. Do not take out a side of a broken outline: its hole then reads as
+  an outside.
+
+**A closed frame round the part turns the sides round.** A sheet frame, the
+rectangle of a sheet, or an outline that is drawn twice adds one contour round the
+part. Then Auto cuts the outline inside and the holes outside, and no text says so.
+Take the frame out of the drawing, or state each side as above. Also look for a frame after you
+take open lines out: a title block that is gone can leave its frame. An outline
+that import skips, such as a `HATCH`, turns the sides of its holes round too.
 
 A DXF profile belongs to a setup's stock; it is not a solid model. See
 [Place a DXF profile](@/guide/set-up/setups.md#place-a-dxf-profile).
@@ -1557,7 +1577,11 @@ On an upright setup with stock, a placed DXF profile or selected closed
 sketch chains can drive the operation without a part model. **Auto** reads
 nesting within each profile: outer loops are boss edges and holes are bore
 edges. **Inside** and **Outside** use the specified material side. While the
-drawing has an open contour, Auto is refused: close the gap, or set the side.
+drawing has an open contour, Auto is refused: close the gap, or pick the outlines
+and the holes in two operations (Outside for the outlines and the islands that
+stay, Inside for the holes). One Side for both is wrong for a part of them. A
+closed frame round the part turns the sides round: take it out of the drawing. See
+[DXF profiles](#dxf-profiles).
 Every selected chain must be closed and retain a nonempty region on the
 0.000001 mm grid. An open or grid-collapsed chain refuses the entire
 selection by name rather than silently disappearing beside another chain.

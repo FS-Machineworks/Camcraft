@@ -443,3 +443,6 @@ mod broken_outline;
 // #9675: broken outlines that read as good ones.
 #[path = "contour_dxf_sketch/broken_outline_far.rs"]
 mod broken_outline_far;
+// #9675: each way out that the refusal names, in a job that needs both sides.
+#[path = "contour_dxf_sketch/way_out.rs"]
+mod way_out;

@@ -84,8 +84,15 @@ line, with no kerf side and no leads.
 
 **A DXF drawing with an open contour:** a closed chain with the side **Auto** is
 refused, with the place and the gap of the open contour. Close the gap in the
-drawing, or choose **Inside** or **Outside** for the chain. A centre mark or a bend
-line is an open contour too.
+drawing, or choose the side of each chain: **Outside** for the outlines and the
+islands that stay, **Inside** for the holes. A centre mark or a bend line is an open
+contour too. You can take such a line out of the drawing when it is no part of an
+outline.
+
+**A closed frame round the part turns the sides round:** a sheet frame, or an
+outline that is drawn twice. Auto then cuts the outline inside and the holes
+outside, with no word.
+Take the frame out of the drawing, or choose the side of each chain.
 
 | Tab | Setting | Default |
 |---|---|---|

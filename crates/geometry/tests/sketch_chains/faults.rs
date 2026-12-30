@@ -4,7 +4,7 @@
 use super::common::*;
 use camcraft_geometry::drawing::LayeredEntity as LayeredPrimitive;
 use camcraft_geometry::sketch_chains::{
-    ChainError, ChainOptions, LeftOut, OutlineFault, SketchChains, chain, outline_faults,
+    ChainError, ChainOptions, LeftOut, OutlineFault, SketchChains, chain, outline_faults, smallest_gap,
 };
 
 /// The default join tolerance, in millimetres.
@@ -44,6 +44,34 @@ fn a_gap_is_an_open_chain_with_its_two_ends() {
     };
     assert_eq!((*chain, layer.as_str()), (chains.open[0].id, "cut"));
     assert_eq!(chains.gap_of(*chain), Some((p(0.0, 0.0), p(0.0, 0.05))));
+}
+
+/// #9675: `smallest_gap` reads the ends in order of X. It gives the least gap that `gap_of` gives
+/// for any open chain, which this test finds by a look at each pair.
+#[test]
+fn the_smallest_gap_is_the_least_of_all_open_chains() {
+    let mut seed = 9675_u64;
+    let mut next = || {
+        seed = seed.wrapping_mul(6_364_136_223_846_793_005).wrapping_add(1_442_695_040_888_963_407);
+        (seed >> 40) as f64 / (1_u64 << 24) as f64 * 100.0
+    };
+    for round in 0..200 {
+        let input: Vec<_> = (0..2 + round % 12)
+            .map(|i| line(["cut", "marks"][i % 2], next(), next(), next(), if round % 3 == 0 { 50.0 } else { next() }))
+            .collect();
+        let (chains, faults) = read(&input);
+        let gap = |id| chains.gap_of(id).map(|(a, b)| (a.x - b.x).hypot(a.y - b.y)).unwrap();
+        let least = chains.open.iter().map(|c| gap(c.id)).fold(f64::INFINITY, f64::min);
+        match smallest_gap(&faults, &chains) {
+            Some(OutlineFault::Open { chain, .. }) => assert_eq!(gap(*chain), least, "round {round}"),
+            other => assert!(chains.open.is_empty(), "round {round}: {other:?}"),
+        }
+    }
+    // Pieces that import left out are a gap too, and the smallest here.
+    let short = path(&[(0.0, 0.0), (99.99, 0.0), (99.9975, 0.0025), (100.0, 0.01), (100.0, 80.0), (0.0, 80.0), (0.0, 0.0)]);
+    let (chains, faults) = read(&[path(&[(0.0, 200.0), (0.0, 201.0)]), short].concat());
+    let Some(OutlineFault::Open { left_out: Some(l), .. }) = smallest_gap(&faults, &chains) else { panic!("{faults:?}") };
+    assert_eq!(l.pieces, 2);
 }
 
 #[test]

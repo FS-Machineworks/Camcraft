@@ -21,6 +21,7 @@ use crate::sheet::{nest, Voice};
 
 use super::contour_sketch_pick::{transform_chain_pts, visit_src_chains};
 use super::dxf_outline::{refuse_broken_outline, AutoSides, Cut};
+use super::dxf_way_out::FRAME;
 use super::selection::SelectionGeometry;
 use super::{FeatureSel, OpParams, SrcRef};
 
@@ -59,9 +60,9 @@ pub(super) fn resolve(world: &World, src: &SrcRef) -> Result<SelectionGeometry, 
                 (Ok(n), None) => Ok(n.role),
                 (Ok(_), Some(why)) => Err(format!(
                     "because {why} Close the gap in the drawing. A laser profile has no side for one chain: if the open contours \
-                     are lines to cut or to mark, cut this ring from a drawing without them"
+                     are lines to cut or to mark, cut this ring from a drawing without them. {FRAME}"
                 )),
-                (Err(e), _) => Err(format!("because {e}. Repair the outline in the drawing: a laser profile has no side for one chain")),
+                (Err(e), _) => Err(format!("because {e}. Repair the outline in the drawing: a laser profile has no side for one chain. {FRAME}")),
             };
             let role = role
                 .map_err(|why| GenError::Invalid(format!("laser profile: {label}: cannot determine inside vs outside automatically, {why}")))?;
@@ -111,8 +112,8 @@ fn same_sides(loops: &[Loop], roles: &[(String, LoopRole)]) -> Result<(), GenErr
             _ => continue,
         };
         return Err(GenError::Invalid(format!(
-            "laser profile: {label} is {why}, so the kerf would stand on the wrong side of it. Pick also each closed outline that \
-             stands round it, or take the whole profile"
+            "laser profile: {label} is {why}, so the kerf would stand on the wrong side of it. Pick also each closed outline of the \
+             part that stands round it. {FRAME}"
         )));
     }
     Ok(())
