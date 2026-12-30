@@ -324,7 +324,7 @@ function startSectionBody() {
   manualChange();
   if (readG54 && curOffset !== writtenOffset) {
     if (writtenOffset !== null) {
-      fail("work offset changed from G" + (53 + writtenOffset) + " to G" + (53 + curOffset) + " inside one program with no lift to a machine safe Z - state the Z axis's safe_retract in the machine file, or post with \"One file per setup\"");
+      fail("work offset changed from G" + (53 + writtenOffset) + " to G" + (53 + curOffset) + " inside one program with no lift to a machine safe Z - post with \"One file per setup\"");
       return false;
     }
     block(["G" + (53 + curOffset)]);

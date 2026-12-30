@@ -1,10 +1,11 @@
-//! #10000: Mill posts with no lift to a machine height refuse a change of work
-//! offset inside one program, naming `safe_retract` and "One file per setup".
-//! Posts that can lift to a stated `safeRetractZ` lift first, select the new
-//! offset, move X/Y at the lift height, and only then descend Z.
+//! #10000: Mill posts with no lift to a machine safe Z refuse a change of work
+//! offset inside one program. Posts that cannot lift at all name "One file per
+//! setup" only (not `safe_retract`). Posts that support `safeRetractZ` refuse
+//! when no safe Z is stated, naming both `safe_retract` and "One file per
+//! setup". The way-across lift at `safeRetractZ` belongs to #10014.
 //!
 //! Provenance: our synthetic two-offset stream (G54 then G55, second part at
-//! X40 Y10 with clearance Z46); requirements from issue #10000.
+//! X40 Y10); requirements from issue #10000 and PR #10023 scope decision.
 
 use std::path::PathBuf;
 
@@ -32,44 +33,54 @@ fn machine(safe_z: Option<f64>) -> Value {
     m
 }
 
-fn two_ops(off1: u32, off2: u32) -> String {
+fn two_ops(off1: u32, off2: u32, pause: bool) -> String {
     let mut b1 = PathBuilder::new(Point3::new(0.0, 0.0, 46.0));
     b1.push(MoveKind::Rapid, Point3::new(0.0, 0.0, 46.0), None);
     b1.push(MoveKind::Feed, Point3::new(0.0, 0.0, 15.0), Some(500.0));
     b1.push(MoveKind::Rapid, Point3::new(0.0, 0.0, 46.0), None);
     let p1 = b1.finish();
 
-    let mut b2 = PathBuilder::new(Point3::new(40.0, 10.0, 46.0));
-    b2.push(MoveKind::Rapid, Point3::new(40.0, 10.0, 46.0), None);
-    b2.push(MoveKind::Feed, Point3::new(40.0, 10.0, 15.0), Some(500.0));
-    b2.push(MoveKind::Rapid, Point3::new(40.0, 10.0, 46.0), None);
+    let mut b2 = PathBuilder::new(Point3::new(40.0, 10.0, 10.0));
+    b2.push(MoveKind::Rapid, Point3::new(40.0, 10.0, 10.0), None);
+    b2.push(MoveKind::Feed, Point3::new(40.0, 10.0, 0.0), Some(500.0));
+    b2.push(MoveKind::Rapid, Point3::new(40.0, 10.0, 10.0), None);
     let p2 = b2.finish();
 
     let mut all = Vec::new();
-    for (op, off, path) in [("Cut1", off1, &p1), ("Cut2", off2, &p2)] {
+    for (idx, (op, off, path)) in [("Cut1", off1, &p1), ("Cut2", off2, &p2)].into_iter().enumerate() {
+        let (clearance, stock_top) = if idx == 0 { (46.0, 20.0) } else { (10.0, 5.0) };
         let d = Dump {
             op_name: op, tool_number: 1, tool_name: "EM6", tool_kind: "flat",
-            tool_diameter: 6.0, rpm: 4000.0, clearance_z: 46.0, retract_z: 46.0,
-            stock_top_z: 20.0, origin: [0.0, 0.0, 0.0],
+            tool_diameter: 6.0, rpm: 4000.0, clearance_z: clearance, retract_z: clearance,
+            stock_top_z: stock_top, origin: [0.0, 0.0, 0.0],
             ..Default::default()
         };
         let mut r = dump(path, &d);
         r.retain(|v| !matches!(v, cnc::Record::Param { name, .. } if name == "WorkOffset"));
         r.insert(0, cnc::Record::Param { name: "WorkOffset".into(), value: json!(off) });
+        if idx == 0 && pause {
+            r.push(cnc::Record::Param { name: "AfterOp".into(), value: json!("stop") });
+        }
         all.extend(r);
     }
     cnc::serialize(&all)
 }
 
-fn run(stem: &str, m: &Value, off1: u32, off2: u32, options: &Value) -> engine::PostOutput {
-    engine::run_with(&read(&format!("assets/posts/{stem}.cps")), m, &two_ops(off1, off2), options)
+fn run(stem: &str, m: &Value, off1: u32, off2: u32, pause: bool, options: &Value) -> engine::PostOutput {
+    engine::run_with(&read(&format!("assets/posts/{stem}.cps")), m, &two_ops(off1, off2, pause), options)
         .unwrap_or_else(|why| panic!("{stem}: {why}"))
 }
 
-fn has_refusal(out: &engine::PostOutput) -> bool {
+fn has_both_refusal(out: &engine::PostOutput) -> bool {
     out.warnings
         .iter()
         .any(|w| w.contains("safe_retract") && w.contains("One file per setup"))
+}
+
+fn has_one_file_only_refusal(out: &engine::PostOutput) -> bool {
+    out.warnings
+        .iter()
+        .any(|w| w.contains("One file per setup") && !w.contains("safe_retract"))
 }
 
 fn cut2_slice(program: &str) -> &str {
@@ -79,69 +90,91 @@ fn cut2_slice(program: &str) -> &str {
 }
 
 #[test]
-fn posts_without_safe_z_refuse_wcs_change_and_name_both_ways_out() {
-    let posts: &[(&str, Value)] = &[
-        ("linuxcnc", Value::Null),
-        ("tormach", Value::Null),
-        ("mach3", Value::Null),
-        ("grbl", Value::Null),
-        ("grblhal", Value::Null),
-        ("fluidnc", Value::Null),
-        ("tinyg", Value::Null),
-        ("sinumerik", Value::Null),
-        ("sinumerik-810m", Value::Null),
-        ("carvera", Value::Null),
-        ("richauto", json!({ "ReadG54": true })),
-    ];
-    for (stem, opts) in posts {
-        let out = run(stem, &machine(None), 1, 2, opts);
-        assert!(has_refusal(&out), "{stem}: expected refusal naming safe_retract and One file per setup, got {:?}", out.warnings);
-        // Same offset: no WCS-change refusal.
-        let same = run(stem, &machine(None), 1, 1, opts);
-        assert!(!has_refusal(&same), "{stem}: unexpected refusal on same offset: {:?}", same.warnings);
+fn posts_with_safe_z_support_refuse_only_without_safe_z() {
+    let posts = ["linuxcnc", "tormach", "mach3", "grbl", "grblhal", "fluidnc", "tinyg", "sinumerik-810m"];
+    for stem in posts {
+        for pause in [false, true] {
+            let no_z = run(stem, &machine(None), 1, 2, pause, &Value::Null);
+            assert!(
+                has_both_refusal(&no_z),
+                "{stem} pause={pause}: expected refusal naming safe_retract and One file per setup, got {:?}",
+                no_z.warnings
+            );
+            let with_z = run(stem, &machine(Some(0.0)), 1, 2, pause, &Value::Null);
+            assert!(
+                !has_both_refusal(&with_z) && !has_one_file_only_refusal(&with_z),
+                "{stem} pause={pause}: unexpected WCS refusal with safeRetractZ: {:?}",
+                with_z.warnings
+            );
+            // Same offset: no WCS-change refusal either way.
+            let same = run(stem, &machine(None), 1, 1, pause, &Value::Null);
+            assert!(
+                !has_both_refusal(&same) && !has_one_file_only_refusal(&same),
+                "{stem} pause={pause}: unexpected refusal on same offset: {:?}",
+                same.warnings
+            );
+        }
     }
 }
 
 #[test]
-fn lifting_posts_with_safe_z_lift_then_move_xy_before_z() {
-    let lifting = ["linuxcnc", "tormach", "mach3", "grbl", "grblhal", "fluidnc", "tinyg", "sinumerik"];
-    for stem in lifting {
-        let out = run(stem, &machine(Some(0.0)), 1, 2, &Value::Null);
-        assert!(!has_refusal(&out), "{stem}: unexpected refusal with safeRetractZ: {:?}", out.warnings);
-        let code: String = cut2_slice(&out.program)
-            .lines()
-            .filter(|l| !l.trim_start().starts_with('(') && !l.trim_start().starts_with(';'))
-            .collect::<Vec<_>>()
-            .join("\n")
-            .to_uppercase();
-        let lift = code.find("G53").unwrap_or_else(|| panic!("{stem}: missing G53 lift in Cut2\n{code}"));
-        let wcs = code.find("G55").unwrap_or_else(|| panic!("{stem}: missing G55 in Cut2\n{code}"));
-        let xy = code[wcs..].find("X40").unwrap_or_else(|| panic!("{stem}: missing X40 after G55\n{code}"));
-        let desc = code[wcs..].find("Z46").or_else(|| code[wcs..].find("Z15"));
-        assert!(lift < wcs, "{stem}: G53 lift must precede G55\n{code}");
-        if let Some(z_at) = desc {
-            assert!(xy < z_at, "{stem}: X/Y must precede Z descent after G55\n{code}");
+fn posts_without_machine_lift_name_only_one_file_per_setup() {
+    let posts: &[(&str, Value)] = &[
+        ("carvera", Value::Null),
+        ("richauto", json!({ "ReadG54": true })),
+        ("sinumerik", Value::Null),
+    ];
+    for (stem, opts) in posts {
+        for safe_z in [None, Some(0.0)] {
+            for pause in [false, true] {
+                let out = run(stem, &machine(safe_z), 1, 2, pause, opts);
+                assert!(
+                    has_one_file_only_refusal(&out),
+                    "{stem} safe_z={safe_z:?} pause={pause}: expected One file per setup ONLY, got {:?}",
+                    out.warnings
+                );
+                let same = run(stem, &machine(safe_z), 1, 1, pause, opts);
+                assert!(
+                    !has_one_file_only_refusal(&same) && !has_both_refusal(&same),
+                    "{stem} safe_z={safe_z:?} pause={pause}: unexpected refusal on same offset: {:?}",
+                    same.warnings
+                );
+            }
         }
     }
 }
 
 #[test]
 fn sinumerik_810m_without_safe_z_refuses_and_keeps_section_two() {
-    let out = run("sinumerik-810m", &machine(None), 1, 2, &Value::Null);
-    assert!(has_refusal(&out), "810m: {:?}", out.warnings);
+    let out = run("sinumerik-810m", &machine(None), 1, 2, false, &Value::Null);
+    assert!(has_both_refusal(&out), "810m: {:?}", out.warnings);
     let tail = cut2_slice(&out.program).to_uppercase();
     assert!(tail.contains("G55"), "810m must not drop section 2 offset\n{tail}");
     assert!(tail.contains("X40") && tail.contains("Y10"), "810m must not drop section 2 moves\n{tail}");
 }
 
 #[test]
-fn heidenhain_iso_refuses_preset_change_without_machine_lift() {
+fn heidenhain_iso_refuses_preset_change_naming_only_one_file_per_setup() {
     let mut m = machine(None);
     let obj = m.as_object_mut().expect("object");
     obj.insert("dialect".into(), json!("itnc530_340422"));
     obj.insert("cycle247".into(), json!("presetTable"));
-    let out = run("heidenhain", &m, 1, 2, &Value::Null);
-    assert!(has_refusal(&out), "heidenhain: {:?}", out.warnings);
-    let same = run("heidenhain", &m, 1, 1, &Value::Null);
-    assert!(!has_refusal(&same), "heidenhain same preset: {:?}", same.warnings);
+    for pause in [false, true] {
+        let out = run("heidenhain", &m, 1, 2, pause, &Value::Null);
+        assert!(has_one_file_only_refusal(&out), "heidenhain pause={pause}: {:?}", out.warnings);
+        let same = run("heidenhain", &m, 1, 1, pause, &Value::Null);
+        assert!(!has_one_file_only_refusal(&same) && !has_both_refusal(&same), "heidenhain same pause={pause}: {:?}", same.warnings);
+    }
+
+    // Non-presetTable dialect should receive only the unsupported-G247 message, not a second WCS-change refusal.
+    let mut m_old = machine(None);
+    let obj = m_old.as_object_mut().expect("object");
+    obj.insert(
+        "controller".into(),
+        json!({
+            "identity": { "model": "iTNC 530", "nc_software": "340420-03" }
+        }),
+    );
+    let old = run("heidenhain", &m_old, 1, 2, false, &Value::Null);
+    assert!(!has_one_file_only_refusal(&old) && !has_both_refusal(&old), "datum dialect should not get duplicate WCS refusal: {:?}", old.warnings);
 }

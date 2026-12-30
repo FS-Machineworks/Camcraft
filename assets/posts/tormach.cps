@@ -832,11 +832,7 @@ function startPreamble() {
   if (wcsFlip) note("WCS " + wcsFlip.split("").join(" AND ") + " FLIPPED - PROGRAM MIRRORED");
   if (wcsAt && wcsAt !== wcsWord) {
     var m = typeof machine !== "undefined" ? machine : null;
-    if (m && has(m.safeRetractZ)) {
-      liftZ();
-      wcsLift = true;
-      xyUnknown = true;
-    } else {
+    if (!(m && has(m.safeRetractZ))) {
       msg("work offset changed from " + wcsAt + " to " + wcsWord + " inside one program with no lift to a machine safe Z - state the Z axis's safe_retract in the machine file, or post with \"One file per setup\"");
     }
   }
@@ -1343,7 +1339,6 @@ function turnMove(p, rapid) {
 // (the target when the stream names none); a cycle at its first hole.
 var xyUnknown = true;
 var wcsAt = "";
-var wcsLift = false;
 // #1614: the height that traverse is made at is STATED, never assumed.
 // The top of Z travel (G53 G0 Z0, #1596) clears the part only while the
 // tool is short enough for the work offset: a PathPilot Hub run with a
@@ -1370,12 +1365,6 @@ var traversedAt = null;       // #1614: the Z the last first-traverse was made a
 function xyFirst(x, y, z) {
   if (!xyUnknown || !has(x) || !has(y)) return true;
   traversedAt = null;
-  if (wcsLift) {
-    block(["G0", wo("X", x, orgX), wo("Y", y, orgY)]);
-    wcsLift = false;
-    xyUnknown = false;
-    return true;
-  }
   if (!indexed()) {
     var tz = traverseZ(z);
     if (tz === null) {

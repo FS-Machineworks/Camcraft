@@ -39,7 +39,7 @@ const NON_MILL_POSTS: &[&str] = &[
 
 /// Mill posts that refuse a second work offset in one program by design
 /// (no machine safe-Z lift at a work offset change, #10000).
-const REFUSE_SECOND_OFFSET: &[&str] = &["heidenhain-klartext", "carvera", "richauto", "heidenhain"];
+const REFUSE_SECOND_OFFSET: &[&str] = &["heidenhain-klartext", "carvera", "richauto", "heidenhain", "sinumerik"];
 
 fn repo(rel: &str) -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR")).join("../..").join(rel)

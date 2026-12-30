@@ -490,11 +490,7 @@ function startPreamble() {
   if (wcsFlip) note("WCS " + wcsFlip.split("").join(" AND ") + " FLIPPED - PROGRAM MIRRORED");
   if (wcsAt && wcsAt !== wcsWord) {
     var mz = machineSafeZ();
-    if (mz !== null) {
-      block(["G53", "G0", "Z" + fu(mz)]);
-      wcsLift = true;
-      xyUnknown = true;
-    } else {
+    if (mz === null) {
       msg("work offset changed from " + wcsAt + " to " + wcsWord + " inside one program with no lift to a machine safe Z - state the Z axis's safe_retract in the machine file, or post with \"One file per setup\"");
     }
   }
@@ -597,7 +593,6 @@ function onSectionEnd() { endPreamble(); wcsFlip = ""; clearZ = null; hopZ = nul
 // stream names none); a cycle at its first hole.
 var xyUnknown = true;
 var wcsAt = "";
-var wcsLift = false;
 // #1616 (the #1614 hazard): the height that traverse is made at is
 // STATED, never assumed. The lift before T M6 is the machine's safe
 // retract or the work-offset clearance, but a manual change, a tool
@@ -624,12 +619,6 @@ function traverseZ(z) {
 function xyFirst(x, y, z) {
   if (!xyUnknown || !has(x) || !has(y)) return true;
   traversedAt = null;
-  if (wcsLift) {
-    block(["G0", wo("X", x, orgX), wo("Y", y, orgY)]);
-    wcsLift = false;
-    xyUnknown = false;
-    return true;
-  }
   var tz = traverseZ(z);
   if (tz === null) {
     if (!traverseRefused) {

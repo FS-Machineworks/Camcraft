@@ -536,8 +536,8 @@ function startPreamble() {
   // that meaning (iTNC 530 from 340 422). Before, it sets a datum value:
   // the same block would move the datum. Refused, never written.
   if (preset !== null && preset !== activePreset) {
-    if (activePreset !== null) {
-      msg("work offset changed from preset " + activePreset + " to preset " + preset + " inside one program with no lift to a machine safe Z - state the Z axis's safe_retract in the machine file, or post with \"One file per setup\"");
+    if (activePreset !== null && (!dialect || dialect.cycle247 === "presetTable")) {
+      msg("work offset changed from preset " + activePreset + " to preset " + preset + " inside one program with no lift to a machine safe Z - post with \"One file per setup\"");
     }
     if (dialect && dialect.cycle247 !== "presetTable") {
       msg("G247 Q339=" + preset + " (preset-table row) cannot be written for " + dialectWho() + ": " +

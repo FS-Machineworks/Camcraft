@@ -621,14 +621,7 @@ function startPreamble() {
   // #1649: the operator reads why every sign on a flipped axis is the other one.
   if (wcsFlip) note("WCS " + wcsFlip.split("").join(" AND ") + " FLIPPED - PROGRAM MIRRORED");
   if (wcsAt && wcsAt !== wcsWord) {
-    var m = typeof machine !== "undefined" ? machine : null;
-    if (m && has(m.safeRetractZ)) {
-      retractZ(Number(m.safeRetractZ));
-      wcsLift = true;
-      xyUnknown = true;
-    } else {
-      msg("work offset changed from " + wcsAt + " to " + wcsWord + " inside one program with no lift to a machine safe Z - state the Z axis's safe_retract in the machine file, or post with \"One file per setup\"");
-    }
+    msg("work offset changed from " + wcsAt + " to " + wcsWord + " inside one program with no lift to a machine safe Z - post with \"One file per setup\"");
   }
   wcsAt = wcsWord;
   // #901: G710 - metric for lengths AND feeds (the family's published
@@ -804,7 +797,6 @@ function probeSeat() {
 var clearZ = null;            // #1633: the section's ClearancePlane, null when unstated
 var xyUnknown = true;         // #1633: at the program's start and after each tool change
 var wcsAt = "";
-var wcsLift = false;
 var traverseRefused = false;  // #1633: once per program
 function traverseZ(z) {
   var c = has(clearZ) ? clearZ : (has(hopZ) ? hopZ : null);
@@ -820,17 +812,6 @@ function traverseZ(z) {
 // so no combined X/Y/Z rapid from an unknown height reaches the text.
 function xyFirst(x, y, z, descend) {
   if (!xyUnknown || !has(x) || !has(y)) return true;
-  if (wcsLift) {
-    block(["G0", wo("X", x, orgX), wo("Y", y, orgY)]);
-    secX = Number(x); secY = Number(y);
-    wcsLift = false;
-    xyUnknown = false;
-    if (descend && has(z)) {
-      block(["G0", wo("Z", z, orgZ)]);
-      secZ = Number(z);
-    }
-    return true;
-  }
   var tz = traverseZ(z);
   if (tz === null) {
     if (!traverseRefused) {
