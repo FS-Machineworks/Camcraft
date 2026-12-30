@@ -292,7 +292,8 @@ pub(super) fn collect_chains(
                     }
                     (Err(e), _) => {
                         auto_role_err = Some(format!(
-                            "{label}: cannot determine inside vs outside automatically ({e}) - set a per-chain side override"
+                            "{label}: cannot determine inside vs outside automatically ({e}). {}",
+                            super::dxf_way_out::CROSSING
                         ));
                     }
                 }

@@ -60,8 +60,9 @@ valid is refused by name.
 
 **A drawing with open lines:** a whole DXF profile, or a layer, with an open
 line is refused with the place of the gap, because an outline with a gap would
-be cut into the part. To cut a slit or to mark a line in a part without holes,
-pick each open run by itself, and pick the outline of the part. A hole needs the
+be cut into the part. To cut a slit or to mark a line inside a part without holes,
+pick each open run by itself, and pick the outline of the part. The line must not
+touch the outline. A hole needs the
 outline round it in the picks: the side of the kerf comes from the rings that are
 cut.
 
@@ -75,7 +76,8 @@ part of an outline.
 
 **A closed frame round the part turns the sides round:** a sheet frame, or an
 outline that is drawn twice. The outline is then cut inside and the holes outside,
-and the part is too small. Take the frame out of the drawing. Do not pick it, and
+and the part is too small. Take each line of the frame out of the drawing: a border
+is often two rectangles. Do not pick it, and
 do not cut the whole profile while it is there. With the picks of the outline and
 the holes the job is refused, but the whole profile, or the holes alone, is cut
 with no word.

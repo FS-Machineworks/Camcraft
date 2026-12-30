@@ -6,8 +6,11 @@
 
 #[path = "../common/open_contours.rs"]
 mod open_contours;
+#[path = "../common/dxf_layouts.rs"]
+mod layouts;
 
 use super::*;
+use layouts::{faults, layouts, PART};
 use open_contours::{beside_a_large_sheet, broken, good_with_lines, met_corners, mixed, stands, FRAME};
 
 const ASKS: [&str; 5] = [
@@ -62,7 +65,7 @@ fn the_texts_lead_to_a_drawing_without_the_lines_and_without_the_frame() {
     let (world, _) = doc_of(&mixed(true, true));
     let whole = GenerateOperation::new(&world, "Laser1").err().expect("a line in the drawing").to_string();
     of(&whole);
-    assert!(whole.contains("in a part without holes") && whole.contains("needs a drawing without the lines"), "{whole}");
+    assert!(whole.contains("inside a part without holes") && whole.contains("needs a drawing without the lines"), "{whole}");
     of(&made(true, true).expect_err("a line beside the holes"));
     let turned = made(false, true).expect_err("the frame turns the sides round");
     of(&turned);
@@ -71,6 +74,35 @@ fn the_texts_lead_to_a_drawing_without_the_lines_and_without_the_frame() {
     let at: Vec<_> = cuts(&p).concat().iter().map(|q| [q.0 - AT.0, q.1 - AT.1]).collect();
     let off = stands(&at, 0.15).map(|d| d.map(|d| (d * 10.0).round() / 10.0));
     assert_eq!(off, [Some(-0.1), Some(-0.1), Some(-0.1), Some(0.1), Some(0.1)]);
+}
+
+/// The way out of the texts, the drawing, in each layout: it posts, and no pierce, lead or cut comes to a
+/// contour nearer than half of the kerf. The text names no other way out.
+#[test]
+fn the_way_out_of_a_laser_text_cuts_each_contour_right_and_posts() {
+    for l in layouts() {
+        let picks = || l.layers(&PART).into_iter().map(layer).collect::<Vec<_>>();
+        for frames in 0..3 {
+            let (world, mut h) = doc_of(&l.dxf(true, frames));
+            refuses(l.tag, cut_picks(&world, &mut h, picks()));
+        }
+        let (world, mut h) = doc_of(&l.dxf(false, 0));
+        h.execute(&world, SetStock::new(&world, StockShape::Box { dx: 260.0, dy: 200.0, dz: 3.0 }, Location::default()).expect("stock"));
+        let p = cut_picks(&world, &mut h, picks()).unwrap_or_else(|e| panic!("{}: {e}", l.tag));
+        let back = |mut m: camcraft_app::cl::Move| {
+            for q in [&mut m.from, &mut m.to] {
+                (q.x, q.y) = (q.x - AT.0, q.y - AT.1);
+            }
+            if let Some(arc) = &mut m.arc {
+                (arc.center.x, arc.center.y) = (arc.center.x - AT.0, arc.center.y - AT.1);
+            }
+            m
+        };
+        let moves: Vec<_> = p.moves.iter().copied().map(back).collect();
+        assert_eq!(faults(&moves, &l.shapes, &PART, 0.1, 0.1), Vec::<String>::new(), "{}", l.tag);
+        h.execute(&world, SelectPost::new(&world, PostRef::Named(POST.into())).expect("select the laser post"));
+        posting::post_setup_unwritten(&world).unwrap_or_else(|e| panic!("{}: {e}", l.tag));
+    }
 }
 
 /// Slits that are picked by themselves are stated runs. The outline holds them all, so it is cut.
