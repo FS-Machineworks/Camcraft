@@ -17,6 +17,8 @@
 //! - **The depth is the shortest way out**, mm, of all of the steel out of all
 //!   of the jaw ([`way_out`]). Steel that is in no part of the jaw by more than
 //!   [`TOL`] is a touch.
+//! - **In more than one jaw** the move out of one can go deeper into the other: the
+//!   text then asks for steel that fits between the jaws, and not for a move.
 //! - **An imported shape has no sizes.** A jaw that is cut for a block keeps the
 //!   sizes that it was made with, and they say nothing of the cut. Where the
 //!   boxes round the two real shapes meet, the post says that it was not checked.
@@ -182,10 +184,11 @@ pub(super) fn judge(tagged: &[Steel], setup: &str, from: &str) -> Vec<Finding> {
     let mut out = Vec::new();
     for b in tagged {
         let Some(steel) = b.def.accessory.as_ref().and_then(|a| boxes_of(a, &b.at)) else { continue };
-        let (stands, it, them) = match b.def.accessory {
-            Some(Accessory::Parallels { .. }) => ("they stand", "they", "them"),
-            _ => ("it stands", "it", "it"),
+        let (stands, it, them, they_are) = match b.def.accessory {
+            Some(Accessory::Parallels { .. }) => ("they stand", "they", "them", "They are"),
+            _ => ("it stands", "it", "it", "It is"),
         };
+        let mut held: Vec<(&str, f64)> = Vec::new();
         for o in tagged {
             let Some(jaw) = &o.def.mod_jaw else { continue };
             if let Some(shape) = [b, o].into_iter().find(|s| s.reshaped) {
@@ -202,11 +205,15 @@ pub(super) fn judge(tagged: &[Steel], setup: &str, from: &str) -> Vec<Finding> {
             if !steel.iter().any(|s| jaw.iter().any(|j| s.depth_in(j) > TOL)) {
                 continue;
             }
-            let deep = way_out(&steel, &jaw, quat_rotate_point(o.at.rot, Point3::new(0.0, 0.0, 1.0)));
-            let what = format!(
-                "{stands} {deep:.3} mm in the mod vise jaw '{}'. On the machine {it} cannot stand there: move {them} clear of the jaw",
-                o.name
-            );
+            held.push((&o.name, way_out(&steel, &jaw, quat_rotate_point(o.at.rot, Point3::new(0.0, 0.0, 1.0)))));
+        }
+        let advice = if held.len() > 1 {
+            format!(". {they_are} in {} jaws at one time: use steel that fits between the jaws", held.len())
+        } else {
+            format!(": move {them} clear of the jaw")
+        };
+        for (jaw, deep) in held {
+            let what = format!("{stands} {deep:.3} mm in the mod vise jaw '{jaw}'. On the machine {it} cannot stand there{advice}");
             out.push(finding(&b.name, setup, from, Level::Hold, "fixture_in_a_jaw", what));
         }
     }

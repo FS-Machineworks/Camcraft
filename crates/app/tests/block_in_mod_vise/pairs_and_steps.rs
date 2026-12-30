@@ -38,6 +38,36 @@ fn one_bar_in_a_mod_vise_jaw_holds_the_post() {
     }
 }
 
+/// Steel that is wider than the opening of 60 mm is in the two jaws. A move out of the one goes
+/// deeper into the other, so the text asks for steel that fits. The first pair is the one that
+/// the program offers.
+#[test]
+fn steel_in_the_two_jaws_is_told_to_fit_between_them() {
+    let offered = Accessory::Parallels { height: 25.4, thickness: 3.175, length: 152.4, spacing: 101.6 };
+    let block = Accessory::Block { length: 50.0, width: 62.0, height: 25.4 };
+    for (what, deep, stands) in [(offered, "23.975 mm", "they stand "), (bars(50.0), "1.000 mm", "they stand "), (block, "1.000 mm", "it stands ")] {
+        let mut j = plain();
+        let name = put(&mut j, &what, 0.0);
+        let holds = j.holds();
+        assert_eq!(holds.len(), 2, "{what:?}: {holds:?}");
+        for jaw in [&j.fixed, &j.moving] {
+            let one = holds.iter().find(|f| f.what.contains(jaw.as_str())).expect("a hold for each jaw");
+            assert!(one.fixture == name && one.what.starts_with(stands) && one.what.contains(deep), "{one:?}");
+            assert!(one.what.contains("use steel that fits between the jaws") && !one.what.contains("move"), "{one:?}");
+        }
+        let why = j.post("Face1", "EM-0600-4FL", face(TALL - 1.0)).expect_err("held");
+        assert!(why.contains(deep), "{why}");
+    }
+}
+
+/// The usual pair: it fills the opening and touches the two jaws.
+#[test]
+fn a_pair_that_touches_the_two_jaws_posts() {
+    let mut j = plain();
+    put(&mut j, &bars(48.0), 0.0);
+    j.posts("60 over both bars");
+}
+
 /// Row 3 of the issue: more than one step is in the jaw.
 #[test]
 fn a_step_block_in_a_mod_vise_jaw_holds_the_post() {
