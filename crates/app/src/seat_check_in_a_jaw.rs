@@ -117,20 +117,18 @@ fn drawn_in(world: &World, declared: Option<&str>) -> Vec<Drawn> {
         let (at, mesh) = (model::transform_of(world, &e).unwrap_or_default(), model::facets_of(world, &e).unwrap_or_default());
         // Asked of the pair: a bar alone never has the mesh of the two.
         let reshaped = is_reshaped(world, &e, &def);
-        let Some(Accessory::Parallels { height, thickness, length, spacing }) = def.accessory else {
+        let Some(ref pair @ Accessory::Parallels { height, thickness, length, spacing }) = def.accessory else {
             drawn.push(Drawn { name, def, at, mesh, reshaped, bar: false });
             continue;
         };
-        let as_block = |width: f64| FixtureDef { accessory: Some(Accessory::Block { length, width, height }), ..def.clone() };
+        let as_block = |length, width, height| FixtureDef { accessory: Some(Accessory::Block { length, width, height }), ..def.clone() };
         if reshaped {
-            drawn.push(Drawn { name, def: as_block(spacing + 2.0 * thickness), at, mesh, reshaped, bar: true });
+            drawn.push(Drawn { name, def: as_block(length, spacing + 2.0 * thickness, height), at, mesh, reshaped, bar: true });
             continue;
         }
-        let (lo, hi) = (Point3::new(-0.5 * length, -0.5 * thickness, 0.0), Point3::new(0.5 * length, 0.5 * thickness, height));
-        for side in [-0.5, 0.5] {
-            let pos = transform_point(Point3::new(0.0, side * (spacing + thickness), 0.0), at.pos, at.rot);
-            let bar = Drawn { name: name.clone(), def: as_block(thickness), at: Location { pos, ..at }, mesh: cuboid(lo, hi).into(), reshaped, bar: true };
-            drawn.push(bar);
+        for ([length, width, height], at) in bed::blocks_of(pair, &at) {
+            let (lo, hi) = (Point3::new(-0.5 * length, -0.5 * width, 0.0), Point3::new(0.5 * length, 0.5 * width, height));
+            drawn.push(Drawn { name: name.clone(), def: as_block(length, width, height), at, mesh: cuboid(lo, hi).into(), reshaped, bar: true });
         }
     }
     drawn
