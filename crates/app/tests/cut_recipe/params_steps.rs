@@ -161,3 +161,42 @@ fn version_above_newest_is_refused_naming_supported_versions() {
     let err = cut_recipe::parse(&doc.to_string()).expect_err("v6 refused");
     assert_eq!(err, "cut recipe library version Some(6) is not 1, 2, 3, 4 or 5");
 }
+
+#[test]
+fn version_5_library_keeps_open_feeds_marks_of_version_4() {
+    use camcraft_app::open_feeds::OpenFeeds;
+    let both = OpenFeeds { feed: true, plunge_feed: true };
+
+    // Single Contour recipe with both open_feeds and finish -> v5, keeps marks on parse.
+    let mut contour = with_json_patch(OpType::Contour, "contour_open_finish", |v| {
+        v["contour"]["finish"] = json!({ "allowance": 0.2, "passes": 1, "spring_passes": 0 });
+    });
+    contour.open_feeds = both;
+    let text = cut_recipe::to_text(std::slice::from_ref(&contour)).expect("write contour");
+    assert_eq!(version_of(&text), cut_recipe::PARAMS_STEP_VERSION);
+    let back = cut_recipe::parse(&text).expect("parse contour");
+    assert_eq!(back[0].open_feeds, both, "v5 must keep open_feeds mark on contour");
+
+    // Pocket with open_feeds alone stays v4.
+    let mut pocket_only = plain(OpType::Pocket, "pocket_open");
+    pocket_only.open_feeds = both;
+    let v4_text = cut_recipe::to_text(std::slice::from_ref(&pocket_only)).expect("write v4");
+    assert_eq!(version_of(&v4_text), 4);
+    assert_eq!(cut_recipe::parse(&v4_text).expect("parse v4")[0].open_feeds, both);
+
+    // Mixed Pocket (open_feeds) + Drill (deep_peck) in both orders -> v5, Pocket keeps mark.
+    let drill = seven_cases().into_iter().next().expect("deep_peck").2;
+    for pair in [[pocket_only.clone(), drill.clone()], [drill, pocket_only]] {
+        let mixed = cut_recipe::to_text(&pair).expect("write mixed");
+        assert_eq!(version_of(&mixed), cut_recipe::PARAMS_STEP_VERSION);
+        let back = cut_recipe::parse(&mixed).expect("parse mixed");
+        let p = back.iter().find(|r| r.name == "pocket_open").expect("pocket");
+        assert_eq!(p.open_feeds, both, "v5 mixed library must keep open_feeds mark");
+    }
+
+    // Hand-edited v3 library still drops open_feeds on another kind (as on main).
+    let mut doc: Value = serde_json::from_str(&v4_text).expect("json");
+    doc["version"] = json!(3);
+    let back_v3 = cut_recipe::parse(&doc.to_string()).expect("parse v3");
+    assert_eq!(back_v3[0].open_feeds, OpenFeeds::default(), "v3 must still drop open_feeds");
+}

@@ -221,7 +221,7 @@ pub fn parse(text: &str) -> Result<Vec<CutRecipe>, String> {
     for (i, v) in list.iter().enumerate() {
         let mut r = entry_from_json(v, i)?;
         // Put there by hand: the numbers run as in each build that knows this version.
-        if marks_another_kind(&r) && version != Some(OPEN_FEEDS_VERSION) {
+        if marks_another_kind(&r) && version < Some(OPEN_FEEDS_VERSION) {
             tracing::warn!("cut recipe '{}': the library says that nobody gave its feeds, and its version does not know that for this kind; it runs the feeds in the file", r.name);
             r.open_feeds = OpenFeeds::default();
         }
