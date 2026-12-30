@@ -672,6 +672,18 @@ function startPreamble() {
   opNotes();
   // #1649: the operator reads why every sign on a flipped axis is the other one.
   if (wcsFlip) note("WCS " + wcsFlip.split("").join(" AND ") + " FLIPPED - PROGRAM MIRRORED");
+  if (wcsAt && wcsAt !== wcsWord) {
+    var mode = retractMode();
+    var m = typeof machine !== "undefined" ? machine : null;
+    if (mode === "g28" || mode === "g30" || (mode === "g53" && m && has(m.safeRetractZ))) {
+      liftZ();
+      wcsLift = true;
+      xyUnknown = true;
+    } else {
+      msg("work offset changed from " + wcsAt + " to " + wcsWord + " inside one program with no lift to a machine safe Z - state the Z axis's safe_retract in the machine file, or post with \"One file per setup\"");
+    }
+  }
+  wcsAt = wcsWord;
   block(["G17", "G90", wcsWord, "G40", tlo ? "G49" : "", "G80"]);
   planeG = 17;              // the preamble states the plane
   if (toolWait) {
@@ -1170,6 +1182,8 @@ function turnMove(p, rapid) {
 // verified height to traverse at: refused by name, and the move (with
 // every later one while X/Y stay unknown) is not written.
 var xyUnknown = true;
+var wcsAt = "";
+var wcsLift = false;
 function traverseZ(z) {
   var c = has(clearZ) ? clearZ : (has(hopZ) ? hopZ : null);
   if (c === null) return null;
@@ -1180,6 +1194,12 @@ var traversedAt = null;
 function xyFirst(x, y, z) {
   if (!xyUnknown || !has(x) || !has(y)) return true;
   traversedAt = null;
+  if (wcsLift) {
+    block(["G0", wo("X", x, orgX), wo("Y", y, orgY)]);
+    wcsLift = false;
+    xyUnknown = false;
+    return true;
+  }
   if (indexed()) {  // #6743: Z is up from the index; X Y of the turned tip, which Z enters
     if (!has(z)) return true;
     var q = tip(x, y, z);

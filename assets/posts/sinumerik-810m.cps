@@ -62,6 +62,8 @@ var COMMENT_MAX = 39;        // "(" + 39 + ")" = 41 chars displayed on CRT comme
 var N_MAX = 9999;            // 810M N-word 4-digit limit
 
 var wcsWord = "G54";
+var wcsAt = "";
+var wcsNoSafe = false;
 var wcsWritten = "";           // #9793: the offset word of the last preamble
 var wcsIndex = 1;
 var sRpm = 0;
@@ -473,6 +475,13 @@ function startPreamble() {
   if (optStr("showSequenceNumbers", "off") === "op-start") seqNextForce = true;
   opNotes();
   if (wcsFlip) note("WCS " + wcsFlip.split("").join(" AND ") + " FLIPPED - PROGRAM MIRRORED");
+  var wcsChanged = Boolean(wcsAt && wcsAt !== wcsWord);
+  var hasSafe = typeof machine !== "undefined" && machine && has(machine.safeRetractZ);
+  wcsNoSafe = wcsChanged && !hasSafe;
+  if (wcsNoSafe) {
+    msg("work offset changed from " + wcsAt + " to " + wcsWord + " inside one program with no lift to a machine safe Z - state the Z axis's safe_retract in the machine file, or post with \"One file per setup\"");
+  }
+  wcsAt = wcsWord;
   if (!toolWait && frameChanged) retractSafeZ();
   block(["G17", "G71", "G90", "G94", wcsWord, "G40", "G80"]);
   wcsWritten = wcsWord;
@@ -507,8 +516,8 @@ function startPreamble() {
     }
     if (touchProbe) block(["M5"]);  // the same tool: no change, still a stated stop
   }
-  // The missing safe Z is named by safeZ().
-  if (frameChanged && !zAtSafe) sectionRefused = true;
+  // The missing safe Z is named by safeZ(); do not drop the second part on a WCS change (#10000).
+  if (frameChanged && !zAtSafe && !wcsNoSafe) sectionRefused = true;
   probeSection = touchProbe && kindProbe;
   if (spindleWait && sRpm > 0) {
     block(["S" + ni(sRpm), spinRev ? "M4" : "M3"]);
@@ -664,7 +673,7 @@ function xyFirst(x, y, z, descend) {
     refuseSection("first X/Y traverse with no clearance height stated (no ClearancePlane or RetractPlane) - refused");
     return false;
   }
-  if (frameChanged && !zAtSafe) {
+  if (frameChanged && !zAtSafe && !wcsNoSafe) {
     refuseSection("the work offset, the origin or the setup changed with no Z retract before the first move - refused");
     return false;
   }

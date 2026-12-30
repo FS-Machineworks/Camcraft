@@ -493,6 +493,17 @@ function startPreamble() {
   opNotes();
   // #1649: the operator reads why every sign on a flipped axis is the other one.
   if (wcsFlip) note("WCS " + wcsFlip.split("").join(" AND ") + " FLIPPED - PROGRAM MIRRORED");
+  if (wcsAt && wcsAt !== wcsWord) {
+    var mz = machineSafeZ();
+    if (mz !== null) {
+      block(["G53", "G0", "Z" + fu(mz)]);
+      wcsLift = true;
+      xyUnknown = true;
+    } else {
+      msg("work offset changed from " + wcsAt + " to " + wcsWord + " inside one program with no lift to a machine safe Z - state the Z axis's safe_retract in the machine file, or post with \"One file per setup\"");
+    }
+  }
+  wcsAt = wcsWord;
   block(["G17", "G90", wcsWord]);
   // A touch probe states 0 rpm: no spindle start and no cutting fluid.
   var touchProbe = spindleWait && !(sRpm > 0);
@@ -592,6 +603,8 @@ function onSectionEnd() { endPreamble(); wcsFlip = ""; clearZ = null; hopZ = nul
 // feed or arc at the point the stream says it starts from (the target
 // when the stream names none).
 var xyUnknown = true;
+var wcsAt = "";
+var wcsLift = false;
 // #1616 (the #1614 hazard): the height that traverse is made at is
 // STATED, never assumed. The lift before the change is the machine's
 // safe retract or the work-offset clearance, but the operator may jog
@@ -619,6 +632,12 @@ function traverseZ(z) {
 function xyFirst(x, y, z) {
   if (!xyUnknown || !has(x) || !has(y)) return true;
   traversedAt = null;
+  if (wcsLift) {
+    block(["G0", wo("X", x, orgX), wo("Y", y, orgY)]);
+    wcsLift = false;
+    xyUnknown = false;
+    return true;
+  }
   var tz = traverseZ(z);
   if (tz === null) {
     if (!traverseRefused) {
