@@ -36,6 +36,8 @@ pub struct TurnedAhead {
     pub nose: f64,
     /// Half-width of a grooving blade (#2878); 0 for non-blade tools.
     pub band: f64,
+    /// A Facing (#10155): what its cut to the axis leaves over it comes off.
+    pub faces: bool,
     pub moves: Vec<Move>,
 }
 
@@ -53,7 +55,7 @@ pub fn turned_ahead_named(world: &World, name: &str, setup: Option<&str>) -> Vec
     ahead_of(world, name, setup, true)
         .into_iter()
         .filter(|a| a.cut && a.kind.info().family() == crate::operation::Family::Turn)
-        .map(|a| (a.name, TurnedAhead { nose: a.nose.unwrap_or(0.0), band: a.band, moves: a.moves }))
+        .map(|a| (a.name, TurnedAhead { nose: a.nose.unwrap_or(0.0), band: a.band, faces: a.kind == crate::operation::OpType::Facing, moves: a.moves }))
         .collect()
 }
 
