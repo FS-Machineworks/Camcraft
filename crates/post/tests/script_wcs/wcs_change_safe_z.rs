@@ -211,3 +211,34 @@ fn heidenhain_iso_refuses_preset_change_naming_only_one_file_per_setup() {
     let old = run("heidenhain", &m_old, 1, 2, false, &Value::Null);
     assert!(!has_one_file_only_refusal(&old) && !has_both_refusal(&old), "datum dialect should not get duplicate WCS refusal: {:?}", old.warnings);
 }
+
+#[test]
+fn gates_follow_posts_own_safe_z_convention_and_linuxcnc_none_message() {
+    // Tormach named machine without safeRetractZ still lifts to Z0 via PathPilot
+    // convention, so it must not emit a WCS safe_retract refusal.
+    let mut tormach_m = machine(None);
+    tormach_m.as_object_mut().expect("object").insert("name".into(), json!("Tormach 1100MX"));
+    let t_out = run("tormach", &tormach_m, 1, 2, false, &Value::Null);
+    assert!(
+        !has_both_refusal(&t_out) && !has_one_file_only_refusal(&t_out),
+        "Tormach convention Z0 lift should not refuse WCS change: {:?}",
+        t_out.warnings
+    );
+
+    // sinumerik-810m without a machine document keeps its legacy Z0 lift, so it
+    // must not emit a contradictory WCS safe_retract refusal alongside the lift.
+    let s_out = run("sinumerik-810m", &Value::Null, 1, 2, false, &Value::Null);
+    assert!(
+        !has_both_refusal(&s_out) && !has_one_file_only_refusal(&s_out),
+        "810m legacy Z0 lift without machine doc should not refuse WCS change: {:?}",
+        s_out.warnings
+    );
+
+    // linuxcnc with retractMode == "none" must not tell the user to set safe_retract.
+    let l_out = run("linuxcnc", &machine(Some(0.0)), 1, 2, false, &json!({ "retractMode": "none" }));
+    assert!(
+        has_one_file_only_refusal(&l_out),
+        "linuxcnc retractMode=none should refuse without advising safe_retract: {:?}",
+        l_out.warnings
+    );
+}

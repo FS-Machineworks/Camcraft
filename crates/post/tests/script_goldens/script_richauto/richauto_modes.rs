@@ -65,7 +65,7 @@ fn read_g54_writes_the_offset_word_before_the_spindle_start() {
 }
 
 #[test]
-fn read_g54_writes_a_changed_offset_only_and_matches_its_golden() {
+fn read_g54_writes_a_changed_offset_only_and_refuses() {
     let stream = format!("{}{}{}", offset(2), offset(2), offset(3));
     let out = run(&stream, &json!({"ReadG54": true}));
     // #10000: RichAuto has no machine safe-Z lift at a WCS change.

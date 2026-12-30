@@ -333,13 +333,13 @@ function onOpen() {
 }
 
 // ------------------------------------------------------------ machine & offsets
-function safeZ() {
+function safeZ(quiet) {
   var m = typeof machine !== "undefined" ? machine : null;
   var stated = m ? m.safeRetractZ : null;
   if (has(stated)) return Number(stated);
   var nm = clean((m && (m.model || m.name)) || "");
   if (!nm && (!m || !(m.spindleMax > 0))) return 0;
-  if (!retractRefused) {
+  if (!quiet && !retractRefused) {
     retractRefused = true;
     msg((nm ? "machine " + nm + " does not state" : "no machine states") +
         " its safe Z retract - Sinumerik 810M lifts Z with G0 G53 Z<safe_retract> D0 before tool changes and at end");
@@ -487,8 +487,7 @@ function startPreamble() {
   opNotes();
   if (wcsFlip) note("WCS " + wcsFlip.split("").join(" AND ") + " FLIPPED - PROGRAM MIRRORED");
   var wcsChanged = Boolean(wcsAt && wcsAt !== wcsWord);
-  var hasSafe = typeof machine !== "undefined" && machine && has(machine.safeRetractZ);
-  wcsNoSafe = wcsChanged && !hasSafe;
+  wcsNoSafe = wcsChanged && safeZ(true) === null;
   if (wcsNoSafe) {
     retractRefused = true;
     msg("work offset changed from " + wcsAt + " to " + wcsWord + " inside one program with no safe Z retract - state the Z axis's safe_retract in the machine file, or post with \"One file per setup\"");

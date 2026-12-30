@@ -832,11 +832,8 @@ function startPreamble() {
   opNotes();
   // #1649: the operator reads why every sign on a flipped axis is the other one.
   if (wcsFlip) note("WCS " + wcsFlip.split("").join(" AND ") + " FLIPPED - PROGRAM MIRRORED");
-  if (wcsAt && wcsAt !== wcsWord) {
-    var m = typeof machine !== "undefined" ? machine : null;
-    if (!(m && has(m.safeRetractZ))) {
-      msg("work offset changed from " + wcsAt + " to " + wcsWord + " inside one program with no lift to a machine safe Z - state the Z axis's safe_retract in the machine file, or post with \"One file per setup\"");
-    }
+  if (wcsAt && wcsAt !== wcsWord && safeZ() === null) {
+    msg("work offset changed from " + wcsAt + " to " + wcsWord + " inside one program with no lift to a machine safe Z - state the Z axis's safe_retract in the machine file, or post with \"One file per setup\"");
   }
   wcsAt = wcsWord;
   var pis = pisH > 0;       // #4486: the spindle holds the stock, the tool stands on the table

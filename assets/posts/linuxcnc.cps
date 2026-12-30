@@ -696,7 +696,10 @@ function startPreamble() {
     var mode = retractMode();
     var m = typeof machine !== "undefined" ? machine : null;
     if (!(mode === "g28" || mode === "g30" || (mode === "g53" && m && has(m.safeRetractZ)))) {
-      msg("work offset changed from " + wcsAt + " to " + wcsWord + " inside one program with no lift to a machine safe Z - state the Z axis's safe_retract in the machine file, or post with \"One file per setup\"");
+      var how = mode === "none"
+        ? "choose a retract mode with a machine safe-Z lift, or post with \"One file per setup\""
+        : "state the Z axis's safe_retract in the machine file, or post with \"One file per setup\"";
+      msg("work offset changed from " + wcsAt + " to " + wcsWord + " inside one program with no lift to a machine safe Z - " + how);
     }
   }
   wcsAt = wcsWord;
