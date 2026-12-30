@@ -1,6 +1,7 @@
 //! #9966 with #10009: a shape that is imported over a block, over an empty vise or over a soft
-//! jaw in it. The old sizes hold nothing, and where the box round the real shape reaches the
-//! other steel the post says that nothing checked the two. It is the answer of a mod vise jaw.
+//! jaw in it. Where the box round the real shape reaches the other steel, a job that the old
+//! sizes hold stays held (`imported_and_held`), and in each other job the post says that nothing
+//! checked the two. Where the box does not reach it there is no hold and no word.
 //! Provenance: our own fixtures over plain vise practice.
 
 use super::*;
@@ -46,7 +47,7 @@ pub(super) fn other_vise(soft: bool) -> Vec<Triangle> {
 }
 
 #[test]
-fn a_shape_imported_over_the_block_or_the_vise_is_said_and_not_held() {
+fn a_shape_imported_over_the_block_or_the_vise_is_said_where_no_size_holds() {
     // By its sizes 11 mm in the jaw, by its shape against it.
     let mut j = two_vises(false);
     let name = stop(&mut j, 1.0, 11.0, 0.0);
@@ -59,10 +60,10 @@ fn a_shape_imported_over_the_block_or_the_vise_is_said_and_not_held() {
     j.import_over(&name, stop_shape(-10.0, 15.0));
     j.said(&name, &name, "a larger stop");
     j.posts(AWAY, "a larger stop");
-    // The vise has another shape. A stop that is far from it has no word.
+    // The vise has another shape, and the stop is against its old jaw. Far from it: no word.
     for (x, near) in [(75.5, true), (400.0, false)] {
         let mut j = two_vises(false);
-        let name = j.block([20.0, 20.0, 20.0], spot(x, 23.0, 0.0, 0.0));
+        let name = j.block([20.0, 20.0, 20.0], spot(x, 12.0, 0.0, 0.0));
         let vise = j.empty.clone();
         j.import_over(&vise, other_vise(false));
         if near { j.said(&name, &vise, "another vise") } else { j.silent("far from the other vise") }
@@ -71,7 +72,7 @@ fn a_shape_imported_over_the_block_or_the_vise_is_said_and_not_held() {
 }
 
 #[test]
-fn a_shape_imported_over_a_soft_jaw_is_said_and_the_other_steel_still_holds() {
+fn a_cut_soft_jaw_and_the_steel_behind_it_hold() {
     let soft = Accessory::SoftJaw { width: 125.0, height: 20.0, thickness: 20.0, spec: JawSpec::default() };
     let job = |y: f64| {
         let mut j = Job::new([130.0, 44.0, 15.0], spot(0.0, 0.0, 8.0, 0.0));
@@ -87,8 +88,7 @@ fn a_shape_imported_over_a_soft_jaw_is_said_and_the_other_steel_still_holds() {
         (j, name, jaw)
     };
     let (mut j, name, jaw) = job(23.0);
-    j.said(&name, &jaw, "a cut soft jaw");
-    j.posts(AWAY, "a cut soft jaw");
+    j.boxed(&format!("the block '{name}' stands 11.000 mm in the soft jaw '{jaw}'"), &jaw, "a cut soft jaw");
     // Through the soft jaw into the jaw of the vise, which has its own shape: Y42 is its face.
     let (j, name, _) = job(37.0);
     j.held(&name, 5.0, "a jaw", "the jaw behind the cut soft jaw");
@@ -108,7 +108,7 @@ fn a_soft_jaw_beside_an_imported_one_still_holds() {
         j.import_over(&cut, cuboid(Point3::new(-62.5, 1.0, 0.0), Point3::new(62.5, 20.0, 20.0)));
         let name = stop(&mut j, side, 11.0, 0.0);
         if side > 0.0 {
-            j.said(&name, &cut, "in the one with the shape");
+            j.boxed(&format!("the block '{name}' stands 10.000 mm in the soft jaw '{cut}'"), &cut, "in the one with the shape");
         } else {
             j.does_not_post(&name, 11.0, &format!("the soft jaw '{known}'"), (NEAR.0, -NEAR.1), "in the known one");
         }

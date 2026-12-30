@@ -62,7 +62,7 @@ fn a_soft_jaw_outside_the_old_opening_is_read_too() {
 /// and behind it.
 #[test]
 fn a_stop_that_is_clear_of_the_soft_jaws_of_an_imported_vise_posts() {
-    for (what, y, z) in [("between", 0.0, 0.0), ("a touch", 12.01, 0.0), ("on top", 32.0, 20.0), ("behind", 52.0, 0.0)] {
+    for (what, y, z) in [("between", 0.0, 0.0), ("a touch", 12.01, 0.0), ("on top", 32.0, 20.0), ("behind", 52.0, 0.0), ("against its back", 51.99, 0.0)] {
         let mut j = soft_in(base_only());
         j.block([20.0, 20.0, 20.0], spot(110.0, y, z, 0.0));
         j.silent(what);
@@ -70,9 +70,19 @@ fn a_stop_that_is_clear_of_the_soft_jaws_of_an_imported_vise_posts() {
     }
 }
 
-/// The vise and one more piece have imported shapes: what no sizes tell is said, on the block.
+/// A stop that comes in through the back of the soft jaw is held with the way back out, and not
+/// with its way through the jaw to the face.
 #[test]
-fn a_second_imported_shape_at_an_imported_vise_is_said() {
+fn a_stop_in_the_back_of_a_soft_jaw_says_how_far_it_is_in_it() {
+    let mut j = soft_in(base_only());
+    let name = stop(&mut j, 1.0, 40.0 - 1.642, 0.0);
+    j.does_not_post(&name, 1.642, SOFT, AWAY, "from behind");
+}
+
+/// The vise and one more piece have imported shapes: what no sizes tell is said, on the block,
+/// and it is held where the old sizes hold it.
+#[test]
+fn a_second_imported_shape_at_an_imported_vise_is_said_or_held() {
     // The stop is against the soft jaw by its sizes, and 5 mm in it by its shape.
     let mut j = soft_in(base_only());
     let name = stop(&mut j, 1.0, 0.0, 0.0);
@@ -91,7 +101,7 @@ fn a_second_imported_shape_at_an_imported_vise_is_said() {
     let jaw = j.insert(&plain_soft(), spot(128.5, 22.0, 0.0, 0.0));
     j.import_over(&jaw, cuboid(Point3::new(-62.5, 1.0, 0.0), Point3::new(62.5, 20.0, 20.0)));
     let name = stop(&mut j, 1.0, 11.0, 0.0);
-    j.said(&name, &jaw, "another soft jaw");
+    j.boxed(&format!("the block '{name}' stands 10.000 mm in the soft jaw '{jaw}'"), &jaw, "another soft jaw");
 }
 
 /// The nest of a soft jaw is its own size: a stop in a nest that is cut through has no hold, and

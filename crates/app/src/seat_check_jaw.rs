@@ -88,6 +88,13 @@ impl JawSteel {
         (across.1.min(self.across.1) - across.0.max(self.across.0)).max(0.0)
     }
 
+    /// The way out of this steel for the span `across`: past the face, or past the back where
+    /// that is nearer. `None` for a touch.
+    pub(super) fn out_of(&self, across: Range) -> Option<f64> {
+        let way = (across.1 - self.across.0).min(self.across.1 - across.0);
+        (self.depth(across) > TOL).then_some(way)
+    }
+
     /// How far the span `across` reaches past the face, for a vise with soft jaws. What stands
     /// clear behind the step or the lip reaches past nothing.
     pub(super) fn past(&self, across: Range) -> Option<f64> {

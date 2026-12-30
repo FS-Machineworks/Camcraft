@@ -30,7 +30,7 @@ use crate::modvise::JawParams;
 use crate::schema::Location;
 
 /// A box in space: its middle, and the three half edges as vectors.
-struct Solid {
+pub(super) struct Solid {
     mid: Point3,
     half: [Point3; 3],
 }
@@ -51,7 +51,7 @@ fn unit(a: Point3) -> Option<Point3> {
 
 impl Solid {
     /// The box from `lo` to `hi` in the frame `at`.
-    fn new(at: &Location, lo: Point3, hi: Point3) -> Self {
+    pub(super) fn new(at: &Location, lo: Point3, hi: Point3) -> Self {
         let mid = Point3::new(0.5 * (lo.x + hi.x), 0.5 * (lo.y + hi.y), 0.5 * (lo.z + hi.z));
         let edges = [
             Point3::new(0.5 * (hi.x - lo.x), 0.0, 0.0),
@@ -82,7 +82,7 @@ impl Solid {
     }
 
     /// How far it must move to be clear of `o`; zero or less when it is clear.
-    fn depth_in(&self, o: &Solid) -> f64 {
+    pub(super) fn depth_in(&self, o: &Solid) -> f64 {
         let apart = self.from(o);
         self.axes(o).into_iter().map(|n| self.reach(n) + o.reach(n) - dot(apart, n).abs()).fold(f64::INFINITY, f64::min)
     }

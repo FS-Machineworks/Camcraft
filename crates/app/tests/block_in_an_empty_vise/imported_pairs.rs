@@ -1,6 +1,6 @@
 //! #9966 with #10057: parallels at an empty vise, where the vise or the pair has an imported
 //! shape. A pair with its own shape is held by its sizes, bar by bar. One with another shape is
-//! said, one time, where the box round it reaches the steel.
+//! read by the box round it: held where its old sizes hold it and the box reaches the steel.
 //! Provenance: our own fixtures over plain vise practice.
 
 use super::imported_shapes::other_vise;
@@ -44,18 +44,26 @@ fn a_pair_in_a_soft_jaw_of_an_imported_vise_does_not_post() {
 
 /// The two bars are at the vise with the shape: one word for the pair.
 #[test]
-fn a_pair_at_an_imported_vise_is_said_one_time() {
-    let mut j = two_vises(false);
-    let vise = j.empty.clone();
-    j.import_over(&vise, other_vise(false));
-    let name = j.insert(&PAIR, spot(75.5, 11.0, 0.0, 0.0));
-    j.said(&name, &vise, "another vise");
-    j.posts(AWAY, "another vise");
+fn a_pair_at_an_imported_vise_is_said_or_held_one_time() {
+    for into in [0.0, 11.0] {
+        let mut j = two_vises(false);
+        let vise = j.empty.clone();
+        j.import_over(&vise, other_vise(false));
+        let name = j.insert(&PAIR, spot(75.5, into, 0.0, 0.0));
+        if into == 0.0 {
+            j.said(&name, &vise, "another vise");
+            j.posts(AWAY, "another vise");
+        } else {
+            let f = j.boxed(&format!("mm in the vise '{vise}'"), &vise, "another vise");
+            assert_eq!(f.what.matches(&format!("the parallels '{name}'")).count(), 1, "{f:?}");
+        }
+    }
 }
 
-/// The pair has another shape: its old sizes hold nothing.
+/// The pair has another shape: clear of the jaw it has no hold, also where its old sizes are in
+/// the jaw, and in a jaw that its old sizes only touch it is said.
 #[test]
-fn a_shape_imported_over_a_pair_is_said_and_not_held() {
+fn a_shape_imported_over_a_pair_is_read_by_its_box() {
     for soft in [false, true] {
         // By its sizes 11 mm in the jaw, by its shape clear of it.
         let mut j = two_vises(soft);
