@@ -27,6 +27,8 @@ use camcraft_app::tools::catalog;
 use camcraft_app::vise::{self, ViseParams, ViseStyle};
 use camcraft_app::world::new_world;
 
+#[path = "block_in_an_empty_vise/imported_and_elsewhere.rs"]
+mod imported_and_elsewhere;
 #[path = "block_in_an_empty_vise/imported_and_held.rs"]
 mod imported_and_held;
 #[path = "block_in_an_empty_vise/imported_pairs.rs"]

@@ -21,9 +21,15 @@ impl Job {
         assert!(holds.len() == 1 && holds[0].fixture == self.empty && holds[0].what.contains(words), "{case}: {words}: {all:?}");
         assert!(!all.iter().any(|f| f.what.contains("nothing checked")), "{case}: {all:?}");
         let f = holds.remove(0);
-        let way = format!(
-            "('{shape}' has an imported shape, and the depth is that of a box round it: move the piece, or import the shape as it stands clear)"
-        );
+        // The box round a vise or a nest is full: it can only be made by its sizes.
+        let second = if shape == self.empty {
+            format!("make the vise '{shape}' by its sizes in CamCraft")
+        } else if f.what.contains(&format!("in the soft jaw '{shape}'")) {
+            format!("make the soft jaw '{shape}' by its sizes in CamCraft")
+        } else {
+            "import the shape as it stands clear".to_owned()
+        };
+        let way = format!("('{shape}' has an imported shape, and the depth is that of a box round it: move the piece, or {second})");
         assert!(f.what.contains(&way) && !f.seats() && f.hang.is_none(), "{case}: {f:?}");
         let why = self.hole(AWAY.0, AWAY.1).expect_err(case);
         assert!(why.contains(&f.what), "{case}: {why}");

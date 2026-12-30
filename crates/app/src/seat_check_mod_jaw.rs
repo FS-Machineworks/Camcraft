@@ -138,6 +138,13 @@ fn steel_of(j: &JawParams, at: &Location) -> [Solid; 3] {
     ]
 }
 
+/// How deep `steel` stands in the jaw `j` at `at`, mm, as [`way_out`] has it; `None` for a touch.
+pub(super) fn deep_in(steel: &Solid, j: &JawParams, at: &Location) -> Option<f64> {
+    let jaw = steel_of(j, at);
+    let up = quat_rotate_point(at.rot, Point3::new(0.0, 0.0, 1.0));
+    jaw.iter().any(|j| steel.depth_in(j) > TOL).then(|| way_out(steel, &jaw, up))
+}
+
 /// Can the real shapes of `a` and `b` meet, by the boxes round them? Two that
 /// have no box can.
 fn can_meet(a: &Steel, b: &Steel) -> bool {
@@ -171,11 +178,7 @@ pub(super) fn judge(tagged: &[Steel], setup: &str, from: &str) -> Vec<Finding> {
                 }
                 continue;
             }
-            let jaw = steel_of(jaw, &o.at);
-            if !jaw.iter().any(|j| block.depth_in(j) > TOL) {
-                continue;
-            }
-            let deep = way_out(&block, &jaw, quat_rotate_point(o.at.rot, Point3::new(0.0, 0.0, 1.0)));
+            let Some(deep) = deep_in(&block, jaw, &o.at) else { continue };
             let what = format!(
                 "it stands {deep:.3} mm in the mod vise jaw '{}'. On the machine it cannot stand there: move it clear of the jaw",
                 o.name
