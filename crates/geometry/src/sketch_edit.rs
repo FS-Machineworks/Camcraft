@@ -180,8 +180,8 @@ fn hatches_of(data: &SketchData, part: &[usize]) -> Vec<SkippedHatch> {
     }
     let here = |c: &&ClosedChain| c.segments.iter().any(|s| part.binary_search(&s.primitive).is_ok());
     let doubts: Vec<_> = data.chains().closed.iter().filter(here).filter_map(|c| data.hatch_doubt(c.id)).collect();
-    // Without an answer for each hatch, the part keeps them all.
-    let all = doubts.iter().any(|d| d.why == HatchFault::TooComplex);
+    // Without an answer for each hatch, or with one from several together, the part keeps them all.
+    let all = doubts.iter().any(|d| matches!(d.why, HatchFault::TooComplex | HatchFault::Round { .. }));
     let keeps = |i: usize| all || doubts.iter().any(|d| d.hatch == i);
     data.summary().hatches.iter().enumerate().filter(|(i, _)| keeps(*i)).map(|(_, h)| h.clone()).collect()
 }

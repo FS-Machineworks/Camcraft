@@ -7,7 +7,7 @@
 
 use super::broken_outline::{chamfer, cut, layer, refuses};
 use super::broken_outline_far::cuts_right;
-use super::open_contours::{circle, drawing, hatch, hatch_only, sides};
+use super::open_contours::{Job, circle, drawing, hatch, hatch_only, lines, sides};
 use super::*;
 use serde_json::{json, Value};
 
@@ -67,6 +67,50 @@ fn a_hatch_that_is_not_round_the_contour_asks_nothing() {
             let made = cut(&format!("{tag}-{kind}"), &dxf, |_| (layer("ring"), params));
             assert!(made.is_ok(), "{tag} {kind}: {made:?}");
         }
+    }
+}
+
+/// A HATCH on the layer `fill` with one boundary path of the vertices (x, y, bulge).
+fn fill(all: &[(f64, f64, f64)]) -> String {
+    let path: String = all.iter().map(|(x, y, b)| format!("10\n{x}\n20\n{y}\n42\n{b}\n")).collect();
+    format!("0\nHATCH\n8\nfill\n91\n1\n92\n3\n72\n1\n73\n1\n93\n{}\n{path}97\n0\n75\n0\n76\n1\n98\n0\n", all.len())
+}
+
+/// The boundary goes round the hole and does not hold it: one path with a slit to the hole, or two
+/// halves that meet at it. With the plate in lines, the same fills change nothing.
+#[test]
+fn a_hole_that_the_fill_goes_round_asks_for_its_side() {
+    let slit = fill(&[
+        (0.0, 0.0, 0.0), (100.0, 0.0, 0.0), (100.0, 60.0, 0.0), (0.0, 60.0, 0.0), (0.0, 30.0, 0.0),
+        (42.0, 30.0, -1.0), (58.0, 30.0, -1.0), (42.0, 30.0, 0.0), (0.0, 30.0, 0.0),
+    ]);
+    let halves = fill(&[(0.0, 0.0, 0.0), (100.0, 0.0, 0.0), (100.0, 30.0, 0.0), (58.0, 30.0, -1.0), (42.0, 30.0, 0.0), (0.0, 30.0, 0.0)])
+        + &fill(&[(0.0, 30.0, 0.0), (42.0, 30.0, -1.0), (58.0, 30.0, 0.0), (100.0, 30.0, 0.0), (100.0, 60.0, 0.0), (0.0, 60.0, 0.0)]);
+    let ring = [50.0, 30.0, 8.0];
+    for (tag, fills) in [("slit", slit), ("halves", halves)] {
+        let part = fills + &circle("ring", ring);
+        let job = Job { tag, open: drawing(&part), closed: drawing(&(part + &sides("outer", [0.0, 0.0, 100.0, 60.0], 0.0))), ring, hole: true };
+        for (kind, params) in both() {
+            for (how, src) in [("layer", layer("ring")), ("whole", whole())] {
+                let tag = format!("{tag}-{kind}-{how}");
+                refuses(&tag, cut(&tag, &job.open, |_| (src, params.clone())), &[
+                    ASKS[0], ASKS[3], "a HATCH on layer 'fill', the fill from X0.000 Y0.000 to X100.000 Y60.000", "goes round this contour",
+                ]);
+            }
+        }
+        cuts_right(&job);
+    }
+}
+
+/// A drawn loop through the same corners as the boundary, in another order, is not its outline.
+#[test]
+fn a_loop_through_the_corners_of_the_boundary_does_not_draw_it() {
+    let path = fill(&[(0.0, 0.0, 0.0), (50.0, 30.0, 0.0), (100.0, 0.0, 0.0), (0.0, 100.0, 0.0)]);
+    let outline = lines("outer", &[[0.0, 0.0, 100.0, 0.0], [100.0, 0.0, 50.0, 30.0], [50.0, 30.0, 0.0, 100.0], [0.0, 100.0, 0.0, 0.0]]);
+    let dxf = drawing(&(path + &outline + &circle("ring", [40.0, 50.0, 3.0])));
+    for (kind, params) in both() {
+        let tag = format!("corners-{kind}");
+        refuses(&tag, cut(&tag, &dxf, |_| (layer("ring"), params)), &[ASKS[0], "a HATCH on layer 'fill' from X0.000 Y0.000 to X100.000 Y100.000", ASKS[2]]);
     }
 }
 

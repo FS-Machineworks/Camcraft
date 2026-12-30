@@ -76,7 +76,8 @@ and asks for the side. A side that you choose works as before.
 layer and the boundary of each one. A `HATCH` that fills a drawn outline changes
 nothing. But when a closed chain stands in the boundary of a `HATCH`, or crosses
 it, and no contour is drawn on that boundary, that boundary can be the outline of
-the part. **Auto** then gives no side to the chain and the operation asks: the
+the part. The same is true when the fill of one or more such hatches goes round
+the chain, for example two halves that meet at a hole. **Auto** then gives no side to the chain and the operation asks: the
 text names the `HATCH`, its layer and its place. Draw each outline as lines and
 delete the `HATCH`, or choose the side. A `HATCH` whose boundary cannot be read
 asks for each closed chain of the drawing. A project that was saved before
