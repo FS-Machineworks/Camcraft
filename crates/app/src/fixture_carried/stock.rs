@@ -101,10 +101,11 @@ impl<'a> Stock<'a> {
 }
 
 /// Is `clear` true of the stock that comes into `setup`, as far as it can be read? Where somebody picked a block on
-/// the way, the simulation can have another body than the check (#9854). Then it is asked of both.
+/// the way, the simulation can have another body than the check (#9854). Then it is asked of both. An operation before that
+/// block with no path yet has no body: the post names it, and the answer is asked again with its path.
 pub(super) fn is_clear(world: &World, setup: &str, clear: impl Fn(&Body) -> bool) -> bool {
-    let program = Program::new(world);
+    let program = Program::by_the_tools(world);
     let Way::Real { start, .. } = program.way(setup, None) else { return false };
     program.body(setup, &start).ok().flatten().is_some_and(|b| clear(&b))
-        && (!start.whole || crate::stock_sim::incoming_body(world, setup).is_ok_and(|b| clear(&b)))
+        && (!start.picked || program.incoming(setup).is_ok_and(|b| b.is_none_or(|b| clear(&b))))
 }

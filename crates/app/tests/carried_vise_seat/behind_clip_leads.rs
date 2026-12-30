@@ -276,8 +276,9 @@ fn another_machine_of_the_document_is_judged_again() {
     let held = || held_stock::rough(&j.0, Some("Setup3")).map(|h| h.is_some());
     assert_eq!(held(), Ok(true));
     j.1.execute(&j.0, camcraft_app::commands::LoadMachine::builtin(&j.0, "VMC 3-axis").expect("a machine"));
-    assert!(held().is_err_and(|why| why.contains("different machines")));
-    assert_eq!(super::steel::answer(&j.0), "not judged");
+    // Nothing was cut on that machine, so the own block of Setup2 lies there (#404), and the jaw stands beside it.
+    assert_eq!(held(), Ok(true));
+    assert_eq!(super::steel::answer(&j.0), "nothing");
 }
 
 /// Setup1 cuts 2 mm off. Of the two setups after it, `passed` takes the part over on another machine and cuts nothing,

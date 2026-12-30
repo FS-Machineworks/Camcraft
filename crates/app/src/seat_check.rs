@@ -321,8 +321,7 @@ fn of_setup(world: &World, name: String, from: String, out: &mut Vec<Finding>) {
     }
     if let Some(op) = held_stock::waits(world, &name) {
         for s in tagged.iter().filter(|s| has_seat(&s.def)) {
-            let what = format!("its seat is not known yet: {op} has no current toolpath");
-            out.push(finding(&s.name, &name, &from, Level::Note, "fixture_seat_waits", what));
+            out.push(inside::waits_for(&s.name, &name, &from, &op));
         }
         return;
     }

@@ -32,8 +32,8 @@ thread_local! {
     static BODIES: RefCell<Vec<(BodyKey, Arc<Body>)>> = const { RefCell::new(Vec::new()) };
 }
 
-/// The sum of a stock, and the bits of the radius that sizes its grid.
-pub(super) type BodyKey = (u64, u64);
+/// The sum of a stock, the bits of the radius that sizes its grid, and [`super::begins::Start::whole`].
+pub(super) type BodyKey = (u64, u64, bool);
 
 /// Drop the kept stock (a document replaced or a new world made).
 pub fn clear() {
@@ -84,9 +84,9 @@ impl Key {
         Some(Self(h.finish(), Meshes::those(world, part)))
     }
 
-    /// The same on a grid for the radius `finest`.
-    pub(super) fn on(self, finest: f64) -> Self {
-        Self(self.0 ^ finest.to_bits().rotate_left(17), self.1)
+    /// The same on a grid for the radius `finest`, and from a start that is the block itself (`whole`).
+    pub(super) fn on(self, finest: f64, whole: bool) -> Self {
+        Self(self.0 ^ finest.to_bits().rotate_left(17) ^ u64::from(whole), self.1)
     }
 }
 

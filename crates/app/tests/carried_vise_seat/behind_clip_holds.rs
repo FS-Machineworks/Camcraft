@@ -70,6 +70,14 @@ pub(super) fn drill_in(j: &mut Job, setup: &str, name: &str, (tool, radius): (&s
     j.1.execute(&j.0, GenerateOperation::new(&j.0, name).expect(name));
 }
 
+/// An imported strap over the box from `low` to `high`, tagged for `setup`. Before the first cut: a tag marks each
+/// operation for a review that cuts a stock with the strap in it (#10060).
+pub(super) fn strap(j: &mut Job, setup: &str, low: [f64; 3], high: [f64; 3]) {
+    activate(&j.0, &mut j.1, setup);
+    j.1.execute(&j.0, ImportModel::from_mesh("strap", cube(Point3::new(low[0], low[1], low[2]), Point3::new(high[0], high[1], high[2]))));
+    j.1.execute(&j.0, TagFixture::new(&j.0, "strap", Some(setup)).expect("a strap"));
+}
+
 /// A soft jaw that fills the box from `low` to `high`.
 pub(super) fn jaw(j: &mut Job, setup: &str, low: [f64; 3], high: [f64; 3]) {
     let a = Accessory::SoftJaw { width: high[0] - low[0], height: high[2] - low[2], thickness: high[1] - low[1], spec: Default::default() };
@@ -208,14 +216,13 @@ fn a_probe_in_the_setup_before() -> Job {
     let tool = catalog().into_iter().find(|(n, _)| *n == "PRB-0400").map(|(_, t)| t).expect("tool");
     j.1.execute(&j.0, AddTool::new(&j.0, "PRB-0400", tool).expect("tool"));
     takes(&mut j, "Setup2");
+    strap(&mut j, "Setup2", [30.5, -5.0, 5.0], [60.0, 5.0, 6.0]);
     activate(&j.0, &mut j.1, "Setup1");
     let mut p = KindInfo::ALL.iter().position(|k| k.label == "Probe").map(seed_params).expect("a probe kind");
     let OpParams::Probe { target, clearance_z, .. } = &mut p else { panic!("a probe") };
     (*target, *clearance_z) = ([0.0, 0.0, 29.0], Height::fixed(60.0));
     j.1.execute(&j.0, CreateOperation::new(&j.0, "Probe", "PRB-0400", SrcRef::Stock, p).expect("a probe"));
     j.1.execute(&j.0, GenerateOperation::new(&j.0, "Probe").expect("its path"));
-    j.1.execute(&j.0, ImportModel::from_mesh("strap", cube(Point3::new(30.5, -5.0, 5.0), Point3::new(60.0, 5.0, 6.0))));
-    j.1.execute(&j.0, TagFixture::new(&j.0, "strap", Some("Setup2")).expect("a strap"));
     face_in(&mut j, "Setup2", "Last", 28.0);
     j
 }
@@ -253,9 +260,7 @@ fn the_fit_starts_on_the_block_that_nothing_cut() {
 
 /// A strap in Setup3 over the box from `low` to `high`, and Setup2 is `mid`.
 fn strapped(mid: Mid, low: [f64; 3], high: [f64; 3]) -> Job {
-    let (world, mut h) = job_with(mid);
-    h.execute(&world, ImportModel::from_mesh("strap", cube(Point3::new(low[0], low[1], low[2]), Point3::new(high[0], high[1], high[2]))));
-    h.execute(&world, TagFixture::new(&world, "strap", Some("Setup3")).expect("a strap"));
+    let (world, mut h) = job_after(mid, |j| strap(j, "Setup3", low, high));
     outline(&world, &mut h, 12.5);
     (world, h)
 }

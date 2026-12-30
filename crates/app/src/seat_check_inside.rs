@@ -59,6 +59,8 @@ pub(super) fn steel_inside(world: &World, s: &Scene, out: &mut Vec<Finding>) {
 /// Steel that a fit seats stands at the real stock, which can reach less far down, so it can be in the uncut block
 /// by right. Its hold ends only where the real stock was read and is clear of it, by the judge of the gate
 /// ([`crate::fixture_carried::clear_of_the_real_stock`]). That it can have a seat is not enough.
+/// While a cut before it has no path the seat is not known: the note says so, alone, as it does for a cut in the
+/// setup before, and no program is written until that path is there. A hold never goes without that note.
 pub(super) fn before_the_cuts(world: &World, name: &str, from: &str, out: &mut Vec<Finding>) {
     let tagged = super::steel_of(world, Some(name));
     if tagged.is_empty() {
@@ -75,8 +77,20 @@ pub(super) fn before_the_cuts(world: &World, name: &str, from: &str, out: &mut V
             finding(&t.name, name, from, Level::Hold, IN_THE_STOCK, what)
         })),
     }
-    held_by_it.retain(|f| !seated.contains(&f.fixture) || !crate::fixture_carried::clear_of_the_real_stock(world, name, &f.fixture));
-    out.extend(held_by_it);
+    let waits = held_stock::waits(world, name).is_some();
+    for f in held_by_it {
+        if !seated.contains(&f.fixture) || !waits && !crate::fixture_carried::clear_of_the_real_stock(world, name, &f.fixture) {
+            out.push(f);
+        } else if !waits && let Some(op) = held_stock::waits_from_the_start(world, name) {
+            // Clear of the picked block, and the simulation has no body yet that says the same.
+            out.push(waits_for(&f.fixture, name, from, &op));
+        }
+    }
+}
+
+/// The note of a seat that is not known until `op` has its path.
+pub(super) fn waits_for(fixture: &str, name: &str, from: &str, op: &str) -> Finding {
+    finding(fixture, name, from, Level::Note, "fixture_seat_waits", format!("its seat is not known yet: {op} has no current toolpath"))
 }
 
 fn found_in(world: &World, s: &Scene, t: &Steel) -> Option<(Level, &'static str, String)> {

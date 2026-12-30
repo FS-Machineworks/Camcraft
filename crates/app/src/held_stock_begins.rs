@@ -9,9 +9,11 @@
 //! setup that takes the part over, the cuts end
 //!
 //! - at a new block: an own stock in another hold;
-//! - at an own stock that somebody **picked**: another part lies there, also in the same hold (#9854);
+//! - at an own stock that somebody **picked**: another part lies there, also in the same hold (#9854). Not where
+//!   that setup is on another machine than the next cut: its part is not in this vise;
 //! - at a clip into a setup that cuts on a machine where no setup before it cut: no cut goes with the part to
-//!   another machine (#404).
+//!   another machine (#404);
+//! - at `origin` itself, where no setup before it cut on that machine, for the same reason.
 //!
 //! A step that the simulation refuses is no such end, and an empty setup on another machine is none.
 //! Back on a machine that cut before is none too, because the same part can still be there. The simulation
@@ -59,6 +61,8 @@ pub(crate) struct Start {
     pub(super) setup: String,
     /// The block of `setup` is what the stock is made of, also when its first cut is in a later setup.
     pub(crate) whole: bool,
+    /// Somebody picked that block. The simulation can go past it (#9854), so its body is another one then.
+    pub(crate) picked: bool,
 }
 
 /// The setup whose cuts are the first ones in the stock that `name` takes over from `origin`, where the carry
@@ -72,14 +76,22 @@ pub(super) fn from(world: &World, cuts: &[String], origin: &str, name: &str) -> 
     let own = |s: &str| setup_stock::stored(world, s) == Some(StockSource::Own);
     let cuts: Vec<String> = cuts.iter().filter(|s| rank(s) < rank(name)).cloned().collect();
     let before: Vec<&str> = cuts.iter().map(String::as_str).filter(|s| rank(s) < rank(origin)).collect();
+    let here = |s: &str| carry::one_machine(world, s, origin).is_ok();
+    if !before.is_empty() && !before.iter().any(|s| here(s)) && !names.iter().take(rank(origin)).any(|s| own(s) && here(s)) {
+        // The machine of this vise cut nothing before, and nobody picked a block there: the own one of `origin` lies in
+        // it (#404).
+        return Start { setup: origin.to_owned(), whole: true, picked: own(origin) };
+    }
     let mut to = cuts.iter().map(String::as_str).find(|s| rank(s) >= rank(origin)).unwrap_or(name);
     for last in before.iter().rev() {
         let way: Vec<String> = std::iter::once(Some((*last).to_owned())).chain(route::route(world, Some(last), Some(to))).flatten().collect();
         for step in way.windows(2).rev() {
             let (before, at) = (step[0].as_str(), step[1].as_str());
-            // The simulation steps over an empty setup with the same block, picked or not.
-            if let Some(picked) = names.get(rank(before) + 1..=rank(at)).and_then(|passed| passed.iter().rfind(|s| own(s))) {
-                return Start { setup: picked.clone(), whole: true };
+            // The simulation steps over an empty setup with the same block, picked or not. One on another machine than
+            // `at` has its part in the vise of that machine.
+            let lies_here = |s: &&String| own(s) && carry::one_machine(world, s, at).is_ok();
+            if let Some(picked) = names.get(rank(before) + 1..=rank(at)).and_then(|passed| passed.iter().rfind(lies_here)) {
+                return Start { setup: picked.clone(), whole: true, picked: true };
             }
             let ends = match carry::entry(world, Some(before), Some(at)) {
                 Ok(Entry::NewBlock) => true,
@@ -87,13 +99,13 @@ pub(super) fn from(world: &World, cuts: &[String], origin: &str, name: &str) -> 
                 Ok(Entry::Carry(_)) | Err(_) => false,
             };
             if ends {
-                return Start { setup: at.to_owned(), whole: true };
+                return Start { setup: at.to_owned(), whole: true, picked: false };
             }
         }
         to = last;
     }
     // The first cut is in the block of `origin` or before it.
-    Start { setup: before.first().copied().unwrap_or(origin).to_owned(), whole: false }
+    Start { setup: before.first().copied().unwrap_or(origin).to_owned(), whole: false, picked: false }
 }
 
 /// [`from`] for the stock that `name` takes over. `None` where it takes none, or where the carry is refused.
@@ -164,4 +176,10 @@ pub(super) fn first_open(world: &World, ops: &OpList) -> Option<String> {
 #[must_use]
 pub fn waits(world: &World, name: &str) -> Option<String> {
     first_open(world, &ahead(world, of(world, name).map(|s| s.setup).as_deref(), name))
+}
+
+/// The same from the first setup on: such an operation can be before a picked block, and the simulation has no body
+/// for `name` then.
+pub(crate) fn waits_from_the_start(world: &World, name: &str) -> Option<String> {
+    first_open(world, &ahead(world, None, name))
 }
