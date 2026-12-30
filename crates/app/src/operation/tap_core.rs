@@ -1,9 +1,10 @@
 //! Issue #266 (and #6125, a tap drill paired with its thread): a tap's feed moves judged at its thread's core - generate's re-reading of the cutting laws' `Gouge` convictions with `tool_law::cutting_radius` (ISO 724 basic minor diameter); our own reading of tapping practice (a tap rides a hole drilled at tap-drill size and cuts only the thread band), no vendor material consulted.
 
 use crate::drilling::CycleChoice;
+use crate::geometry::Triangle;
 use crate::operation::OpParams;
 use crate::tools::{Tool, ToolKind};
-use crate::verify::Warning;
+use crate::verify::{TappedHole, Warning, inside_the_tapped_wall};
 
 /// The tool a tap's cutting moves are judged as: `tool` with its
 /// diameter cut to its thread's minor (core) diameter, or `None` when
@@ -98,6 +99,42 @@ pub(super) fn acquit(
     for w in at_core {
         let Some(key) = body_key(&w) else { continue };
         if dropped.contains(&key.1) && !warns.iter().any(|k| body_key(k) == Some(key)) {
+            warns.push(w);
+        }
+    }
+}
+
+/// #10189: put back each `Gouge` that a tap makes, at its full diameter, in
+/// metal that its thread does not own: a facet that stands nearer the axis
+/// than the wall of the tapped hole (a smaller lower hole of a stepped one;
+/// [`crate::verify::inside_the_tapped_wall`]). [`acquit`] reads the core over
+/// the whole part, and a core that fits the smaller hole hides that cut.
+///
+/// `model` is each body that can draw the hole, `judged` each one that the
+/// solid law read, and `judge` runs that law with the full tap on the facets
+/// it is handed. Nothing happens for a tool that has no core reading.
+pub(super) fn keep_past_own_wall(
+    warns: &mut Vec<Warning>,
+    tool: &Tool,
+    params: &OpParams,
+    model: &[&[Triangle]],
+    judged: &[&[Triangle]],
+    judge: impl FnOnce(&[Triangle]) -> Vec<Warning>,
+) {
+    let OpParams::Drill { holes, .. } = params else { return };
+    if tool.kind != ToolKind::Tap || core_tool(tool, params, None).is_none() {
+        return;
+    }
+    let holes: Vec<TappedHole> = holes
+        .iter()
+        .map(|h| TappedHole { xy: [h.xy.x, h.xy.y], radius: h.radius, entry_z: h.entry_z, floor_z: h.floor_z })
+        .collect();
+    let inside: Vec<Triangle> = judged.iter().flat_map(|f| inside_the_tapped_wall(&holes, model, f)).collect();
+    if inside.is_empty() {
+        return;
+    }
+    for w in judge(&inside) {
+        if matches!(w, Warning::Gouge { .. }) && !warns.contains(&w) {
             warns.push(w);
         }
     }

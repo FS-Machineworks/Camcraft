@@ -1,0 +1,154 @@
+//! #10189: an ordinary tap that goes past the step of a stepped hole into a
+//! smaller lower hole. Its core (6.647 mm for M8 x 1.25) fits the lower
+//! hole, so the core reading alone says nothing while the thread is cut into
+//! the lower wall. The post must refuse it, and a tap that stays in its own
+//! hole must post as before.
+
+use super::*;
+use camcraft_app::posting;
+
+const STEP: f64 = 12.0;
+
+/// A round block (r 18, z -10 to 20) turned from `profile`, the (r, z)
+/// points of its section from the outside wall to the end of the bore.
+fn turned(profile: &[(f64, f64)]) -> Mesh {
+    const N: usize = 96;
+    let at = |(r, z): (f64, f64), k: usize| {
+        let a = (k % N) as f64 * std::f64::consts::TAU / N as f64;
+        Point3::new(r * a.cos(), r * a.sin(), z)
+    };
+    let mut f = Vec::new();
+    for (i, &p) in profile.iter().enumerate() {
+        let q = profile[(i + 1) % profile.len()];
+        if p == q {
+            continue; // no step between two holes of one size
+        }
+        for k in 0..N {
+            if p.0 > 0.0 {
+                f.push(Triangle::new(at(p, k), at(p, k + 1), at(q, k + 1)));
+            }
+            if q.0 > 0.0 {
+                f.push(Triangle::new(at(p, k), at(q, k + 1), at(q, k)));
+            }
+        }
+    }
+    Mesh::from_facets(f)
+}
+
+/// Upper hole `up` over lower hole `low` (diameters), the step at z 12. The
+/// lower hole ends at `floor`, or goes through at z -10.
+fn stepped(up: f64, low: f64, floor: f64) -> Mesh {
+    let (u, l) = (up / 2.0, low / 2.0);
+    let mut p = vec![(18.0, BOTTOM), (18.0, TOP), (u, TOP), (u, STEP), (l, STEP), (l, floor)];
+    if floor > BOTTOM {
+        p.extend([(0.0, floor), (0.0, BOTTOM)]);
+    }
+    turned(&p)
+}
+
+fn drilling(cycle: CycleChoice, hole: Hole, bottom: f64) -> OpParams {
+    let mut params = tap_params(hole.radius, Some(bottom));
+    if let OpParams::Drill { cycle: c, holes, .. } = &mut params {
+        *c = cycle;
+        *holes = vec![hole];
+    }
+    params
+}
+
+fn tool(name: &str) -> Tool {
+    catalog().into_iter().find(|(n, _)| *n == name).map(|(_, t)| t).expect("catalog tool")
+}
+
+/// The tap `Op1` (M8 x 1.25) to `bottom` in the hole `r`/`floor` of `part`.
+/// `drill`: a box stock and a drill of that diameter to z 1 (through where the
+/// part's hole is); `None`: the stock is the part, holes and all.
+fn job(part: Mesh, drill: Option<(f64, f64)>, r: f64, floor: f64, bottom: f64) -> World {
+    let world = new_world();
+    let mut h = History::default();
+    h.execute(&world, AddTool::new(&world, "TAP-M8", tool("TAP-M8")).expect("tap"));
+    h.execute(&world, ImportModel::from_mesh("block", part));
+    let src = || SrcRef::Entity("block".into());
+    let hole = |radius, floor_z| Hole { floor_z, ..hole(radius) };
+    let stock = match drill {
+        Some(_) => SetStock::new(
+            &world,
+            StockShape::Box { dx: 40.0, dy: 40.0, dz: TOP - BOTTOM },
+            Location { pos: Point3::new(0.0, 0.0, BOTTOM), ..Location::default() },
+        ),
+        None => SetStock::new(&world, StockShape::FromModel { source: "block".into() }, Location::default()),
+    };
+    h.execute(&world, stock.expect("stock"));
+    if let Some((d, to)) = drill {
+        let bit = Tool { diameter: d, shank_d: d, flute_len: 40.0, ..tool("DR-0680") };
+        h.execute(&world, AddTool::new(&world, "DRILL", bit).expect("drill"));
+        let ahead = CreateOperation::new(&world, "Drill1", "DRILL", src(), drilling(CycleChoice::Drill, hole(d / 2.0, to), to));
+        h.execute(&world, ahead.expect("create drill"));
+        h.execute(&world, GenerateOperation::new(&world, "Drill1").expect("generate drill"));
+    }
+    let tap = CreateOperation::new(&world, "Op1", "TAP-M8", src(), drilling(CycleChoice::Tap, hole(r, floor), bottom));
+    h.execute(&world, tap.expect("create tap"));
+    if drill.is_some() {
+        // #6125: the tap pairs the drill ahead, an input of its stamp.
+        h.execute(&world, GenerateOperation::new(&world, "Drill1").expect("regenerate the drill"));
+    }
+    h.execute(&world, GenerateOperation::new(&world, "Op1").expect("generate tap"));
+    world
+}
+
+fn refused(what: &str, world: &World) {
+    let warns = blocking_warnings(world);
+    assert!(warns.iter().any(|w| w.contains("cuts past the finish surface")), "{what}: the tap is convicted: {warns:?}");
+    let why = posting::post_setup_unwritten(world).err().unwrap_or_else(|| panic!("{what}: the program posts"));
+    assert!(why.contains("Op1") && why.contains("cuts past the finish surface"), "{what}: {why}");
+}
+
+fn posts(what: &str, world: &World) {
+    assert_eq!(blocking_warnings(world), Vec::<String>::new(), "{what}");
+    assert_eq!(simulate_document(world).expect("simulates").dev.gouge_cells, 0, "{what}");
+    if let Err(e) = posting::post_setup_unwritten(world) {
+        panic!("{what}: {e}");
+    }
+}
+
+#[test]
+fn a_tap_into_a_smaller_blind_lower_hole_is_refused() {
+    // 0.50 mm per side into the 7.0 mm wall, z 12 to 4.
+    refused("8.0 over 7.0, blind", &job(stepped(8.0, 7.0, -2.0), Some((6.8, 1.0)), 4.0, STEP, 4.0));
+}
+
+#[test]
+fn a_tap_into_a_smaller_through_lower_hole_is_refused() {
+    refused("8.0 over 7.0, through", &job(stepped(8.0, 7.0, BOTTOM), Some((6.8, BOTTOM)), 4.0, STEP, 4.0));
+}
+
+#[test]
+fn a_tap_through_its_tap_drill_hole_into_a_smaller_one_is_refused() {
+    // The two walls are 0.05 mm apart, and only the upper one is threaded.
+    refused("6.8 over 6.7", &job(stepped(6.8, 6.7, -2.0), Some((6.65, 1.0)), 3.4, STEP, 4.0));
+}
+
+#[test]
+fn a_tap_into_a_smaller_lower_hole_of_a_drilled_stock_is_refused() {
+    refused("8.0 over 7.0, stock from the model", &job(stepped(8.0, 7.0, 2.0), None, 4.0, STEP, 4.0));
+}
+
+#[test]
+fn a_tap_that_stops_over_the_step_posts() {
+    posts("6.8 over 6.7, to z 13", &job(stepped(6.8, 6.7, -2.0), Some((6.65, 1.0)), 3.4, STEP, 13.0));
+}
+
+#[test]
+fn a_tap_in_the_narrow_bore_of_a_counterbored_hole_posts() {
+    // The record of a stepped hole names its narrow bore: 6.8 under a 9.0
+    // counterbore is the hole that is tapped, over its whole length.
+    let whole = job(stepped(9.0, 6.8, -2.0), None, 3.4, -2.0, 4.0);
+    posts("9.0 over 6.8, the 6.8 tapped", &whole);
+}
+
+#[test]
+fn a_tap_in_a_hole_declared_at_its_nominal_size_posts() {
+    // One 6.8 mm hole, with a record at the thread's 8.0 mm that is shorter
+    // than its wall: the model's wall is the tap's own, below z 12 too.
+    let short = job(stepped(6.8, 6.8, -2.0), None, 4.0, STEP, 4.0);
+    posts("6.8 declared as 8.0", &short);
+}
