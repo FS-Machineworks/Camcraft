@@ -177,8 +177,8 @@ fn judge<'a>(s: &Scene, v: &'a Steel, p: &ViseParams) -> Seen<'a> {
         Err(why) => return seen(Some(unread(f, why)), false),
     }
 
-    let soft = super::soft::in_the_jaws(s, v, p, &plan);
-    let shims = super::soft::shims_between(s, v, p, &plan, &soft);
+    let soft = super::soft::in_the_jaws(&s.tagged, v, p, &plan);
+    let shims = super::soft::shims_between(&s.tagged, Some(s), v, p, &plan, &soft);
     if !soft.is_empty() {
         return seen(super::soft::judge(s, v, p, &plan, shims, &soft), false);
     }

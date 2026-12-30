@@ -11,7 +11,8 @@
 //!   vise has no finding.
 //! - **The depth is a height**: how much of the block stands between the floor and the
 //!   underside of the vise, where it is over the bed.
-//! - **Not read here**: the jaws, and the step of a grip jaw. `seat_check_jaw` has them.
+//! - **Not read here**: the jaws, and the step of a grip jaw. `seat_check_in_a_jaw` asks them
+//!   for each vise in the same way, and says it with [`say`].
 //!
 //! Provenance: our own geometry over the profiles of `vise::mesh` and
 //! `vise::self_centering`; the cut at a plane is the one of
@@ -48,23 +49,34 @@ pub(super) fn judge(world: &World, declared: Option<&str>, from: &str, out: &mut
         for (block, sizes, stands) in &blocks {
             let Some(deep) = depth(p, at, *sizes, stands) else { continue };
             let what = format!("the block '{block}' stands {deep:.3} mm in the bed of the vise");
-            let held = |f: &&mut Finding| f.level == Level::Hold && f.kind == OFF_THE_STOCK && f.setup == setup && f.fixture == *vise;
-            let Some(f) = out.iter_mut().find(held) else {
-                let mut f = finding(vise, setup, from, Level::Hold, OFF_THE_STOCK, what);
-                f.refusal = Some(ADVICE.into());
-                out.push(f);
-                continue;
-            };
-            f.what = format!("{}, {what}", f.what);
-            // No word of the user covers a block that cannot stand where it is.
-            f.hang = None;
-            // The seat stays only where it takes the vise and the block apart. A refusal that
-            // is there already has the first word.
-            if f.refusal.is_none() && still_in(&f.steps, (vise, p, at), (block, *sizes, stands)) {
-                f.refusal = Some(ADVICE.into());
-                f.steps.clear();
-            }
+            let still = |steps: &[Step]| still_in(steps, (vise, p, at), (block, *sizes, stands));
+            say(out, (vise, setup, from), what, ADVICE, still);
         }
+    }
+}
+
+/// Is `f` the hold on the seat of the vise `vise` of `setup`?
+pub(super) fn is_hold_on(f: &Finding, vise: &str, setup: &str) -> bool {
+    f.level == Level::Hold && f.kind == OFF_THE_STOCK && f.setup == setup && f.fixture == vise
+}
+
+/// Say `what` of a block in the steel of `vise`: in the hold that the vise has already, else in
+/// one of its own. `still`: does the block stand in that steel after these steps too?
+pub(super) fn say(out: &mut Vec<Finding>, (vise, setup, from): (&str, &str, &str), what: String, advice: &str, still: impl Fn(&[Step]) -> bool) {
+    let Some(f) = out.iter_mut().find(|f| is_hold_on(f, vise, setup)) else {
+        let mut f = finding(vise, setup, from, Level::Hold, OFF_THE_STOCK, what);
+        f.refusal = Some(advice.into());
+        out.push(f);
+        return;
+    };
+    f.what = format!("{}, {what}", f.what);
+    // No word of the user covers a block that cannot stand where it is.
+    f.hang = None;
+    // The seat stays only where it takes the vise and the block apart. A refusal that is
+    // there already has the first word.
+    if f.refusal.is_none() && still(&f.steps) {
+        f.refusal = Some(advice.into());
+        f.steps.clear();
     }
 }
 

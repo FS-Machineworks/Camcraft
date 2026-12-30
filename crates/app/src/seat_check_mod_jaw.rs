@@ -24,7 +24,7 @@
 use super::steel::Steel;
 use super::{Finding, Level, NOT_CHECKED, finding};
 use crate::accessory::Accessory;
-use crate::geometry::{Point3, quat_rotate_point, transform_point};
+use crate::geometry::{Aabb, Point3, quat_rotate_point, transform_point};
 use crate::held_stock::{Range, TOL};
 use crate::modvise::JawParams;
 use crate::schema::Location;
@@ -141,9 +141,11 @@ fn steel_of(j: &JawParams, at: &Location) -> [Solid; 3] {
 /// Can the real shapes of `a` and `b` meet, by the boxes round them? Two that
 /// have no box can.
 fn can_meet(a: &Steel, b: &Steel) -> bool {
-    let (Some(a), Some(b)) = (&a.solid, &b.solid) else {
-        return true;
-    };
+    a.solid.as_ref().zip(b.solid.as_ref()).is_none_or(|(a, b)| boxes_meet(a, b))
+}
+
+/// Do two boxes share more than a touch?
+pub(super) fn boxes_meet(a: &Aabb, b: &Aabb) -> bool {
     let over = |a0: f64, a1: f64, b0: f64, b1: f64| a1.min(b1) - a0.max(b0) > TOL;
     over(a.min.x, a.max.x, b.min.x, b.max.x) && over(a.min.y, a.max.y, b.min.y, b.max.y) && over(a.min.z, a.max.z, b.min.z, b.max.z)
 }

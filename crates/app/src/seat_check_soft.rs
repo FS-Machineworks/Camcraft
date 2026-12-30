@@ -32,9 +32,9 @@ pub(super) struct Soft<'a> {
 }
 
 /// The soft jaws between the jaws of vise `v`, which stands on `plan`.
-pub(super) fn in_the_jaws<'a>(s: &'a Scene, v: &Steel, p: &ViseParams, plan: &Plan) -> Vec<Soft<'a>> {
+pub(super) fn in_the_jaws<'a>(tagged: &'a [Steel], v: &Steel, p: &ViseParams, plan: &Plan) -> Vec<Soft<'a>> {
     let (lo, hi) = vise_grip::jaws(p);
-    s.tagged
+    tagged
         .iter()
         .filter_map(|o| {
             let Some(Accessory::SoftJaw { width, height, thickness, spec }) = &o.def.accessory else { return None };
@@ -172,7 +172,7 @@ pub(super) fn judge(s: &Scene, v: &Steel, p: &ViseParams, plan: &Plan, shims: Ve
 
 /// The parallels and blocks between the jaws, as [`shims::between`] has them,
 /// and those along a soft jaw that is wider than the vise.
-pub(super) fn shims_between<'a>(s: &'a Scene, v: &Steel, p: &ViseParams, plan: &Plan, soft: &[Soft]) -> Vec<Shim<'a>> {
+pub(super) fn shims_between<'a>(tagged: &'a [Steel], stock: Option<&Scene>, v: &Steel, p: &ViseParams, plan: &Plan, soft: &[Soft]) -> Vec<Shim<'a>> {
     let jaws: Vec<Range> = std::iter::once(around(0.0, p.width)).chain(soft.iter().map(|j| j.steel_box(plan)[0])).collect();
     let far = jaws.iter().fold(0.0_f64, |far, r| far.max(-r.0).max(r.1));
     // #9733: the height range of a block is asked against the steel that can
@@ -181,7 +181,7 @@ pub(super) fn shims_between<'a>(s: &'a Scene, v: &Steel, p: &ViseParams, plan: &
     // vise. The range goes over both, also down to a soft jaw that is drawn
     // under the frame of the vise.
     let heights = soft.iter().map(|j| j.steel_box(plan)[2]).fold((0.0, p.jaw_height), |r: Range, z| (r.0.min(z.0 - v.at.pos.z), r.1.max(z.1 - v.at.pos.z)));
-    let mut all = shims::between(s, v, &ViseParams { width: 2.0 * far, ..p.clone() }, plan, heights);
+    let mut all = shims::between(tagged, stock, v, &ViseParams { width: 2.0 * far, ..p.clone() }, plan, heights);
     all.retain(|t| {
         // #9669 review, BLOCKER 1: the along span of the real footprint, not
         // the centre and the nominal length, so the same steel is kept
@@ -266,7 +266,7 @@ impl Soft<'_> {
 /// A soft jaw stands against the vise's jaw, so its face is where its thickness
 /// ends, also when it is drawn deeper. A bar on the vise floor meets the steel
 /// under a nest; only one that is cut through has room for it ([`Soft::open`]).
-fn out_of_place(t: &Shim, v: &Steel, p: &ViseParams, plan: &Plan, soft: &[Soft]) -> Option<(String, String)> {
+pub(super) fn out_of_place(t: &Shim, v: &Steel, p: &ViseParams, plan: &Plan, soft: &[Soft]) -> Option<(String, String)> {
     let (name, at) = (&t.steel.name, t.steel.at.pos);
     // The footprint of the pair or of the block in the vise plan: its (along,
     // across, Z) spans. A block reads its eight corners through its own
