@@ -42,6 +42,8 @@ pub struct RoundBar {
     axis: Point3,
     length: f64,
     radius: f64,
+    /// The sides of its mesh.
+    sides: usize,
 }
 
 /// `p + d * t`.
@@ -97,7 +99,7 @@ impl RoundBar {
             (t.abs() <= tol || (t - length).abs() <= tol) && (r - radius).abs() <= tol
         };
         let round = radius.is_finite() && radius > tol && points().all(|p| is_hub(&p) || ring(p));
-        round.then_some(Self { start, axis, length, radius })
+        round.then_some(Self { start, axis, length, radius, sides })
     }
 
     /// The bar in another frame: `to` moves a point there and keeps each length.
@@ -136,6 +138,11 @@ impl RoundBar {
         let far = |low: f64, high: f64, half: f64| (low.min(high) - self.radius * half, low.max(high) + self.radius * half);
         let (x, y, z) = (far(a.x, b.x, half.x), far(a.y, b.y, half.y), far(a.z, b.z, half.z));
         Aabb { min: Point3::new(x.0, y.0, z.0), max: Point3::new(x.1, y.1, z.1) }
+    }
+
+    /// The round inside of the mesh, that touches the middle of each side (#9921).
+    pub(super) fn inside(&self) -> Self {
+        Self { radius: self.radius * (std::f64::consts::PI / self.sides as f64).cos(), ..*self }
     }
 
     /// The bar as one solid of the rotary law (#9852).

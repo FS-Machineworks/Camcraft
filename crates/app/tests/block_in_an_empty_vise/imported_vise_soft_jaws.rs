@@ -13,12 +13,12 @@ use camcraft_app::geometry::Triangle;
 const SOFT: &str = "the soft jaw '";
 
 /// A vise shape with no jaws: its top is at Z0, and the soft jaws on it are its jaws.
-fn base_only() -> Vec<Triangle> {
+pub(super) fn base_only() -> Vec<Triangle> {
     cuboid(Point3::new(-62.5, -100.0, -30.0), Point3::new(62.5, 100.0, 0.0))
 }
 
 /// [`two_vises`] with soft jaws, and `shape` over the empty vise.
-fn soft_in(shape: Vec<Triangle>) -> Job {
+pub(super) fn soft_in(shape: Vec<Triangle>) -> Job {
     let mut j = two_vises(true);
     let vise = j.empty.clone();
     j.import_over(&vise, shape);

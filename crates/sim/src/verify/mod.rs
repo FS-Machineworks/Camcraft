@@ -257,7 +257,7 @@ mod posed_steel;
 mod posed_dip;
 mod posed_erode;
 mod posed_gouge;
-mod prior; mod dive_proof; pub use dive_proof::{DiveProof, Place, RawMetal, acquit_dives_by_proof, own_cut}; // #9581: a rapid down under cuts that are proved
+mod prior; mod dive_proof; pub use dive_proof::{CutAhead, DiveProof, Place, RawMetal, acquit_dives_by_proof, own_cut}; // #9581: a rapid down under cuts that are proved
 // #7469: law (d4)'s acquittal of a non-centre-cutting feed plunge.
 mod prior_center_cut;
 mod prior_bound;
@@ -287,6 +287,8 @@ pub use round_stock::RoundStock;
 // #9335: the true round of a bar that lies on its side.
 mod round_bar;
 pub use round_bar::RoundBar;
+// #9921: the same round for the shank and the holder on a feed.
+mod true_top;
 mod reach;
 // #4696: the points law (c) reads along a straight move.
 mod reach_points;
@@ -410,7 +412,7 @@ pub use ramp_limit::acquit_ramp_by_prior;
 pub use undercut::acquit_undercut_by_prior;
 pub use prior_traverse::{acquit_traverses_by_prior, part_band_ceiling, prior_band_ceiling, prior_capsule_top, wide_bands, Traverse, WideBand};
 pub use rapid_stack::{closed_solids, rapid_hits, rapid_stack_hits, rapid_stack_suspects, rapid_stack_unproved, rapid_suspects, rapid_unproved, Reads, StandingStock};
-pub use rapid_stack_lean::{leaning_stack_hits, leaning_stack_suspects};
+pub use rapid_stack_lean::{leaning_stack_hits, leaning_stack_hits_under, leaning_stack_suspects};
 pub use rapid_stack_lean_turn::turns_two_ways;
 pub use prior_leave::{convict_rapids_through_leave, is_vertical_rapid, part_top_in_disc, LeaveLaw, FEED_NEAR, LEAVE_TOL, VERTICAL_TOL};
 pub use traverse_solids::acquit_traverses_by_solids;

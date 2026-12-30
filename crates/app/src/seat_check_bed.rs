@@ -20,7 +20,7 @@
 
 use flecs_ecs::prelude::World;
 
-use super::{Finding, Level, OFF_THE_STOCK, Step, finding};
+use super::{Finding, HOLDS_NOTHING, Level, OFF_THE_STOCK, Step, finding};
 use crate::accessory::Accessory;
 use crate::geometry::{Point3, transform_inverse_point, transform_point};
 use crate::held_stock::{Range, TOL};
@@ -63,6 +63,13 @@ pub(super) fn is_hold_on(f: &Finding, vise: &str, setup: &str) -> bool {
 /// Say `what` of a block in the steel of `vise`: in the hold that the vise has already, else in
 /// one of its own. `still`: does the block stand in that steel after these steps too?
 pub(super) fn say(out: &mut Vec<Finding>, (vise, setup, from): (&str, &str, &str), what: String, advice: &str, still: impl Fn(&[Step]) -> bool) {
+    // The hold on a vise that is beside the stock is a finding of its own. It offers no seat
+    // where this one says that the vise cannot be seated.
+    let beside = |f: &&mut Finding| f.kind == HOLDS_NOTHING && f.setup == setup && f.fixture == vise;
+    for f in out.iter_mut().filter(beside) {
+        f.refusal.get_or_insert_with(|| advice.into());
+        f.steps.clear();
+    }
     let Some(f) = out.iter_mut().find(|f| is_hold_on(f, vise, setup)) else {
         let mut f = finding(vise, setup, from, Level::Hold, OFF_THE_STOCK, what);
         f.refusal = Some(advice.into());
