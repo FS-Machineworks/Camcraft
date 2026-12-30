@@ -95,6 +95,32 @@ fn job(part: Mesh, drill: Option<(f64, f64)>, r: f64, floor: f64, bottom: f64) -
     world
 }
 
+/// What the post's live check says of a tap that was generated in the bare
+/// box stock (source: the stock) when `part` is added after it.
+fn part_added_later(part: Mesh) -> Option<String> {
+    let world = new_world();
+    let mut h = History::default();
+    h.execute(&world, AddTool::new(&world, "TAP-M8", tool("TAP-M8")).expect("tap"));
+    let bit = Tool { diameter: 6.8, shank_d: 6.8, flute_len: 40.0, ..tool("DR-0680") };
+    h.execute(&world, AddTool::new(&world, "DRILL", bit).expect("drill"));
+    let at = Location { pos: Point3::new(0.0, 0.0, BOTTOM), ..Location::default() };
+    let stock = SetStock::new(&world, StockShape::Box { dx: 40.0, dy: 40.0, dz: TOP - BOTTOM }, at);
+    h.execute(&world, stock.expect("stock"));
+    let ahead = drilling(CycleChoice::Drill, Hole { floor_z: 1.0, ..hole(3.4) }, 1.0);
+    h.execute(&world, CreateOperation::new(&world, "Drill1", "DRILL", SrcRef::Stock, ahead).expect("create drill"));
+    let tap = drilling(CycleChoice::Tap, Hole { floor_z: STEP, ..hole(4.0) }, 4.0);
+    h.execute(&world, CreateOperation::new(&world, "Op1", "TAP-M8", SrcRef::Stock, tap).expect("create tap"));
+    for op in ["Drill1", "Op1"] {
+        h.execute(&world, GenerateOperation::new(&world, op).unwrap_or_else(|e| panic!("generate {op}: {e}")));
+    }
+    assert_eq!(blocking_warnings(&world), Vec::<String>::new(), "no part, no conviction");
+    let e = model::find_by_name(&world, "Op1").expect("op");
+    let op = model::operation_of(&world, &e).expect("operation");
+    let path = model::toolpath_of(&world, &e).expect("cached path").path;
+    h.execute(&world, ImportModel::from_mesh("block", part));
+    camcraft_app::operation::kept_rejudge::moved_part_problem(&world, "Op1", &op, &path)
+}
+
 fn refused(what: &str, world: &World) {
     let warns = blocking_warnings(world);
     assert!(warns.iter().any(|w| w.contains("cuts past the finish surface")), "{what}: the tap is convicted: {warns:?}");
@@ -130,6 +156,13 @@ fn a_tap_through_its_tap_drill_hole_into_a_smaller_one_is_refused() {
 #[test]
 fn a_tap_into_a_smaller_lower_hole_of_a_drilled_stock_is_refused() {
     refused("8.0 over 7.0, stock from the model", &job(stepped(8.0, 7.0, 2.0), None, 4.0, STEP, 4.0));
+}
+
+#[test]
+fn a_part_with_a_smaller_lower_hole_added_after_the_tap_is_refused_at_the_post() {
+    let why = part_added_later(stepped(8.0, 7.0, -2.0)).expect("the live check refuses");
+    assert!(why.contains("Op1 now cuts part 'block'") && why.contains("cuts past the finish surface"), "{why}");
+    assert_eq!(part_added_later(stepped(8.0, 8.0, -2.0)), None, "one 8.0 mm hole is the tap's own wall");
 }
 
 #[test]
