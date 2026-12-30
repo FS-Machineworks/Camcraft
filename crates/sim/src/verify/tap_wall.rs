@@ -6,9 +6,10 @@
 //! same ring is part metal, also where the core fits the smaller hole.
 //!
 //! The wall of the hole is read from the MODEL: a wall that stands on the
-//! declared radius, else the narrowest wall between the entry and the floor
-//! of the hole. So a hole declared at its thread's nominal size, on a model
-//! that draws it at tap-drill size, keeps its own wall.
+//! declared radius, else the widest wall between the entry and the floor of
+//! the hole that the thread can meet. So a hole declared at its thread's
+//! nominal size, on a model that draws it at tap-drill size, keeps its own
+//! wall, and a smaller hole below it in the same span does not become one.
 
 use super::hole_wall::{WALL_SAG, facet_sag, nearest};
 use crate::geometry::Triangle;
@@ -28,6 +29,8 @@ pub struct TappedHole {
     pub xy: [f64; 2],
     /// Declared radius, mm.
     pub radius: f64,
+    /// Major radius of the tap, mm: a wider wall is not threaded.
+    pub thread_radius: f64,
     pub entry_z: f64,
     pub floor_z: f64,
 }
@@ -57,30 +60,54 @@ fn is_wall(f: &Triangle) -> bool {
 
 impl TappedHole {
     fn readable(&self) -> bool {
-        [self.xy[0], self.xy[1], self.radius, self.entry_z, self.floor_z].iter().all(|v| v.is_finite()) && self.radius > 0.0
+        let read = [self.xy[0], self.xy[1], self.radius, self.thread_radius, self.entry_z, self.floor_z];
+        read.iter().all(|v| v.is_finite()) && self.radius > 0.0
     }
 
     /// The hole's own wall on the model (module doc); the declared radius
-    /// where the model draws no wall in the hole's span.
+    /// where the model draws no wall that the thread can meet in the hole's
+    /// span.
     fn own_wall<'a>(&self, facets: impl Iterator<Item = &'a Triangle>) -> Stand {
-        let (mut stated, mut narrowest): (Option<Stand>, Option<Stand>) = (None, None);
-        let least = |into: &mut Option<Stand>, s: Stand| {
-            let o = into.unwrap_or(s);
-            *into = Some(Stand { vertex: o.vertex.min(s.vertex), point: o.point.min(s.point) });
+        let from_axis = |p: &[f64; 3]| (p[0] - self.xy[0]).hypot(p[1] - self.xy[1]);
+        let walls: Vec<_> = facets
+            .filter(|f| is_wall(f))
+            .map(corners)
+            .filter(|t| {
+                let (lo, hi) = t.iter().fold((f64::INFINITY, f64::NEG_INFINITY), |(l, h), p| (l.min(p[2]), h.max(p[2])));
+                hi > self.floor_z + WALL_TOL && lo < self.entry_z - WALL_TOL
+            })
+            .collect();
+        let on = |t: &[[f64; 3]; 3], r: f64| t.iter().any(|p| (from_axis(p) - r).abs() <= WALL_TOL);
+        // The widest wall that the thread can meet, never the narrowest: of
+        // two holes the narrow one is the metal that must hold the post.
+        let reach = self.radius.max(self.thread_radius) + WALL_TOL;
+        let widest = |round: bool| {
+            walls
+                .iter()
+                .filter_map(|t| {
+                    let (lo, hi) = t.iter().map(from_axis).fold((f64::INFINITY, 0.0_f64), |(l, h), r| (l.min(r), h.max(r)));
+                    (lo <= reach && (!round || hi - lo <= WALL_TOL)).then_some(lo)
+                })
+                .reduce(f64::max)
         };
-        for f in facets.filter(|f| is_wall(f)) {
-            let t = corners(f);
-            let (lo, hi) = t.iter().fold((f64::INFINITY, f64::NEG_INFINITY), |(l, h), p| (l.min(p[2]), h.max(p[2])));
-            if hi <= self.floor_z + WALL_TOL || lo >= self.entry_z - WALL_TOL {
-                continue;
-            }
-            let s = stand(&t, self.xy);
-            if t.iter().any(|p| ((p[0] - self.xy[0]).hypot(p[1] - self.xy[1]) - self.radius).abs() <= WALL_TOL) {
-                least(&mut stated, s);
-            }
-            least(&mut narrowest, s);
-        }
-        stated.or(narrowest).unwrap_or(Stand { vertex: self.radius, point: self.radius })
+        let own = if walls.iter().any(|t| on(t, self.radius)) {
+            Some(self.radius)
+        } else {
+            // A facet of a cross bore has corners at many radii: a round
+            // wall goes first.
+            widest(true).or_else(|| widest(false))
+        };
+        let least = |whole: bool| {
+            let r = own?;
+            walls
+                .iter()
+                .filter(|t| on(t, r) && (!whole || t.iter().all(|p| (from_axis(p) - r).abs() <= WALL_SAG)))
+                .map(|t| stand(t, self.xy))
+                .reduce(|o, s| Stand { vertex: o.vertex.min(s.vertex), point: o.point.min(s.point) })
+        };
+        // A steep cone from the own wall down to a smaller one has corners on
+        // the two: it is the own wall only where nothing else is.
+        least(true).or_else(|| least(false)).unwrap_or(Stand { vertex: self.radius, point: self.radius })
     }
 
     /// Whether `t` stands inside the wall `own`. The vertices decide for a
@@ -131,7 +158,7 @@ mod tests {
     }
 
     fn hole(radius: f64, floor_z: f64) -> TappedHole {
-        TappedHole { xy: [0.0, 0.0], radius, entry_z: 20.0, floor_z }
+        TappedHole { xy: [0.0, 0.0], radius, thread_radius: 4.0, entry_z: 20.0, floor_z }
     }
 
     fn inside(h: TappedHole, model: &[Triangle]) -> usize {
@@ -164,6 +191,57 @@ mod tests {
         // A stepped record names its narrow bore: the counterbore over it is wider.
         let stepped: Vec<_> = ring(5.0, 96, 12.0, 20.0).into_iter().chain(ring(3.4, 96, 0.0, 12.0)).collect();
         assert_eq!(inside(hole(3.4, 0.0), &stepped), 0);
+    }
+
+    #[test]
+    fn the_smaller_of_two_holes_is_never_the_tapped_wall() {
+        // A record at the nominal radius, or under the two walls, whose span
+        // has the two walls: the smaller one is not the thread's.
+        for (own, other, radius) in [(3.4, 3.35, 4.0), (3.8, 3.35, 4.0), (3.5, 3.45, 3.4), (3.4, 3.35, 4.3)] {
+            let model: Vec<_> = ring(own, 96, 12.0, 20.0).into_iter().chain(ring(other, 96, -2.0, 12.0)).collect();
+            for floor in [4.0, -2.0] {
+                assert_eq!(inside(hole(radius, floor), &model), 192, "{own} over {other}, record {radius} to {floor}");
+            }
+        }
+        // A counterbore wider than the thread is not threaded: the hole
+        // under it is the tapped one.
+        let under: Vec<_> = ring(4.5, 96, 12.0, 20.0).into_iter().chain(ring(3.4, 96, 0.0, 12.0)).collect();
+        assert_eq!(inside(hole(4.0, 0.0), &under), 0);
+    }
+
+    #[test]
+    fn a_cross_bore_or_a_steep_cone_does_not_move_the_wall() {
+        // A facet of a cross bore: its nearest corner is at 3.7, wider than
+        // the 3.4 mm wall and not round about this axis.
+        let cross = Triangle::new(Point3::new(3.7, 0.0, 8.0), Point3::new(9.0, 0.0, 8.0), Point3::new(9.0, 0.5, 14.0));
+        let crossed: Vec<_> = ring(3.4, 96, 0.0, 20.0).into_iter().chain([cross]).collect();
+        assert_eq!(inside(hole(4.0, 0.0), &crossed), 0);
+        // 4.0 mm, a cone of 0.5 mm over 6 mm (a lean under WALL_NZ), 3.5 mm.
+        let at = |k: usize, r: f64, z: f64| {
+            let a = k as f64 * std::f64::consts::TAU / 96.0;
+            Point3::new(r * a.cos(), r * a.sin(), z)
+        };
+        let cone = (0..96).flat_map(|k| {
+            [
+                Triangle::new(at(k, 3.5, 6.0), at(k, 4.0, 12.0), at(k + 1, 4.0, 12.0)),
+                Triangle::new(at(k, 3.5, 6.0), at(k + 1, 4.0, 12.0), at(k + 1, 3.5, 6.0)),
+            ]
+        });
+        let coned: Vec<_> = ring(4.0, 96, 12.0, 20.0).into_iter().chain(cone).chain(ring(3.5, 96, -2.0, 6.0)).collect();
+        assert_eq!(inside(hole(4.0, -2.0), &coned), 384, "the cone and the hole under it");
+    }
+
+    #[test]
+    fn a_thread_that_the_model_draws_is_refused_at_a_nominal_record_only() {
+        // The limit of the decision file: roots at 4.0, crests at 3.325.
+        let drawn: Vec<_> = (0..16)
+            .flat_map(|k| {
+                let z = f64::from(k) * 1.25;
+                ring(4.0, 96, z, z + 0.2).into_iter().chain(ring(3.325, 96, z + 0.6, z + 0.9))
+            })
+            .collect();
+        assert_eq!(inside(hole(4.0, 0.0), &drawn), 16 * 192);
+        assert_eq!(inside(hole(3.325, 0.0), &drawn), 0);
     }
 
     #[test]

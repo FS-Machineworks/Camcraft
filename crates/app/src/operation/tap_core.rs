@@ -127,7 +127,13 @@ pub(super) fn keep_past_own_wall(
     }
     let holes: Vec<TappedHole> = holes
         .iter()
-        .map(|h| TappedHole { xy: [h.xy.x, h.xy.y], radius: h.radius, entry_z: h.entry_z, floor_z: h.floor_z })
+        .map(|h| TappedHole {
+            xy: [h.xy.x, h.xy.y],
+            radius: h.radius,
+            thread_radius: tool.diameter / 2.0,
+            entry_z: h.entry_z,
+            floor_z: h.floor_z,
+        })
         .collect();
     let inside: Vec<Triangle> = judged.iter().flat_map(|f| inside_the_tapped_wall(&holes, model, f)).collect();
     if inside.is_empty() {

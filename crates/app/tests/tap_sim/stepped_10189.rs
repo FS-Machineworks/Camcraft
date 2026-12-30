@@ -159,6 +159,16 @@ fn a_tap_into_a_smaller_lower_hole_of_a_drilled_stock_is_refused() {
 }
 
 #[test]
+fn a_record_at_the_nominal_radius_does_not_take_the_smaller_hole_as_its_wall() {
+    // No wall stands on the declared 4.0 mm, and the record's floor is under
+    // the step: the wider of the two walls is the tapped one.
+    for (up, floor) in [(6.8, 4.0), (6.8, -2.0), (7.6, 4.0)] {
+        let what = format!("{up} over 6.7, record 4.0 to z {floor}");
+        refused(&what, &job(stepped(up, 6.7, -2.0), Some((6.65, 1.0)), 4.0, floor, 4.0));
+    }
+}
+
+#[test]
 fn a_part_with_a_smaller_lower_hole_added_after_the_tap_is_refused_at_the_post() {
     let why = part_added_later(stepped(8.0, 7.0, -2.0)).expect("the live check refuses");
     assert!(why.contains("Op1 now cuts part 'block'") && why.contains("cuts past the finish surface"), "{why}");
@@ -176,6 +186,10 @@ fn a_tap_in_the_narrow_bore_of_a_counterbored_hole_posts() {
     // counterbore is the hole that is tapped, over its whole length.
     let whole = job(stepped(9.0, 6.8, -2.0), None, 3.4, -2.0, 4.0);
     posts("9.0 over 6.8, the 6.8 tapped", &whole);
+    // The same with a record at the nominal radius: the counterbore is wider
+    // than the thread, so it is not the tapped wall.
+    let nominal = job(stepped(9.0, 6.8, -2.0), None, 4.0, -2.0, 4.0);
+    posts("9.0 over 6.8, the 6.8 declared as 8.0", &nominal);
 }
 
 #[test]

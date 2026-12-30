@@ -6,9 +6,15 @@ nearer to the axis than the wall of the tapped hole
 (`verify::inside_the_tapped_wall`). A gouge there stays, and it holds the post.
 
 - The wall of the hole is read from the model. It is the wall on the declared
-  radius. If no wall stands there, it is the narrowest wall between the entry
-  and the floor of the hole. If the model has no wall there, it is the declared
-  radius.
+  radius. If no wall stands there, it is the widest wall between the entry and
+  the floor of the hole that the thread can meet (not wider than the declared
+  radius or the major radius of the tap). A round wall goes before a facet with
+  corners at different radii (a cross bore). If the model has no such wall, it
+  is the declared radius.
+- A steep cone between the own wall and a smaller hole is not the own wall.
+- The stamp of each tap in a tapping cycle has a salt. A tap path that was
+  saved before this change reads Stale one time. It cannot post before it is
+  generated again.
 - The tolerance is 0.01 mm. A round wall is compared by its vertices, so the
   count of its sides does not matter. A flat is compared by its nearest point.
 - The rule reads a smaller hole over the tapped hole in the same way.
@@ -24,6 +30,9 @@ each side, and the program posted.
 - *Compare with the declared radius only.* A hole can be declared at the
   nominal size of its thread while the model has the tap-drill size. That job
   is right, and this rule would refuse it.
+- *Take the narrowest wall in the span* (the first form of this change). With a
+  record at the nominal radius and a floor under the step, the smaller lower
+  hole was then the own wall, and the job posted (review 1 of PR #10216).
 - *Refuse each wall below the floor of the record.* A record can be shorter
   than its wall. A lower hole of the same size would then be refused too.
 - *Use `ThreadBore` of the thread mill.* Its band for a wall is 0.1 mm, and the
@@ -33,6 +42,13 @@ each side, and the program posted.
 
 **Limit.** A lower hole of the same size or wider on the same axis is not
 refused: the record does not say if the user wants the thread there.
+
+Two right jobs are refused, both only with a record at the nominal radius. The
+refusal is visible, and a record at the tap-drill radius posts.
+
+- The model draws the thread: the roots are the wall on the declared radius,
+  and the crests stand inside it.
+- A counterbore is wider than the tap-drill hole and not wider than the thread.
 
 **Cost to change.** One function in `camcraft-sim` and two calls in
 `camcraft-app`. No file format changes.
