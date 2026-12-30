@@ -149,6 +149,18 @@ pub fn beside(m: Option<WorkMaterial>) -> Doc {
     d
 }
 
+/// A mill, then marks on the table in a sheet of `m`, and the profile there. The first and the last say steel.
+pub fn marks_after_a_mill(m: Option<WorkMaterial>) -> Doc {
+    let mut d = sheets(6.0, &[(140.0, STEEL), (140.0, m), (140.0, STEEL)]);
+    for setup in [2, 3] {
+        mounted(&mut d, setup, "Tormach 1300PL");
+    }
+    d.face_to(1, Some(5.7));
+    torch(&mut d, 2, true);
+    torch(&mut d, 3, false);
+    d
+}
+
 /// Marks and a profile on the table, and a mill in Setup3.
 pub fn mill_beside(m: Option<WorkMaterial>) -> Doc {
     let mut d = sheets(5.0, &[(140.0, STEEL), (130.0, m), (140.0, m)]);
@@ -174,6 +186,40 @@ pub fn turned_between(m: Option<WorkMaterial>) -> Doc {
         mounted(&mut d, setup, "Tormach 770M");
     }
     faced(d, &[1, 2, 3, 4])
+}
+
+/// Setup1 is empty, the cut of Setup2 is at the other copies, and the one step of the program is on a second mill. The
+/// simulation reads the block of Setup1 for Setup2.
+pub fn first_block(m: Option<WorkMaterial>) -> Doc {
+    let mut d = Doc::blocks(&[STEEL, m, m]);
+    d.part();
+    d.turned(3);
+    d.own(3);
+    mounted(&mut d, 3, "Tormach 770M");
+    let mut d = faced(d, &[2, 3]);
+    d.beside(2);
+    d
+}
+
+/// The first mill cuts at the other copies only, a second mill has its own metal, and the first mill cuts after it.
+pub fn beside_and_back(m: Option<WorkMaterial>) -> Doc {
+    let mut d = Doc::blocks(&[STEEL, m, m]);
+    d.own(2);
+    mounted(&mut d, 2, "Tormach 770M");
+    let mut d = faced(d, &[1, 2, 3]);
+    d.beside(1);
+    d
+}
+
+/// Another metal on a second mill, and an empty setup back on the first one after it: no cut meets two metals.
+fn empty_at_the_end() -> Doc {
+    let mut d = Doc::blocks(&[BRASS, BRASS, STEEL, BRASS]);
+    d.part();
+    d.takes(2);
+    d.own(3);
+    mounted(&mut d, 3, "Tormach 770M");
+    d.turned(4);
+    faced(d, &[1, 3])
 }
 
 /// Steel in each setup, the own stock of Setup2 picked, and `on` on another mill.
@@ -208,12 +254,15 @@ fn rows() -> Vec<(&'static str, Doc, &'static str, &'static str)> {
     };
     vec![
         // Two materials on one piece.
-        ("marks, empty, profile", marked(BRASS), "1 files", "1 files"),
-        ("mill, table, mill", table_between(STEEL, BRASS, BRASS), "2 files", "2 files"),
-        ("mill, second mill, mill", mill_between(BRASS), "2 files", "2 files"),
-        ("the only cut beside", beside(BRASS), "1 files", "1 files"),
-        ("marks, profile, a mill", mill_beside(BRASS), "2 files", "2 files"),
-        ("turned on a second mill", turned_between(BRASS), "2 files", "2 files"),
+        ("marks, empty, profile", marked(BRASS), "1 files", TWO),
+        ("mill, table, mill", table_between(STEEL, BRASS, BRASS), "2 files", TWO),
+        ("mill, second mill, mill", mill_between(BRASS), "2 files", TWO),
+        ("the only cut beside", beside(BRASS), "1 files", TWO),
+        ("marks, profile, a mill", mill_beside(BRASS), "2 files", TWO),
+        ("turned on a second mill", turned_between(BRASS), "2 files", TWO),
+        ("an empty first setup", first_block(BRASS), "2 files", TWO),
+        ("a cut beside, and back on the first mill", beside_and_back(BRASS), "2 files", TWO),
+        ("marks and a profile after a mill", marks_after_a_mill(BRASS), "2 files", TWO),
         // The same with one material.
         ("marks, empty, profile, one material", marked(STEEL), "1 files", "1 files"),
         ("mill, table, mill, one material", table_between(STEEL, STEEL, STEEL), "2 files", "2 files"),
@@ -221,6 +270,10 @@ fn rows() -> Vec<(&'static str, Doc, &'static str, &'static str)> {
         ("the only cut beside, one material", beside(STEEL), "1 files", "1 files"),
         ("marks, profile, a mill, one material", mill_beside(STEEL), "2 files", "2 files"),
         ("turned on a second mill, one material", turned_between(STEEL), "2 files", "2 files"),
+        ("an empty first setup, one material", first_block(STEEL), "2 files", "2 files"),
+        ("a cut beside, and back, one material", beside_and_back(STEEL), "2 files", "2 files"),
+        ("marks and a profile after a mill, one material", marks_after_a_mill(STEEL), "2 files", "2 files"),
+        ("an empty setup at the end", empty_at_the_end(), "2 files", "2 files"),
         // Held on `main`.
         ("two cuts in one hold", faced(Doc::blocks(&[STEEL, BRASS]), &[1, 2]), TWO, TWO),
         ("past an empty own block", past(), TWO, TWO),

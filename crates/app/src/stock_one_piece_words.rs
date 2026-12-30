@@ -28,7 +28,7 @@ fn stated(material: WorkMaterial, of_document: bool) -> String {
 
 impl Piece {
     /// "Setup1 says Mild steel, Setup2 and Setup3 say Brass (document)"
-    fn says(&self) -> String {
+    fn stated(&self) -> String {
         let mut groups: Vec<(WorkMaterial, bool, Vec<&Said>)> = Vec::new();
         for said in self.stating() {
             let Some(m) = said.material else { continue };
@@ -47,14 +47,14 @@ impl Piece {
     pub fn title(&self) -> String {
         if !self.is_held() {
             let silent = self.silent();
-            return format!("{} {} no material. {} for the same piece", list(&silent), verb(&silent, "states", "state"), self.says());
+            return format!("{} {} no material. {} for the same piece", list(&silent), verb(&silent, "states", "state"), self.stated());
         }
         let many = match self.materials().len() {
             2 => "two".to_owned(),
             3 => "three".to_owned(),
             n => n.to_string(),
         };
-        format!("One piece, {many} materials: {}", self.says())
+        format!("One piece, {many} materials: {}", self.stated())
     }
 
     /// "Setup2 cuts what Setup1 leaves behind", or
@@ -108,7 +108,7 @@ impl Piece {
     /// has no such line, so it names the other material first.
     #[must_use]
     pub fn pick_line(&self, setup: &str) -> Option<String> {
-        let other = if self.is_held() { String::new() } else { format!("{} for the same piece. ", self.says()) };
+        let other = if self.is_held() { String::new() } else { format!("{} for the same piece. ", self.stated()) };
         self.can_pick(setup).then(|| format!("{other}If it is another piece, click \"Its own stock\"."))
     }
 
@@ -122,6 +122,9 @@ impl Piece {
     #[must_use]
     pub fn way(&self, material: WorkMaterial) -> String {
         let m = material.label();
+        if let Some(all) = self.all_for(material) {
+            return format!("state {m} on the stock of {all}");
+        }
         let (bare, on): (Vec<&Said>, Vec<&Said>) = self.to_change(material).into_iter().partition(|s| s.block.is_none());
         let state = format!("state {m} on the stock of {}", list(&on));
         let give = format!("give {} a stock and state {m} there", list(&bare));

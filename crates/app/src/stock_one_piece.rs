@@ -16,7 +16,8 @@
 //! body comes in past each setup between them, also past an empty one whose own stock was picked. Only a
 //! setup whose own stock somebody picked is another piece. Before the first cut of the program no body
 //! comes in, and a setup in the same hold starts on its own block. One walk over the setups and one over
-//! the operations read it.
+//! the operations read it. Where the simulation leaves a cut out, or gives no body past a change of machine,
+//! there is more than one answer, and each of them holds (#9946, `stock_one_piece_metal`).
 //!
 //! On a piece with such a setup two blocks can be the one in the vise: the first one, and the one that
 //! the pages name for a later setup. A cut is compared with both, so each hold of the piece that the
@@ -34,6 +35,11 @@ use crate::{model, setup, setup_stock_copy, stock_material, stock_proposal};
 
 #[path = "stock_one_piece_words.rs"]
 mod words;
+#[path = "stock_one_piece_metal.rs"]
+mod metal;
+#[path = "stock_one_piece_rows.rs"]
+mod rows;
+use rows::rows;
 pub use words::list;
 use words::verb;
 
@@ -59,6 +65,9 @@ pub struct Said {
     /// The setup that the metal in it is of, where a setup before it has a cut and nobody picked its own
     /// stock: the one with the last cut, or the one whose new block came in after that cut.
     metal_of: Option<String>,
+    /// At the first setup of a piece: the materials that need more stocks than the ones of the piece, or the
+    /// post is held for another one, and those setups.
+    needs: Vec<(WorkMaterial, String)>,
     /// Somebody picked its source. The first setup of the program has none to pick.
     picked: bool,
     /// It is held in another way than the setup before it, so an own stock is a new block there.
@@ -101,8 +110,7 @@ pub fn pieces(world: &World) -> Vec<Piece> {
             let (shape, at) = (model::stock_def_of(world, &e), model::transform_of(world, &e));
             (e, format!("{shape:?} {at:?} {} {}", model::rev_of(world, &e), stock_proposal::is_proposed(world, &e)))
         });
-        let cut = last_cut.filter(|_| setup_stock::stored(world, name) != Some(StockSource::Own));
-        let metal_of = cut.map(|cut| names[route::new_block_on_the_way(world, &names, cut, i).unwrap_or(cut)].clone());
+        let metal_of = last_cut.and_then(|cut| metal_in(world, &names, cut, i));
         last_cut = if cuts.is_empty() { last_cut } else { Some(i) };
         all.push(Said {
             setup: name.clone(),
@@ -114,16 +122,25 @@ pub fn pieces(world: &World) -> Vec<Piece> {
             shared_with: None,
             starts: before.is_none_or(|b| setup_stock::between(world, b, name) == StockSource::Own),
             metal_of,
+            needs: Vec::new(),
             picked: before.is_none() || setup_stock::stored(world, name).is_some(),
             turned: before.is_some_and(|b| !setup_stock::same_hold(world, b, name)),
             cuts,
         });
     }
-    let of = roots(&all);
-    for i in 0..all.len() {
-        all[i].shared_with = (0..all.len()).find(|j| of[*j] != of[i] && stocks[*j] == stocks[i]).map(|j| names[j].clone());
+    let more = metal::others(world, &all);
+    let mut out = rows(&all, &more);
+    if !more.is_empty() {
+        let needs: Vec<_> = out.iter().map(|p| p.materials().into_iter().filter_map(|m| Some((m, p.needs(m, &all, &more, &out)?))).collect()).collect();
+        out.iter_mut().zip(needs).for_each(|(p, needs)| p.0[0].needs = needs);
     }
-    split(&all).into_iter().map(Piece).filter(|p| p.is_held() || !p.silent().is_empty()).collect()
+    out
+}
+
+/// The setup that the metal in `names[i]` is of, where `names[cut]` cut last. `None`: somebody picked its own stock.
+fn metal_in(world: &World, names: &[String], cut: usize, i: usize) -> Option<String> {
+    let taken = setup_stock::stored(world, &names[i]) != Some(StockSource::Own);
+    taken.then(|| names[route::new_block_on_the_way(world, names, cut, i).unwrap_or(cut)].clone())
 }
 
 /// The setup that the block of each one is of, by its place in `said`. The first one is always its own.
@@ -304,6 +321,9 @@ impl Piece {
     /// a stock that a setup beside the piece has too would change that one. `None`: one can.
     #[must_use]
     pub fn why_not(&self, material: WorkMaterial) -> Option<String> {
+        if let Some(all) = self.all_for(material) {
+            return Some(format!("{} needs the stock of {all}", material.label()));
+        }
         let change = self.to_change(material);
         let bare: Vec<&Said> = change.iter().copied().filter(|s| s.block.is_none()).collect();
         if !bare.is_empty() {
@@ -311,6 +331,11 @@ impl Piece {
         }
         let (setup, other) = change.into_iter().find_map(|s| Some((&s.setup, s.shared_with.as_ref()?)))?;
         Some(format!("the stock of {setup} is the one of {other} too, which works on another piece"))
+    }
+
+    /// The setups that all need `material` before the post goes, where the piece alone is not enough.
+    fn all_for(&self, material: WorkMaterial) -> Option<&str> {
+        self.0.first()?.needs.iter().find(|(m, _)| *m == material).map(|(_, all)| all.as_str())
     }
 
     /// The first setup that needs a stock of its own before an answer can give it a material.
