@@ -17,13 +17,14 @@
 //!   vise has the same rule as an upright one.
 //! - **An imported shape has no sizes** (#9966): the box round its real shape is read. Where
 //!   that box meets another fixture, a setup that the old sizes hold stays held (`by_a_box`):
-//!   a soft jaw is also read where it stands on the machine, and not only as it is drawn. The
-//!   box can hold a job that is right. In each other setup the post says that nothing checked
-//!   the two ([`unread`]).
+//!   a soft jaw is also read where it stands on the machine, and not only as it is drawn. It
+//!   stays held too where any two fixtures of the setup stand in each other. The box can hold a
+//!   job that is right. In each other setup the post says that nothing checked the two
+//!   ([`unread`]).
 //! - **It takes away its own sizes only**: a piece and a soft jaw that have theirs are read
 //!   against each other, also in a vise with an imported shape ([`in_a_soft_jaw`]).
 //! - **Not read here**, where no old size holds the setup: the jaws of a mod vise (#9966, #9984),
-//!   and a block in another block or in a plain fixture.
+//!   a block in another block or in a plain fixture, and two other fixtures in each other.
 //!
 //! Provenance: our own geometry over `seat_check_jaw`.
 
@@ -259,8 +260,8 @@ fn answers_for(drawn: &[Drawn], v: &Drawn, j: &Drawn) -> bool {
 }
 
 /// How deep the block or the bar `b` stands in the soft jaw `j`, mm, from the face of the jaw
-/// or the wall of its nest, or from its back where that is nearer; `None` for a touch. Only the sizes of the two are read, in the
-/// frame of the jaw.
+/// or the wall of its nest, or from its back where that is nearer; `None` for a touch. Only the
+/// sizes of the two are read, in the frame of the jaw.
 fn depth_in(b: &Drawn, j: &Drawn) -> Option<f64> {
     let Some(Accessory::Block { length, width, height }) = b.def.accessory else { return None };
     let Some(Accessory::SoftJaw { width: wide, height: tall, thickness, .. }) = j.def.accessory else { return None };

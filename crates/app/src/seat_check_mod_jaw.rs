@@ -124,7 +124,7 @@ fn way_out(steel: &Solid, jaw: &[Solid], up: Point3) -> f64 {
 
 /// The steel of jaw `j` at `at`: its body, its insert, and what goes through the
 /// two. Without the last one, steel on the seam is in each of them by a half.
-fn steel_of(j: &JawParams, at: &Location) -> [Solid; 3] {
+pub(super) fn steel_of(j: &JawParams, at: &Location) -> [Solid; 3] {
     let (x, face) = (j.centre_x(), j.face_y());
     let front = face - j.jaw_thickness;
     let rear = front - j.body_length;

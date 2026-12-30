@@ -61,13 +61,19 @@ impl Job {
     }
 }
 
-/// [`two_vises`] with the jaws of the empty vise at Y42 and Y-42, and a soft jaw drawn from Y27
-/// to Y47: 5 mm in the jaw. On the machine its face is at Y22.
-fn too_deep(width: f64) -> (Job, String) {
+/// [`two_vises`] with the jaws of the empty vise at Y42 and Y-42.
+fn empty_beside() -> Job {
     let mut j = Job::new([130.0, 44.0, 15.0], spot(0.0, 0.0, 8.0, 0.0));
     j.vise(&sized(CENTRED, 44.0), Location::default());
     j.block([40.0, 40.0, 8.0], Location::default());
     j.empty = j.vise(&sized(CENTRED, 84.0), spot(128.5, 0.0, 0.0, 0.0));
+    j
+}
+
+/// [`empty_beside`] with a soft jaw drawn from Y27 to Y47: 5 mm in the jaw. On the machine its
+/// face is at Y22.
+fn too_deep(width: f64) -> (Job, String) {
+    let mut j = empty_beside();
     let jaw = j.insert(&soft(width), spot(128.5, 27.0, 0.0, 0.0));
     (j, jaw)
 }
@@ -211,4 +217,81 @@ fn two_imported_shapes_are_both_named() {
         "('{jaw}' and '{name}' have imported shapes, and the depth is that of the boxes round them: move the piece, or import the shape as it stands clear, or make the soft jaw '{jaw}' by its sizes in CamCraft)"
     );
     j.still_held(&[&format!("the block '{name}' stands 3.000 mm in the soft jaw '{jaw}'"), &ways], "two shapes");
+}
+
+/// The setup of the pins below: the stop is held by its old sizes only, its real shape ends 1 mm
+/// before the jaw. With `old_hold` false there is no stop, and nothing holds the setup.
+fn only_the_old_sizes(old_hold: bool) -> Job {
+    let mut j = two_vises(false);
+    if old_hold {
+        let name = stop(&mut j, 1.0, 11.0, 0.0);
+        j.import_over(&name, stop_shape(-10.0, -1.0));
+    }
+    j
+}
+
+/// Two fixtures of known sizes in each other cannot be set up. A mod vise jaw, or a plain fixture,
+/// comes from behind into the back of the empty vise. `main` holds the job by the old sizes of the
+/// stop, so it stays held; with the jaw against the vise, or beside it, it posts.
+#[test]
+fn two_fixtures_in_each_other_keep_the_hold() {
+    let back = -22.0 - sized(CENTRED, 44.0).jaw_body_depth;
+    for in_mod_jaw in [true, false] {
+        for (deep, held) in [(5.0, true), (0.5, true), (0.01, false), (0.0, false), (-10.0, false)] {
+            let case = format!("a mod vise jaw {in_mod_jaw}, {deep} in the vise");
+            let mut j = only_the_old_sizes(true);
+            let y = back + deep;
+            let other = if in_mod_jaw { j.mod_jaw(128.5, y) } else { j.plain([110.0, y - 30.0, 0.0], [147.0, y, 20.0]) };
+            if held {
+                let who = if in_mod_jaw { format!("the mod vise jaw '{other}'") } else { format!("the box round the fixture '{other}'") };
+                j.still_held(&[&format!("{who} stands {deep:.3} mm in the vise '{}'", j.empty)], &case);
+                assert_eq!(j.holds()[0].refusal.as_deref(), Some("move the two fixtures apart"), "{case}");
+            } else {
+                j.silent(&case);
+                j.posts(AWAY, &case);
+            }
+        }
+    }
+}
+
+/// It keeps a hold and makes none: with no old sizes in the jaw, the mod vise jaw 5 mm in the
+/// vise posts, as on `main`.
+#[test]
+fn two_fixtures_in_each_other_make_no_new_hold() {
+    let mut j = only_the_old_sizes(false);
+    j.mod_jaw(128.5, -17.0 - sized(CENTRED, 44.0).jaw_body_depth);
+    j.posts(AWAY, "nothing was held");
+}
+
+/// A soft jaw that is drawn in the jaw of its vise is no overlap: it stands against that jaw. One
+/// that goes 4 mm down into the bed is, also with an imported shape, and so are two soft jaws in
+/// each other.
+#[test]
+fn a_soft_jaw_in_other_steel_keeps_the_hold() {
+    for (y, z, imported, two, held) in [
+        (27.0, 0.0, false, false, None),
+        (27.0, 0.0, true, false, None),
+        (22.0, -4.0, false, false, Some("4.000 mm in the vise '")),
+        (22.0, -4.0, true, false, Some("4.000 mm in the vise '")),
+        (27.0, 0.0, false, true, Some("mm in the soft jaw '")),
+    ] {
+        let case = format!("a soft jaw at Y{y}, Z{z}, imported {imported}, a second one {two}");
+        let mut j = empty_beside();
+        let jaw = j.insert(&soft(125.0), spot(128.5, y, z, 0.0));
+        if imported {
+            let mut shape = solid([-62.5, 0.0, 0.0], [62.5, 20.0, 20.0]);
+            shape.extend(solid([-1.0, 5.0, 5.0], [1.0, 6.0, 6.0]));
+            j.import_over(&jaw, shape);
+        }
+        if two {
+            j.insert(&soft(60.0), spot(140.0, 12.0, 0.0, 0.0));
+        }
+        // By its old sizes 11 mm in the soft jaw, and its real shape is far from each fixture.
+        let name = j.block([20.0, 20.0, 20.0], spot(75.5, 23.0, 0.0, 0.0));
+        j.import_over(&name, stop_shape(-10.0, -9.0));
+        match held {
+            Some(words) => j.still_held(&["the soft jaw '", words], &case),
+            None => j.posts(AWAY, &case),
+        }
+    }
 }
