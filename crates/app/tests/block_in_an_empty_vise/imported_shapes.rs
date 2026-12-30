@@ -11,18 +11,18 @@ use camcraft_app::geometry::{Mesh, Triangle};
 use camcraft_app::project;
 
 /// The stop of [`stop`] from `y0` to `y1` in its own frame, in place of -10 to 10.
-fn stop_shape(y0: f64, y1: f64) -> Vec<Triangle> {
+pub(super) fn stop_shape(y0: f64, y1: f64) -> Vec<Triangle> {
     cuboid(Point3::new(-10.0, y0, 0.0), Point3::new(10.0, y1, 20.0))
 }
 
 impl Job {
-    fn import_over(&mut self, name: &str, shape: Vec<Triangle>) {
+    pub(super) fn import_over(&mut self, name: &str, shape: Vec<Triangle>) {
         let cmd = UpdateModel::new(&self.world, name, Mesh::from_facets(shape)).expect("shape");
         self.h.execute(&self.world, cmd);
     }
 
     /// No hold. One warning, on `block`, that names the empty vise and the one with the shape.
-    fn said(&self, block: &str, shape: &str, case: &str) {
+    pub(super) fn said(&self, block: &str, shape: &str, case: &str) {
         let all = seat_check::findings(&self.world);
         let words = format!("it stands at the vise '{}', and '{shape}' has an imported shape", self.empty);
         let said: Vec<&Finding> = all.iter().filter(|f| f.what.contains("imported shape")).collect();
@@ -32,14 +32,14 @@ impl Job {
     }
 
     /// No hold, and no word of a shape.
-    fn silent(&self, case: &str) {
+    pub(super) fn silent(&self, case: &str) {
         let all = seat_check::findings(&self.world);
         assert!(!all.iter().any(|f| f.level == Level::Hold || f.what.contains("imported shape")), "{case}: {all:?}");
     }
 }
 
 /// The mesh of the empty vise of [`two_vises`] with one more piece in it.
-fn other_vise(soft: bool) -> Vec<Triangle> {
+pub(super) fn other_vise(soft: bool) -> Vec<Triangle> {
     let mut t = sized(CENTRED, if soft { 84.0 } else { 44.0 }).mesh().expect("vise");
     t.extend(cuboid(Point3::new(-1.0, -1.0, 1.0), Point3::new(1.0, 1.0, 2.0)));
     t
@@ -92,6 +92,27 @@ fn a_shape_imported_over_a_soft_jaw_is_said_and_the_other_steel_still_holds() {
     // Through the soft jaw into the jaw of the vise, which has its own shape: Y42 is its face.
     let (j, name, _) = job(37.0);
     j.held(&name, 5.0, "a jaw", "the jaw behind the cut soft jaw");
+}
+
+/// One of two soft jaws has another shape. The other one has its sizes, and a stop in it is held.
+#[test]
+fn a_soft_jaw_beside_an_imported_one_still_holds() {
+    let soft = Accessory::SoftJaw { width: 125.0, height: 20.0, thickness: 20.0, spec: JawSpec::default() };
+    for side in [1.0, -1.0] {
+        let mut j = Job::new([130.0, 44.0, 15.0], spot(0.0, 0.0, 8.0, 0.0));
+        j.vise(&sized(CENTRED, 44.0), Location::default());
+        j.block([40.0, 40.0, 8.0], Location::default());
+        j.empty = j.vise(&sized(CENTRED, 84.0), spot(128.5, 0.0, 0.0, 0.0));
+        let cut = j.insert(&soft, spot(128.5, 22.0, 0.0, 0.0));
+        let known = j.insert(&soft, spot(128.5, -22.0, 0.0, 180.0));
+        j.import_over(&cut, cuboid(Point3::new(-62.5, 1.0, 0.0), Point3::new(62.5, 20.0, 20.0)));
+        let name = stop(&mut j, side, 11.0, 0.0);
+        if side > 0.0 {
+            j.said(&name, &cut, "in the one with the shape");
+        } else {
+            j.does_not_post(&name, 11.0, &format!("the soft jaw '{known}'"), (NEAR.0, -NEAR.1), "in the known one");
+        }
+    }
 }
 
 /// A tilted vise reads the shape in its own frame, and a block with its own shape beside an

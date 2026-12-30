@@ -6,7 +6,7 @@
 use super::*;
 
 use camcraft_app::accessory::mesh::cuboid;
-use camcraft_app::commands::{DeleteEntity, ImportModel, SetStockSourceOnly, UpdateModel};
+use camcraft_app::commands::{DeleteEntity, ImportModel, SeatFixture, SetStockSourceOnly, UpdateModel};
 use camcraft_app::geometry::{Mesh, Triangle};
 use camcraft_app::schema::STOCK_NAME;
 
@@ -40,6 +40,44 @@ fn a_stock_that_cannot_be_read_does_not_hide_the_block() {
     assert!(j.holds().is_empty(), "{:?}", j.holds());
     let program = j.post("Face1", "EM-0600-4FL", face(TALL - 1.0));
     assert!(program.is_ok(), "{program:?}");
+}
+
+/// A seat that waits for a toolpath of the setup before does not hide the block.
+#[test]
+fn a_seat_that_waits_does_not_hide_the_block() {
+    let mut j = job(false, true, pair());
+    j.beside(-40.0);
+    j.h.execute(&j.world, ActivateSetup::new(&j.world, Some("Setup1")).expect("Setup1"));
+    let later = CreateOperation::new(&j.world, "Later", "EM-0600-4FL", SrcRef::Stock, face(TALL - 0.6)).expect("Later");
+    j.h.execute(&j.world, later);
+    let all = seat_check::findings(&j.world);
+    assert!(all.iter().any(|f| f.kind == "fixture_seat_waits"), "the row needs a seat that waits: {all:?}");
+    assert_eq!(j.holds().iter().filter(|f| f.kind == "fixture_in_a_jaw").count(), 1, "{all:?}");
+}
+
+/// A block under a stock of the setup, 0.5 mm too high, can be seated on it. In the two jaws it
+/// can too: the seat is the first hold on it, and the hold of the jaws stays.
+#[test]
+fn a_block_in_the_jaws_can_still_be_seated_on_the_stock() {
+    for (wide, in_jaws) in [(50.0, 0), (70.0, 2)] {
+        let mut j = plain();
+        let stock = StockShape::Box { dx: 60.0, dy: 60.0, dz: TALL };
+        j.h.execute(&j.world, SetStock::new(&j.world, stock, Location { pos: Point3::new(0.0, 0.0, 7.5), ..Location::default() }).expect("stock"));
+        let cmd = InsertAccessory::new(
+            &j.world,
+            &Accessory::Block { length: 40.0, width: wide, height: 8.0 },
+            j.setup,
+            AccessoryPlacement::At(Location::default()),
+        )
+        .expect("block");
+        let name = cmd.name().to_owned();
+        j.h.execute(&j.world, cmd);
+        let all = j.holds();
+        let on_it: Vec<&Finding> = all.iter().filter(|f| f.fixture == name).collect();
+        assert_eq!(on_it.iter().filter(|f| f.kind == "fixture_in_a_jaw").count(), in_jaws, "{wide}: {all:?}");
+        assert!(on_it.first().is_some_and(|f| f.seats()), "{wide}: the seat is the first: {all:?}");
+        assert!(SeatFixture::new(&j.world, &name).is_ok(), "{wide}: {:?}", SeatFixture::new(&j.world, &name).err());
+    }
 }
 
 #[test]
