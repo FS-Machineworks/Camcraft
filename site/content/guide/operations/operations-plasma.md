@@ -82,6 +82,11 @@ Without picks it cuts the model's through-silhouette. A closed contour is
 cut with the kerf on the scrap side; an open run is cut on its centre
 line, with no kerf side and no leads.
 
+**A DXF drawing with an open contour:** a closed chain with the side **Auto** is
+refused, with the place and the gap of the open contour. Close the gap in the
+drawing, or choose **Inside** or **Outside** for the chain. A centre mark or a bend
+line is an open contour too.
+
 | Tab | Setting | Default |
 |---|---|---|
 | Geometry | Kerf width | Torch: the torch's diameter |

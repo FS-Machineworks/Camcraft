@@ -158,7 +158,7 @@ pub(super) fn resolve_plan(
             return Err(GenError::Invalid(format!(
                 "{}: {}",
                 item.label,
-                why.replace(dxf_outline::SIDE_WAY_OUT, "repair the outline in the drawing, or set the Side of the operation to Inside or Outside")
+                why.replace(dxf_outline::SIDE_WAY_OUT, "Close the gap in the drawing, or set the Side of the operation to Inside or Outside")
                     .replace("set a per-chain side override", "correct the drawing or select unambiguous closed chains")
             )));
         };

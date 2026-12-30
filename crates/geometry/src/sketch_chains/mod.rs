@@ -16,29 +16,14 @@
 
 mod clearance;
 pub use clearance::ChainClearance;
-mod beside;
 mod connect;
-mod corner;
-mod cover;
-mod cover_marks;
 mod crossing;
 mod curve;
-mod dimension;
 mod faults;
-mod gate;
-mod go_round;
 mod identity;
 mod intersect;
-mod line;
-mod lost;
-mod marks;
 mod nesting;
-mod outline;
-mod reach;
-mod ring;
 mod sample;
-mod stroke;
-mod surround;
 mod types;
 
 use crate::drawing::LayeredEntity as LayeredPrimitive;
@@ -52,7 +37,6 @@ pub use sample::{
     SketchChainRef, chain_bounds, chain_length, dist_to_primitive, nearest_point_on_primitive,
     parse_chain_id_hex, primitive_length, sample_segments,
 };
-pub use surround::{Unsure, UnsureRoles, unsure_roles};
 pub use types::*;
 
 /// Pair tests one call may spend on joining, crossing search and nesting before it is refused.

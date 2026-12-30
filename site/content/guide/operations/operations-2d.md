@@ -63,6 +63,16 @@ Blue shows the operation travel; dashed orange shows approach and retract; gray 
 
 ## DXF profiles
 
+**Auto side needs a closed drawing.** The **Auto** side of a closed chain comes
+from the closed chains round it. It does not know a contour with a gap. Thus
+while a drawing has an open contour, Auto gives no side to its closed chains
+and the operation asks: it is refused with the layer, the two ends and the gap
+of the open contour. There are two ways out. Close the gap in the drawing, or
+choose **Inside** or **Outside** for the chain (for an open chain, **Left** or
+**Right**). A centre mark, a bend line, a dimension line and a cut line are open
+contours too. A job that has one and that was cut on Auto before now reads Stale
+and asks for the side. A side that you choose works as before.
+
 A DXF profile belongs to a setup's stock; it is not a solid model. See
 [Place a DXF profile](@/guide/set-up/setups.md#place-a-dxf-profile).
 A 2D operation can name the profile as its source. **2D Contour, 2D
@@ -1546,7 +1556,8 @@ are refused by name.
 On an upright setup with stock, a placed DXF profile or selected closed
 sketch chains can drive the operation without a part model. **Auto** reads
 nesting within each profile: outer loops are boss edges and holes are bore
-edges. **Inside** and **Outside** use the specified material side.
+edges. **Inside** and **Outside** use the specified material side. While the
+drawing has an open contour, Auto is refused: close the gap, or set the side.
 Every selected chain must be closed and retain a nonempty region on the
 0.000001 mm grid. An open or grid-collapsed chain refuses the entire
 selection by name rather than silently disappearing beside another chain.

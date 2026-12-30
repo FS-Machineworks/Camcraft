@@ -5,32 +5,6 @@ mod common;
 // #9556: the open chains and the lost geometry of a drawing, by place.
 #[path = "sketch_chains/faults.rs"]
 mod faults;
-// #9580: the closed chains inside a broken outline.
-#[path = "sketch_chains/surround.rs"]
-mod surround;
-// #9675: broken outlines with wide open corners, lost sides and circles on a side.
-#[path = "sketch_chains/surround_far.rs"]
-mod surround_far;
-// #9642: broken outlines that lost a whole piece.
-#[path = "sketch_chains/surround_lost.rs"]
-mod surround_lost;
-// #9675, #9642: the answer is the same for each form of a drawing.
-#[path = "sketch_chains/surround_forms.rs"]
-mod surround_forms;
-#[path = "sketch_chains/surround_same.rs"]
-mod surround_same;
-#[path = "sketch_chains/surround_same_good.rs"]
-mod surround_same_good;
-// #9675: sides of a broken outline that look like marks.
-#[path = "sketch_chains/surround_gate.rs"]
-mod surround_gate;
-#[path = "sketch_chains/surround_gate_good.rs"]
-mod surround_gate_good;
-// #9675: where the pieces of a broken outline touch.
-#[path = "sketch_chains/surround_corner.rs"]
-mod surround_corner;
-#[path = "sketch_chains/surround_corner_marks.rs"]
-mod surround_corner_marks;
 
 use camcraft_geometry::drawing::{Entity2D as Primitive, Unit, Units};
 use camcraft_geometry::geo2d::Point2;

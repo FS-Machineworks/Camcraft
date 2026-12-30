@@ -1,122 +1,143 @@
-//! #9675: a 2D Contour and a 2D Chamfer of a ring in three broken outlines that read as good
-//! ones: a window with wide open corners, a window that lost one side, and a plate that lost its
-//! fillets and has a circle on a side. The ring has no sure Auto side, so each cut refuses. The
-//! same drawings with the outline closed are cut on the right side.
-//! #9642: the same for a round plate and a rectangle that lost half of the outline.
+//! #9675, #9642: Auto gives a side only while each contour of the drawing is closed. A 2D Contour
+//! and a 2D Chamfer of a closed ring ask for the side in each drawing of the two issues and of the
+//! reviews of #9707, however much the open contour looks like marks, and however large the drawing
+//! is. The same outlines, closed, give the side that they gave before; a stated side is cut.
 //! Gate map: covers app::operation (dxf_outline, contour_sketch_pick, chamfer_sketch).
 //! Provenance: our own tests over our own made-up drawings.
 
 use super::broken_outline::{chamfer, cut, layer, refuses};
+use super::open_contours::{beside_a_large_sheet, broken, circle, drawing, eight_sides, good_with_lines, lines, met_corners, sides, Job};
 use super::*;
+use camcraft_app::cl::Toolpath;
 
-/// Lines on `layer`.
-fn lines(layer: &str, all: &[[f64; 4]]) -> String {
-    all.iter().map(|[x, y, u, v]| format!("0\nLINE\n8\n{layer}\n10\n{x}\n20\n{y}\n11\n{u}\n21\n{v}\n")).collect()
+const ASKS: [&str; 4] =
+    ["cannot determine inside vs outside automatically", "the drawing has a contour that is not closed", "Close the gap in the drawing, or", "Inside or Outside"];
+
+/// The largest radius at which the tool goes round the ring.
+fn radius(path: &Toolpath, [x, y, _]: [f64; 3]) -> f64 {
+    let arcs = path.moves.iter().filter(|m| m.kind == MoveKind::Feed && m.arc.is_some());
+    arcs.map(|m| (m.to.x - x).hypot(m.to.y - y)).fold(0.0, f64::max)
 }
 
-fn circle(layer: &str, [x, y, r]: [f64; 3]) -> String {
-    format!("0\nCIRCLE\n8\n{layer}\n10\n{x}\n20\n{y}\n40\n{r}\n")
+/// The contour stands the radius of its tool, 2 mm, beside the ring; the cone rides beside the edge.
+fn on_its_side(tag: &str, job: &Job, contour: bool, path: &Toolpath) {
+    let (at, r) = (radius(path, job.ring), job.ring[2]);
+    let right = match (contour, job.hole) {
+        (true, hole) => (at - r - if hole { -2.0 } else { 2.0 }).abs() < 0.02,
+        (false, hole) => (at > r) != hole && at > 0.0,
+    };
+    assert!(right, "{tag}: a ring of radius {r} is cut at radius {at}");
 }
 
-/// The four sides from (`x`, `y`) to (`u`, `v`), which stop `gap` before each corner.
-fn sides(layer: &str, [x, y, u, v]: [f64; 4], gap: f64) -> String {
-    let g = gap;
-    lines(layer, &[[x + g, y, u - g, y], [u, y + g, u, v - g], [u - g, v, x + g, v], [x, v - g, x, y + g]])
-}
-
-fn drawing(entities: &str) -> String {
-    format!("0\nSECTION\n2\nHEADER\n9\n$INSUNITS\n70\n4\n0\nENDSEC\n0\nSECTION\n2\nENTITIES\n{entities}0\nENDSEC\n0\nEOF\n")
-}
-
-const PLATE: [f64; 4] = [0.0, 0.0, 120.0, 90.0];
-
-/// A plate, a window with corners that are open by `gap`, and an island on the layer `ring`.
-fn open_corners(gap: f64) -> String {
-    drawing(&(sides("outer", PLATE, 0.0) + &sides("window", [20.0, 20.0, 100.0, 70.0], gap) + &circle("ring", [60.0, 45.0, 10.0])))
-}
-
-/// A plate, a window of three sides or of the first two, and an island.
-fn triangle(closed: bool) -> String {
-    let all = [[10.0, 10.0, 110.0, 10.0], [10.0, 10.0, 60.0, 80.0], [60.0, 80.0, 110.0, 10.0]];
-    drawing(&(sides("outer", PLATE, 0.0) + &lines("window", &all[..if closed { 3 } else { 2 }]) + &circle("ring", [50.0, 32.0, 8.0])))
-}
-
-/// A plate of 100 x 60 whose sides stop `gap` before each corner, a hole, and circles on the sides.
-fn circles_on_sides(gap: f64, circles: usize) -> String {
-    let on: String = [[50.0, 0.0, 6.0], [50.0, 60.0, 6.0]][..circles].iter().map(|&c| circle("side", c)).collect();
-    drawing(&(sides("window", [0.0, 0.0, 100.0, 60.0], gap) + &on + &circle("ring", [50.0, 30.0, 8.0])))
-}
-
-#[test]
-fn a_ring_in_an_outline_that_reads_as_a_good_one_refuses_its_auto_side() {
-    let mut broken = vec![("triangle".to_owned(), triangle(false))];
-    broken.extend([0.4, 0.8, 2.0, 5.0, 8.0, 12.0, 16.0, 20.0].map(|gap| (format!("corners-{gap}"), open_corners(gap))));
-    for gap in [5.0, 10.0, 16.0, 20.0] {
-        broken.extend((0..3).map(|n| (format!("fillets-{gap}-{n}"), circles_on_sides(gap, n))));
-    }
+fn asks(job: &Job) {
     for (kind, params) in [("contour", stock_contour_params()), ("chamfer", chamfer())] {
-        for (tag, dxf) in &broken {
-            let tag = format!("9675-{kind}-{tag}");
-            let made = cut(&tag, dxf, |_| (layer("ring"), params.clone()));
-            refuses(&tag, made, &["cannot determine inside vs outside automatically", "broken outline on layer 'window'"]);
+        let tag = format!("asks-{kind}-{}", job.tag);
+        refuses(&tag, cut(&tag, &job.open, |_| (layer("ring"), params)), &ASKS);
+    }
+}
+
+/// Auto on the closed drawing, and a stated side on the open one, cut the ring on its side.
+fn cuts_right(job: &Job) {
+    for contour in [true, false] {
+        let auto = if contour { stock_contour_params() } else { chamfer() };
+        let mut stated = auto.clone();
+        if let OpParams::Contour { side, .. } | OpParams::Chamfer2D { side, .. } = &mut stated {
+            *side = if job.hole { Side::Inside } else { Side::Outside };
+        }
+        for (how, dxf, params) in [("closed", &job.closed, auto), ("stated", &job.open, stated)] {
+            let tag = format!("{how}-{contour}-{}", job.tag);
+            let path = cut(&tag, dxf, |_| (layer("ring"), params)).unwrap_or_else(|e| panic!("{tag}: {e}"));
+            on_its_side(&tag, job, contour, &path);
         }
     }
 }
 
-/// Review 6534833692 of #9707: the centre line of the plate goes through the circles on its sides.
-/// The hole was cut 2 mm too large.
 #[test]
-fn a_hole_in_a_plate_with_its_centre_line_and_circles_on_its_sides_refuses() {
-    for (gap, circles) in [(16.0, 1), (20.0, 2)] {
-        let on: String = [[50.0, 0.0, 6.0], [50.0, 60.0, 6.0]][..circles].iter().map(|&c| circle("side", c)).collect();
-        let marks = lines("marks", &[[50.0, -10.0, 50.0, 70.0]]);
-        let dxf = drawing(&(sides("window", [0.0, 0.0, 100.0, 60.0], gap) + &on + &marks + &circle("ring", [50.0, 30.0, 8.0])));
-        for (kind, params) in [("contour", stock_contour_params()), ("chamfer", chamfer())] {
-            let tag = format!("9707-{kind}-{gap}");
-            let made = cut(&tag, &dxf, |_| (layer("ring"), params));
-            refuses(&tag, made, &["cannot determine inside vs outside automatically", "broken outline on layer"]);
-        }
-    }
+fn a_ring_in_an_open_contour_asks_for_its_side() {
+    broken().iter().for_each(asks);
 }
 
-/// The islands are cut outside: 2 mm for the contour, and the cone rides outside of the edge.
 #[test]
-fn a_ring_in_the_same_outline_without_a_gap_is_cut_on_its_side() {
-    let good = [("corners", open_corners(0.0), [60.0, 45.0, 10.0]), ("triangle", triangle(true), [50.0, 32.0, 8.0])];
-    for (tag, dxf, [x, y, r]) in good {
-        for (kind, params) in [("contour", stock_contour_params()), ("chamfer", chamfer())] {
-            let tag = format!("9675-good-{kind}-{tag}");
-            let path = cut(&tag, &dxf, |_| (layer("ring"), params)).unwrap_or_else(|e| panic!("{tag}: {e}"));
-            let arcs = path.moves.iter().filter(|m| m.kind == MoveKind::Feed && m.arc.is_some());
-            let at = arcs.map(|m| (m.to.x - x).hypot(m.to.y - y)).fold(0.0, f64::max);
-            assert!(if kind == "contour" { (at - r - 2.0).abs() < 0.02 } else { at > r }, "{tag}: {at}");
-        }
-    }
+fn a_ring_is_cut_on_its_side_when_the_contour_is_closed_or_the_side_is_stated() {
+    broken().iter().chain(&good_with_lines()).for_each(cuts_right);
 }
 
-/// Half of an outline on the layer `window`, its other half, and a hole.
-fn halves() -> [(&'static str, String, String, [f64; 3]); 2] {
-    let arc = |from: i32| format!("0\nARC\n8\nwindow\n10\n0\n20\n0\n40\n50\n50\n{from}\n51\n{}\n", from + 180);
-    let two = lines("window", &[[0.0, 0.0, 100.0, 0.0], [0.0, 0.0, 0.0, 60.0]]);
-    let other = lines("window", &[[100.0, 0.0, 100.0, 60.0], [100.0, 60.0, 0.0, 60.0]]);
-    [("round", arc(180), arc(0), [0.0, 20.0, 8.0]), ("sides", two, other, [60.0, 35.0, 8.0])]
-}
-
-/// #9642: the pieces that are left cover less than half of the directions from the hole. With its
-/// other half the hole is cut inside: 2 mm for the contour.
+/// Review 6555423074: one corner is met, and each side has a mark of its own length. The island
+/// was cut 2 mm into itself on each side.
 #[test]
-fn a_hole_in_an_outline_that_lost_its_half_refuses_its_auto_side() {
-    for (tag, half, other, hole) in halves() {
-        for (kind, params) in [("contour", stock_contour_params()), ("chamfer", chamfer())] {
-            let tag = format!("9642-{kind}-{tag}");
-            let ring = circle("ring", hole);
-            let made = cut(&tag, &drawing(&(half.clone() + &ring)), |_| (layer("ring"), params.clone()));
-            refuses(&tag, made, &["cannot determine inside vs outside automatically", "broken outline on layer 'window'"]);
-            let good = drawing(&(half.clone() + &other + &ring));
-            let path = cut(&format!("{tag}-good"), &good, |_| (layer("ring"), params)).unwrap_or_else(|e| panic!("{tag}: {e}"));
-            let arcs = path.moves.iter().filter(|m| m.kind == MoveKind::Feed && m.arc.is_some());
-            let at = arcs.map(|m| (m.to.x - hole[0]).hypot(m.to.y - hole[1])).fold(0.0, f64::max);
-            assert!(if kind == "contour" { (at - hole[2] + 2.0).abs() < 0.02 } else { at < hole[2] }, "{tag}: {at}");
-        }
+fn an_island_in_a_window_with_a_corner_that_is_met_asks() {
+    for job in met_corners() {
+        asks(&job);
+        cuts_right(&job);
     }
+    asks(&eight_sides("no-marks", 0.0, 4.0, false));
+}
+
+/// Review 6555076744: the size of the drawing has no part in the answer. The island was cut at
+/// radius 3 in place of 7.
+#[test]
+fn a_large_sheet_beside_the_part_does_not_change_the_answer() {
+    let first = beside_a_large_sheet("sheet-900", 4.0, 30, 1000);
+    asks(&first);
+    cuts_right(&first);
+}
+
+#[test]
+fn a_large_sheet_beside_sides_that_go_past_their_corners_asks() {
+    asks(&beside_a_large_sheet("sheet-1600", -5.0, 40, 600));
+}
+
+#[test]
+fn a_sheet_of_many_holes_asks() {
+    asks(&beside_a_large_sheet("sheet-3600", 4.0, 60, 250));
+}
+
+/// The price of the rule: a line that is no outline asks too.
+#[test]
+fn a_good_drawing_with_marks_or_lines_asks() {
+    good_with_lines().iter().for_each(asks);
+}
+
+/// The text names the layer of the open contour, its ends and its gap, and counts the others.
+#[test]
+fn the_question_names_the_open_contour_and_its_gap() {
+    let ring = circle("ring", [50.0, 30.0, 8.0]);
+    let mut plate = [[0.0, 0.0, 100.0, 0.0], [100.0, 0.0, 100.0, 60.0], [100.0, 60.0, 0.0, 60.0], [0.0, 60.0, 0.0, 0.05]];
+    let one = drawing(&(lines("outer", &plate) + &ring));
+    let says = ["layer 'outer'", "X0.000 Y0.000", "X0.000 Y0.050", "0.050 mm"];
+    let made = cut("names-one", &one, |_| (layer("ring"), stock_contour_params()));
+    let why = made.as_ref().err().cloned().unwrap_or_default();
+    refuses("names-one", made, &says);
+    assert!(!why.contains("more contour"), "{why}");
+    // The smallest gap is named, not the first line of the file.
+    let two = drawing(&(lines("marks", &[[-20.0, -20.0, 80.0, -20.0]]) + &lines("outer", &plate) + &ring));
+    refuses("names-two", cut("names-two", &two, |_| (layer("ring"), stock_contour_params())), &[says.as_slice(), &["One more contour is not closed."]].concat());
+    plate[3][3] = 0.0;
+    let four = drawing(&(lines("outer", &plate) + &sides("window", [20.0, 10.0, 80.0, 50.0], 3.0) + &ring));
+    refuses("names-four", cut("names-four", &four, |_| (layer("ring"), stock_contour_params())), &["layer 'window'", "3 more contours are not closed."]);
+}
+
+/// A stated side goes all the way to a program.
+#[test]
+fn a_stated_side_in_a_drawing_with_an_open_contour_posts() {
+    let job = broken().remove(1);
+    let dir = tmp_dir("stated-posts");
+    let world = new_world();
+    let mut h = History::default();
+    run(&world, &mut h, SetStock::new(&world, StockShape::Box { dx: 300.0, dy: 240.0, dz: 10.0 }, Location::default()), "stock");
+    let tool = catalog().into_iter().find(|(n, _)| *n == TOOL).expect("catalog tool").1;
+    run(&world, &mut h, AddTool::new(&world, TOOL, tool), "tool");
+    let path = write_dxf(&dir, "plate.dxf", &job.open);
+    run(&world, &mut h, ImportDxf::new(&world, None, &path, &DxfOptions::default()), "dxf");
+    let ring = sketch::find(&world, "plate").expect("plate").1.data.chains().by_layer("ring")[0].id();
+    let mut params = stock_contour_params();
+    if let OpParams::Contour { chain_overrides, .. } = &mut params {
+        *chain_overrides = vec![ChainOverride { entity: "plate".into(), chain: ring, side: Some(ChainSide::Outside), reverse: false }];
+    }
+    run(&world, &mut h, CreateOperation::new(&world, "Cut", TOOL, layer("ring"), params), "operation");
+    run(&world, &mut h, GenerateOperation::new(&world, "Cut"), "generate");
+    posting::post_set(&world, &camcraft_app::schema::PostRef::Named("Haas".into()));
+    let posted = posting::post_setup_unwritten(&world).unwrap_or_else(|e| panic!("a stated side posts: {e}"));
+    assert!(posted.program.contains("G2") || posted.program.contains("G3"), "{}", posted.program);
+    let _ = std::fs::remove_dir_all(&dir);
 }
