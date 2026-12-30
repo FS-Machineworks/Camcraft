@@ -44,3 +44,5 @@ mod probe;
 mod rest;
 #[path = "stock_one_piece/chains.rs"]
 mod chains;
+#[path = "stock_one_piece/left_out.rs"]
+mod left_out;
