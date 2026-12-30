@@ -4,6 +4,10 @@
 
 use super::*;
 
+use camcraft_app::accessory::mesh::cuboid;
+use camcraft_app::commands::UpdateModel;
+use camcraft_app::geometry::Mesh;
+
 /// The steel of the issue: its middle in X is at 60, clear of the stock.
 const AT: f64 = 60.0;
 
@@ -30,7 +34,7 @@ fn one_bar_in_a_mod_vise_jaw_holds_the_post() {
         let name = put(&mut j, &bars(20.0), y);
         let jaw = if moving { j.moving.clone() } else { j.fixed.clone() };
         j.held(&format!("Y{y}"), &name, &jaw, deep);
-        assert!(j.holds()[0].what.contains("the parallels"), "{:?}", j.holds());
+        assert!(j.holds()[0].what.starts_with("they stand "), "{:?}", j.holds());
     }
 }
 
@@ -40,7 +44,7 @@ fn a_step_block_in_a_mod_vise_jaw_holds_the_post() {
     let mut j = plain();
     let (name, jaw) = (put(&mut j, &steps(), -40.0), j.fixed.clone());
     j.held("steps", &name, &jaw, "10.000 mm");
-    assert!(j.holds()[0].what.contains("the step block"), "{:?}", j.holds());
+    assert!(j.holds()[0].what.starts_with("it stands "), "{:?}", j.holds());
 }
 
 /// The jaw is between the two bars. The box round the pair has it all.
@@ -99,5 +103,29 @@ fn a_setup_that_takes_over_the_stock_reads_the_pair_and_the_steps() {
         assert!(holds[0].what.contains(&jaw) && holds[0].what.contains("10.000 mm"), "{holds:?}");
         let why = j.post("Face2", "EM-0600-4FL", face(TALL - 1.0)).expect_err("held");
         assert!(why.contains("10.000 mm"), "{why}");
+    }
+}
+
+/// A shape that is imported over a pair or a step block has the answer of a
+/// block: its old sizes hold nothing, and the post says that nothing checked it.
+#[test]
+fn a_shape_imported_over_a_pair_or_a_step_block_is_said_and_not_held() {
+    // In the frame of the steel: one body in the fixed jaw, one clear of it.
+    for (low, said) in [(-10.0, true), (15.0, false)] {
+        for (what, y, stands) in [(bars(20.0), -40.0, "they stand at "), (steps(), -40.0, "it stands at ")] {
+            let mut j = plain();
+            let (name, jaw) = (put(&mut j, &what, y), j.fixed.clone());
+            let shape = Mesh::from_facets(cuboid(Point3::new(-25.0, low, 0.0), Point3::new(25.0, 20.0, 20.0)));
+            j.h.execute(&j.world, UpdateModel::new(&j.world, &name, shape).expect("steel"));
+            let all = seat_check::findings(&j.world);
+            if said {
+                let one = all.len() == 1 && all[0].level == Level::Unchecked && all[0].fixture == name;
+                assert!(one && all[0].what.starts_with(stands) && all[0].what.contains(&jaw), "{all:?}");
+                let program = j.post("Face1", "EM-0600-4FL", face(TALL - 1.0));
+                assert!(program.is_ok(), "{program:?}");
+            } else {
+                j.posts("a shape clear of the jaw");
+            }
+        }
     }
 }

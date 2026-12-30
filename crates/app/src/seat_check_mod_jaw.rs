@@ -3,6 +3,8 @@
 //! stand there: the operator puts it against the jaw, nearer to the cut, and
 //! every fixture check read it in the wrong place.
 //!
+//! - **No stock is read.** Steel in steel is wrong with each stock, also with
+//!   none, or with one that cannot be read. The callers ask before they read it.
 //! - **The steel as it is.** A jaw is two boxes: the body, and the insert on its
 //!   face, each with its own width and height. The drawn solid takes the wider
 //!   of the two for both (`modvise::mesh`); steel can stand in that space.
@@ -15,14 +17,18 @@
 //! - **The depth is the shortest way out**, mm, of all of the steel out of all
 //!   of the jaw ([`way_out`]). Steel that is in no part of the jaw by more than
 //!   [`TOL`] is a touch.
+//! - **An imported shape has no sizes.** A jaw that is cut for a block keeps the
+//!   sizes that it was made with, and they say nothing of the cut. Where the
+//!   boxes round the two real shapes meet, the post says that it was not checked.
 //!
 //! Provenance: the separating axis test for two boxes, and for boxes that move
 //! (public literature: Gottschalk, Lin and Manocha, "OBBTree", 1996; Ericson,
 //! "Real-Time Collision Detection", 2005); our own code.
 
-use super::{Finding, Scene};
+use super::steel::Steel;
+use super::{Finding, Level, NOT_CHECKED, finding};
 use crate::accessory::Accessory;
-use crate::geometry::{Point3, quat_rotate_point, transform_point};
+use crate::geometry::{Aabb, Point3, quat_rotate_point, transform_point};
 use crate::held_stock::{Range, TOL};
 use crate::modvise::JawParams;
 use crate::schema::Location;
@@ -120,60 +126,91 @@ fn way_out(steel: &[Solid], jaw: &[Solid], up: Point3) -> f64 {
     .fold(f64::INFINITY, f64::min)
 }
 
-/// The steel of jaw `j` at `at`: its body, and its insert.
-fn steel_of(j: &JawParams, at: &Location) -> [Solid; 2] {
+/// The steel of jaw `j` at `at`: its body, its insert, and what goes through the
+/// two. Without the last one, steel on the seam is in each of them by a half.
+fn steel_of(j: &JawParams, at: &Location) -> [Solid; 3] {
     let (x, face) = (j.centre_x(), j.face_y());
     let front = face - j.jaw_thickness;
+    let rear = front - j.body_length;
     let part = |wide: f64, y0: f64, y1: f64, tall: f64| {
         Solid::new(at, Point3::new(x - 0.5 * wide, y0, 0.0), Point3::new(x + 0.5 * wide, y1, tall))
     };
-    [part(j.body_width, front - j.body_length, front, j.body_height), part(j.jaw_width, front, face, j.jaw_height)]
+    [
+        part(j.body_width, rear, front, j.body_height),
+        part(j.jaw_width, front, face, j.jaw_height),
+        part(j.body_width.min(j.jaw_width), rear, face, j.body_height.min(j.jaw_height)),
+    ]
 }
 
-/// The boxes of accessory `a` at `at`, in the frames of `accessory::mesh`, and
-/// its word and verb. `None` for a kind that this law does not read.
-fn boxes_of(a: &Accessory, at: &Location) -> Option<(Vec<Solid>, &'static str, &'static str)> {
+/// The boxes of accessory `a` at `at`, in the frames of `accessory::mesh`; `None`
+/// for a kind that this law does not read.
+fn boxes_of(a: &Accessory, at: &Location) -> Option<Vec<Solid>> {
     // Centred in x, on its own floor.
     let part = |long: f64, y0: f64, y1: f64, tall: f64| {
         Solid::new(at, Point3::new(-0.5 * long, y0, 0.0), Point3::new(0.5 * long, y1, tall))
     };
     Some(match *a {
-        Accessory::Block { length, width, height } => (vec![part(length, -0.5 * width, 0.5 * width, height)], "block", "stands"),
+        Accessory::Block { length, width, height } => vec![part(length, -0.5 * width, 0.5 * width, height)],
         Accessory::Parallels { height, thickness, length, spacing } => {
             let (near, far) = (0.5 * spacing, 0.5 * spacing + thickness);
-            (vec![part(length, -far, -near, height), part(length, near, far, height)], "parallels", "stand")
+            vec![part(length, -far, -near, height), part(length, near, far, height)]
         }
         // Each step with all the steel behind it at its height.
         Accessory::StepBlock { steps, rise, run, width } => {
             let step = |i: u32| part(width, f64::from(i) * run, f64::from(steps) * run, f64::from(i + 1) * rise);
-            ((0..steps).map(step).collect(), "step block", "stands")
+            (0..steps).map(step).collect()
         }
         _ => return None,
     })
 }
 
-/// One hold for each accessory of the setup and each mod vise jaw that it
-/// stands in.
-pub(super) fn judge(s: &Scene, out: &mut Vec<Finding>) {
-    for b in &s.tagged {
-        let Some((steel, word, verb)) = b.def.accessory.as_ref().and_then(|a| boxes_of(a, &b.at)) else { continue };
-        for o in &s.tagged {
+/// Can the real shapes of `a` and `b` meet, by the boxes round them? Two that
+/// have no box can.
+fn can_meet(a: &Steel, b: &Steel) -> bool {
+    a.solid.as_ref().zip(b.solid.as_ref()).is_none_or(|(a, b)| boxes_meet(a, b))
+}
+
+/// Do two boxes share more than a touch?
+pub(super) fn boxes_meet(a: &Aabb, b: &Aabb) -> bool {
+    let over = |a0: f64, a1: f64, b0: f64, b1: f64| a1.min(b1) - a0.max(b0) > TOL;
+    over(a.min.x, a.max.x, b.min.x, b.max.x) && over(a.min.y, a.max.y, b.min.y, b.max.y) && over(a.min.z, a.max.z, b.min.z, b.max.z)
+}
+
+/// One finding for each accessory of `setup` and each mod vise jaw that it
+/// stands in. `from` is the setup that leaves the stock.
+pub(super) fn judge(tagged: &[Steel], setup: &str, from: &str) -> Vec<Finding> {
+    let mut out = Vec::new();
+    for b in tagged {
+        let Some(steel) = b.def.accessory.as_ref().and_then(|a| boxes_of(a, &b.at)) else { continue };
+        let (stands, it, them) = match b.def.accessory {
+            Some(Accessory::Parallels { .. }) => ("they stand", "they", "them"),
+            _ => ("it stands", "it", "it"),
+        };
+        for o in tagged {
             let Some(jaw) = &o.def.mod_jaw else { continue };
+            if let Some(shape) = [b, o].into_iter().find(|s| s.reshaped) {
+                if can_meet(b, o) {
+                    let what = format!(
+                        "{stands} at the mod vise jaw '{}', and '{}' has an imported shape: nothing checked if the two are in each other",
+                        o.name, shape.name
+                    );
+                    out.push(finding(&b.name, setup, from, Level::Unchecked, NOT_CHECKED, what));
+                }
+                continue;
+            }
             let jaw = steel_of(jaw, &o.at);
             if !steel.iter().any(|s| jaw.iter().any(|j| s.depth_in(j) > TOL)) {
                 continue;
             }
             let deep = way_out(&steel, &jaw, quat_rotate_point(o.at.rot, Point3::new(0.0, 0.0, 1.0)));
-            let (it, them) = if verb == "stand" { ("they", "them") } else { ("it", "it") };
-            let mut f = s.hold(&b.name);
-            f.kind = "fixture_in_a_jaw";
-            f.what = format!(
-                "the {word} '{}' {verb} {deep:.3} mm in the mod vise jaw '{}'. On the machine {it} cannot stand there: move {them} clear of the jaw",
-                b.name, o.name
+            let what = format!(
+                "{stands} {deep:.3} mm in the mod vise jaw '{}'. On the machine {it} cannot stand there: move {them} clear of the jaw",
+                o.name
             );
-            out.push(f);
+            out.push(finding(&b.name, setup, from, Level::Hold, "fixture_in_a_jaw", what));
         }
     }
+    out
 }
 
 #[cfg(test)]

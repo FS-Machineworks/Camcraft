@@ -6,9 +6,9 @@
 
 **The choices:**
 
-- **The depth is the way out of all the steel out of all the jaw.** The first law took the deepest pair of one box in one box. With steel of more than one box that figure is too small: a step comes out of the insert into the body behind it. The user moves the steel by the figure and it is still in the jaw. The new figure is the shortest straight move after which nothing is in the jaw.
-- **The way out is not down through the base.** The jaw stands on the plate. Without this rule, low steel got its own height as its depth.
-- **The rule that holds did not change.** An accessory is held when one of its boxes is in one box of the jaw by more than the contact tolerance (`held_stock::TOL`). Thus the same blocks are held as before. Only the figure of a block that goes through the insert into the body, or of low steel, is larger.
+- **The depth is the way out of all the steel out of all the jaw.** #9966 has this for one box of steel. With two bars, the second one can still be in the jaw when the first is out. The figure is the shortest straight move after which nothing is in the jaw.
+- **The rule that holds did not change.** An accessory is held when one of its boxes is in one box of the jaw by more than the contact tolerance (`held_stock::TOL`). A block has the same answer and the same figure as before.
+- **An imported shape is said, not held,** as for a block (#9966). A shape that is imported over parallels or over a step block is not read by the old sizes. Where the box round it meets the jaw, the post gives the warning that nothing checked the pair.
 
 **A figure of the issue that is not used:** the issue asks for "6.000 mm" for a bar of 6 mm that is all in the jaw. That is the thickness of the bar, not the move. With the pair at Y-24 the back of the bar is 10 mm behind the face, so the text says "10.000 mm".
 

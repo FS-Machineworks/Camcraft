@@ -12,7 +12,7 @@ use serde_json::{Value, json};
 use camcraft_app::accessory::Accessory;
 use camcraft_app::commands::{
     AccessoryPlacement, ActivateSetup, AddTool, CreateOperation, CreateSetup, GenerateOperation, History, InsertAccessory, InsertPlate,
-    PlaceModVisePair, PlatePlacement, SetStock,
+    PlaceModVisePair, PlatePlacement, SetSetupStockSource, SetStock,
 };
 use camcraft_app::drilling::{CycleChoice, Hole};
 use camcraft_app::geo2d::Point2;
@@ -22,6 +22,7 @@ use camcraft_app::modvise::{self, JawParams};
 use camcraft_app::operation::{Height, OpParams, SrcRef};
 use camcraft_app::schema::Location;
 use camcraft_app::seat_check::{self, Finding, Level};
+use camcraft_app::setup_stock::{self, StockSource};
 use camcraft_app::stock::StockShape;
 use camcraft_app::tools::catalog;
 use camcraft_app::world::new_world;
@@ -29,6 +30,8 @@ use camcraft_app::{plate, posting, project};
 
 #[path = "block_in_mod_vise/pairs_and_steps.rs"]
 mod pairs_and_steps;
+#[path = "block_in_mod_vise/stocks_and_shapes.rs"]
+mod stocks_and_shapes;
 
 const PAIR: &str = "1 in grid 3/8-16";
 const TALL: f64 = 50.0;
@@ -76,6 +79,9 @@ fn job(quarter: bool, over: bool, (fixed, moving): (JawParams, JawParams)) -> Jo
     if over {
         h.execute(&world, CreateSetup::new(&world, Some("Setup1"), None).expect("Setup1"));
         h.execute(&world, CreateSetup::new(&world, Some("Setup2"), Some("Setup1")).expect("Setup2"));
+        // A copy of the stock is a stock of its own.
+        h.execute(&world, SetSetupStockSource::new(&world, "Setup2", StockSource::FromPrevious).expect("takes it over"));
+        assert_eq!(setup_stock::effective(&world, "Setup2"), Some(StockSource::FromPrevious));
         h.execute(&world, ActivateSetup::new(&world, Some("Setup1")).expect("Setup1"));
         run(&world, &mut h, "Top", "EM-0600-4FL", face(TALL - 0.5));
         h.execute(&world, ActivateSetup::new(&world, Some("Setup2")).expect("Setup2"));
