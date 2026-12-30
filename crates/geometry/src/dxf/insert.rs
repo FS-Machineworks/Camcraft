@@ -13,6 +13,7 @@ use super::insert_place::{Affine, place};
 use super::pairs::{Pairs, Record};
 use super::reader::entity_list;
 use super::types::{DxfError, LayeredPrimitive, State, error};
+use crate::drawing::SkippedHatch;
 use std::collections::BTreeMap;
 use std::rc::Rc;
 
@@ -158,6 +159,7 @@ struct Body {
     items: Vec<Item>,
     elevation: Option<f64>,
     inserts: Vec<InsertRef>,
+    hatches: Vec<SkippedHatch>,
 }
 
 /// A SPLINE or ELLIPSE stays a curve until it is placed, then is fitted in world units.
@@ -257,6 +259,9 @@ impl Expansion<'_, '_> {
                         state.push(to, primitive);
                     }
                 }
+                for hatch in &body.hatches {
+                    super::hatch::place(state, &m, hatch, layer);
+                }
                 for nested in &body.inserts {
                     let to = if nested.layer == "0" { layer } else { nested.layer.as_str() };
                     self.insert(state, nested, m, to)?;
@@ -280,6 +285,7 @@ impl Expansion<'_, '_> {
         let annotations = std::mem::take(&mut state.doc.annotations);
         let inserts = std::mem::take(&mut state.inserts);
         let curves = std::mem::take(&mut state.curves);
+        let hatches = std::mem::take(&mut state.doc.summary.hatches);
         let defer = std::mem::replace(&mut state.defer_curves, true);
         let result = entity_list(&mut Pairs { rest: def.body }, state, None);
         state.defer_curves = defer;
@@ -290,6 +296,7 @@ impl Expansion<'_, '_> {
             ),
             elevation: std::mem::replace(&mut state.doc.elevation, elevation),
             inserts: std::mem::replace(&mut state.inserts, inserts),
+            hatches: std::mem::replace(&mut state.doc.summary.hatches, hatches),
         });
         state.doc.annotations = annotations;
         result.map_err(|e| DxfError(format!("BLOCK {}: {}", def.name, e.0)))?;

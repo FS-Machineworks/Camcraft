@@ -9,7 +9,7 @@ use crate::machining2d::{self, ChamferParams, GenError, Side};
 
 use super::contour_sketch::{SketchContourPlan, can_group_natural};
 use super::contour_sketch_pick::collect_chains;
-use super::{AreaCtx, FeatureSel, OpParams, SrcRef, apply_area_controls, dxf_outline, stitch};
+use super::{AreaCtx, FeatureSel, OpParams, SrcRef, apply_area_controls, dxf_hatch, dxf_outline, stitch};
 
 // Depth budget in mm; geo2d's lattice unit is 1e-6 mm. See the #4649 decision.
 const PAIR_GRID_DEPTH: f64 = 16e-6;
@@ -159,6 +159,7 @@ pub(super) fn resolve_plan(
                 "{}: {}",
                 item.label,
                 why.replace(dxf_outline::SIDE_WAY_OUT, "Close the gap in the drawing, or set the Side of the operation to Inside or Outside")
+                    .replace(dxf_hatch::WAY_OUT, dxf_hatch::CHAMFER_WAY_OUT)
                     .replace("set a per-chain side override", "correct the drawing or select unambiguous closed chains")
             )));
         };

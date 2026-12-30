@@ -85,7 +85,9 @@ line, with no kerf side and no leads.
 **A DXF drawing with an open contour:** a closed chain with the side **Auto** is
 refused, with the place and the gap of the open contour. Close the gap in the
 drawing, or choose **Inside** or **Outside** for the chain. A centre mark or a bend
-line is an open contour too.
+line is an open contour too. A chain in an
+[outline that is only a hatch](@/guide/operations/operations-2d.md#dxf-profiles) is
+refused in the same way.
 
 | Tab | Setting | Default |
 |---|---|---|

@@ -71,6 +71,10 @@ part do. A laser profile has no side for one ring. Thus close the gap, or cut th
 ring from a drawing without the open lines. This includes a part that has holes
 and slits, or holes and bend lines, in one drawing.
 
+A ring in an [outline that is only a hatch](@/guide/operations/operations-2d.md#dxf-profiles)
+is refused too, also when the whole profile is cut. Draw each outline of the part
+as lines and delete the `HATCH`.
+
 | Tab | Setting | Default |
 |---|---|---|
 | Geometry | Kerf width | Laser head: the laser head's diameter |

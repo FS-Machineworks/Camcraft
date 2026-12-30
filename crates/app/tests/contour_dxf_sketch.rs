@@ -443,3 +443,5 @@ mod broken_outline;
 // #9675: broken outlines that read as good ones.
 #[path = "contour_dxf_sketch/broken_outline_far.rs"]
 mod broken_outline_far;
+#[path = "contour_dxf_sketch/hatch_outline.rs"]
+mod hatch_outline;

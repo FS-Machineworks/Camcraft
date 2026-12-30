@@ -72,6 +72,17 @@ choose **Inside** or **Outside** for the chain (for an open chain, **Left** or
 contours too. A job that has one and that was cut on Auto before now reads Stale
 and asks for the side. A side that you choose works as before.
 
+**An outline that is only a hatch.** Import does not cut a `HATCH`. It keeps the
+layer and the boundary of each one. A `HATCH` that fills a drawn outline changes
+nothing. But when a closed chain stands in the boundary of a `HATCH`, or crosses
+it, and no contour is drawn on that boundary, that boundary can be the outline of
+the part. **Auto** then gives no side to the chain and the operation asks: the
+text names the `HATCH`, its layer and its place. Draw each outline as lines and
+delete the `HATCH`, or choose the side. A `HATCH` whose boundary cannot be read
+asks for each closed chain of the drawing. A project that was saved before
+CamCraft kept these boundaries does not have them, and asks nothing. Import such
+a drawing again.
+
 A DXF profile belongs to a setup's stock; it is not a solid model. See
 [Place a DXF profile](@/guide/set-up/setups.md#place-a-dxf-profile).
 A 2D operation can name the profile as its source. **2D Contour, 2D
@@ -1557,6 +1568,7 @@ sketch chains can drive the operation without a part model. **Auto** reads
 nesting within each profile: outer loops are boss edges and holes are bore
 edges. **Inside** and **Outside** use the specified material side. While the
 drawing has an open contour, Auto is refused: close the gap, or set the side.
+The same holds for a chain in an [outline that is only a hatch](#dxf-profiles).
 Every selected chain must be closed and retain a nonempty region on the
 0.000001 mm grid. An open or grid-collapsed chain refuses the entire
 selection by name rather than silently disappearing beside another chain.
