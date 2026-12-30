@@ -77,9 +77,9 @@ pub(super) fn from(world: &World, cuts: &[String], origin: &str, name: &str) -> 
     let cuts: Vec<String> = cuts.iter().filter(|s| rank(s) < rank(name)).cloned().collect();
     let before: Vec<&str> = cuts.iter().map(String::as_str).filter(|s| rank(s) < rank(origin)).collect();
     let here = |s: &str| carry::one_machine(world, s, origin).is_ok();
-    if !before.is_empty() && !before.iter().any(|s| here(s)) && !names.iter().take(rank(origin)).any(|s| own(s) && here(s)) {
-        // The machine of this vise cut nothing before, and nobody picked a block there: the own one of `origin` lies in
-        // it (#404).
+    if !before.is_empty() && !before.iter().any(|s| here(s)) {
+        // The machine of this vise cut nothing before: the own block of `origin` lies in it (#404), as in a program of that
+        // machine alone. A pick counts behind a cut only, there and here.
         return Start { setup: origin.to_owned(), whole: true, picked: own(origin) };
     }
     let mut to = cuts.iter().map(String::as_str).find(|s| rank(s) >= rank(origin)).unwrap_or(name);

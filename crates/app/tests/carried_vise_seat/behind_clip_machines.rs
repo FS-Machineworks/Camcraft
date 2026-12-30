@@ -77,11 +77,15 @@ fn a_pick_and_a_change_of_machine_before_the_vise() {
     }
 }
 
-/// Nothing was cut on the second machine, but somebody picked a narrower block there: that part lies in the vise, also
-/// past an empty setup with the wide block. The rest chain reads the wide one and holds, as on one machine alone.
+/// A narrower block was picked before an empty setup with the wide one. Behind a cut on that machine another part lies
+/// there, and the rest chain, which reads the wide block, holds. With no cut there the program of that machine starts at
+/// the wide block, as with one machine alone.
 #[test]
-fn a_picked_narrow_block_on_a_machine_that_cut_nothing() {
-    for (between, third, now) in [(&["bn+"][..], "be", "Z -3.0, 40.00 open, in the carried stock, in the uncut stock, x"), (&["n+"][..], "e", "Z -3.0, 40.00 open, in the carried stock, in the uncut stock, x")] {
+fn a_picked_narrow_block_counts_only_behind_a_cut() {
+    for (between, third, now) in [
+        (&["bn+"][..], "be", "Z -3.0, 53.72 open, nothing, P"),
+        (&["n+"][..], "e", "Z -3.0, 40.00 open, in the carried stock, in the uncut stock, x"),
+    ] {
         println!("NARROW {between:?} {third} | {}", says(between, third));
         assert_eq!(says(between, third), now, "{between:?} {third}");
     }
