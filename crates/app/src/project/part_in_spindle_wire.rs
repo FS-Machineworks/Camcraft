@@ -3,6 +3,56 @@
 
 use super::*;
 
+/// A `ParamsDto` key whose presence steps the project file version and the
+/// cut recipe library version (#10006).
+pub(crate) struct ParamsStep {
+    pub key: &'static str,
+    pub project_version: u32,
+    pub check: fn(&ParamsDto) -> bool,
+}
+
+fn has_contour_finish(params: &ParamsDto) -> bool {
+    matches!(params, ParamsDto::Contour { finish: Some(_), .. })
+}
+
+fn has_contour_finish_feed(params: &ParamsDto) -> bool {
+    matches!(params, ParamsDto::Contour { finish_feed: Some(_), .. })
+}
+
+fn has_retract_feed(params: &ParamsDto) -> bool {
+    matches!(
+        params,
+        ParamsDto::Pocket { links: Some(l), .. }
+            if l.approach.as_ref().is_some_and(|a| a.retract_feed.is_some())
+    )
+}
+
+fn has_edge_follow(params: &ParamsDto) -> bool {
+    matches!(params, ParamsDto::Trace { edge: Some(_), .. })
+}
+
+fn has_tab_positions(params: &ParamsDto) -> bool {
+    matches!(params, ParamsDto::Contour { picks, .. } if !picks.tabs.is_empty())
+}
+
+fn has_deep_peck(params: &ParamsDto) -> bool {
+    matches!(params, ParamsDto::Drill { deep_peck: Some(_), .. })
+}
+
+/// Every `ParamsDto` key that steps the project file version. Both
+/// `written_version` and `cut_recipe` read this table so a project step
+/// cannot be forgotten by the cut recipe library (#10006).
+pub(crate) const PARAMS_STEPS: &[ParamsStep] = &[
+    ParamsStep { key: "finish", project_version: super::file::CONTOUR_FINISH_PROJECT_VERSION, check: has_contour_finish },
+    ParamsStep { key: "finish_feed", project_version: super::file::CONTOUR_FINISH_PROJECT_VERSION, check: has_contour_finish_feed },
+    ParamsStep { key: "retract_feed", project_version: RETRACT_FEED_PROJECT_VERSION, check: has_retract_feed },
+    ParamsStep { key: "predrilled_only", project_version: super::file::PREDRILLED_ONLY_PROJECT_VERSION, check: asks_predrilled_only },
+    ParamsStep { key: "floor_stock", project_version: FLOOR_STOCK_PROJECT_VERSION, check: ParamsDto::has_nonzero_floor_stock },
+    ParamsStep { key: "edge", project_version: super::edge_follow_dto::EDGE_FOLLOW_PROJECT_VERSION, check: has_edge_follow },
+    ParamsStep { key: "picks.tabs", project_version: super::contour_tab_version::CONTOUR_TAB_PROJECT_VERSION, check: has_tab_positions },
+    ParamsStep { key: "deep_peck", project_version: super::deep_peck_version::DEEP_PECK_PROJECT_VERSION, check: has_deep_peck },
+];
+
 /// Select the version that can represent all records in the document.
 pub(super) fn written_version(entities: &[EntityDto]) -> u32 {
     let holds_tip_form = entities
@@ -27,7 +77,7 @@ pub(super) fn written_version(entities: &[EntityDto]) -> u32 {
     let mounted = if holds_trunnion_mount { spindle.max(TRUNNION_MOUNT_PROJECT_VERSION) } else { spindle };
     // #4303: a Contour finish sequence or finish feed steps above the mount.
     let holds_contour_finish = entities.iter().filter_map(|entity| entity.operation.as_ref()).any(|op| {
-        matches!(&op.params, ParamsDto::Contour { finish, finish_feed, .. } if finish.is_some() || finish_feed.is_some())
+        has_contour_finish(&op.params) || has_contour_finish_feed(&op.params)
     });
     let finished = if holds_contour_finish { mounted.max(super::file::CONTOUR_FINISH_PROJECT_VERSION) } else { mounted };
     // #4596: a persistent model group steps above the finish step.
@@ -37,13 +87,7 @@ pub(super) fn written_version(entities: &[EntityDto]) -> u32 {
     let holds_retract_feed = entities
         .iter()
         .filter_map(|entity| entity.operation.as_ref())
-        .any(|op| {
-            matches!(
-                &op.params,
-                ParamsDto::Pocket { links: Some(l), .. }
-                    if l.approach.as_ref().is_some_and(|a| a.retract_feed.is_some())
-            )
-        });
+        .any(|op| has_retract_feed(&op.params));
     let fed = if holds_retract_feed { grouped.max(RETRACT_FEED_PROJECT_VERSION) } else { grouped };
     // #1449: "pre-drilled only" on any operation steps above v93.
     let holds_predrilled_only = entities
