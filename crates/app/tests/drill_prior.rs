@@ -20,6 +20,14 @@ mod common;
 // #9716: a neck in stock over the flutes, in a path of short moves.
 #[path = "drill_prior/neck_short_moves_9716.rs"]
 mod neck_short_moves_9716;
+// #9814: the neck and the shank on a Trace or an Engrave of the outline of the stock.
+#[path = "drill_prior/stock_outline_9814.rs"]
+mod stock_outline_9814;
+// #9822: the neck and the shank on a Trace or an Engrave of a part under raw stock.
+#[path = "drill_prior/part_under_stock_9822.rs"]
+mod part_under_stock_9822;
+#[path = "drill_prior/part_under_stock_tilted_9822.rs"]
+mod part_under_stock_tilted_9822;
 // #2443: Auto reads the depth in material over the stock the program
 // ahead leaves.
 #[path = "drill_prior/auto_material.rs"]
@@ -121,6 +129,11 @@ mod thread_step;
 #[path = "drill_prior/stored_solid.rs"]
 mod stored_solid;
 #[path = "drill_prior/tap_drill_pair.rs"] mod tap_drill_pair;
+// #9909: that drill in the stock simulation, at its true radius.
+#[path = "drill_prior/tap_drill_true_radius_9909.rs"]
+mod tap_drill_true_radius_9909;
+#[path = "drill_prior/tap_drill_each_hole_9909.rs"]
+mod tap_drill_each_hole_9909;
 // #7547: a boring bar into solid stock is refused; its credit follows the tools.
 #[path = "drill_prior/bar_on_solid_7547.rs"] mod bar_on_solid_7547;
 // #7453: a tap in a cycle that does not tap is refused by tool and cycle.
@@ -135,6 +148,9 @@ mod round_cutter_9289;
 // #9335: the same beside a round that lies on its side.
 #[path = "drill_prior/lying_round_cutter_9335.rs"]
 mod lying_round_cutter_9335;
+// #9921: the shank and the neck on a feed in a round that lies on its side.
+#[path = "drill_prior/lying_round_feed_9921.rs"]
+mod lying_round_feed_9921;
 // #9400: the first traverse over a round.
 #[path = "drill_prior/first_traverse_round_9400.rs"]
 mod first_traverse_round_9400;

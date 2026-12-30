@@ -145,12 +145,45 @@ fn posts_without_machine_lift_name_only_one_file_per_setup() {
 }
 
 #[test]
-fn sinumerik_810m_without_safe_z_refuses_and_keeps_section_two() {
+fn sinumerik_810m_without_safe_z_gives_one_finding_and_no_section_two_moves() {
     let out = run("sinumerik-810m", &machine(None), 1, 2, false, &Value::Null);
+    let wcs_hits: Vec<_> = out.warnings.iter().filter(|w| w.contains("work offset changed")).collect();
+    assert_eq!(wcs_hits.len(), 1, "810m should emit one WCS-change refusal: {:?}", out.warnings);
     assert!(has_both_refusal(&out), "810m: {:?}", out.warnings);
+    assert!(wcs_hits[0].contains("safe Z retract"), "810m: {:?}", out.warnings);
+    assert!(
+        !out.warnings.iter().any(|w| w.contains("before the first move")),
+        "810m should not emit a second #10014 refusal: {:?}",
+        out.warnings
+    );
     let tail = cut2_slice(&out.program).to_uppercase();
-    assert!(tail.contains("G55"), "810m must not drop section 2 offset\n{tail}");
-    assert!(tail.contains("X40") && tail.contains("Y10"), "810m must not drop section 2 moves\n{tail}");
+    assert!(
+        !tail.lines().any(|l| {
+            let b = l.trim();
+            b.starts_with("G0 ") || b.starts_with("G00 ") || b.starts_with("G1 ") || b.starts_with("G01 ")
+        }),
+        "810m must emit no moves in section 2 without safe Z retract\n{tail}"
+    );
+}
+
+#[test]
+fn posts_with_safe_z_follow_main_lift_then_xy_then_down() {
+    let posts = ["linuxcnc", "tormach", "mach3", "grbl", "grblhal", "fluidnc", "tinyg", "sinumerik-810m"];
+    for stem in posts {
+        let out = run(stem, &machine(Some(0.0)), 1, 2, false, &Value::Null);
+        assert!(
+            !has_both_refusal(&out) && !has_one_file_only_refusal(&out),
+            "{stem}: unexpected WCS refusal with safeRetractZ: {:?}",
+            out.warnings
+        );
+        let tail = cut2_slice(&out.program).to_uppercase();
+        let xy = tail.find("X40").unwrap_or_else(|| panic!("{stem}: missing X40 in Cut2\n{tail}"));
+        let z10 = tail.find("Z10").unwrap_or_else(|| panic!("{stem}: missing Z10 in Cut2\n{tail}"));
+        assert!(
+            xy < z10,
+            "{stem}: #10014 way-across must move XY before descending to Z10 in Cut2\n{tail}"
+        );
+    }
 }
 
 #[test]
