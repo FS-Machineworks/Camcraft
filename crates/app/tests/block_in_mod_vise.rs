@@ -27,6 +27,9 @@ use camcraft_app::tools::catalog;
 use camcraft_app::world::new_world;
 use camcraft_app::{plate, posting, project};
 
+#[path = "block_in_mod_vise/pairs_and_steps.rs"]
+mod pairs_and_steps;
+
 const PAIR: &str = "1 in grid 3/8-16";
 const TALL: f64 = 50.0;
 /// The top of the insert and of the body of this pair.
@@ -150,7 +153,11 @@ impl Job {
     }
 
     fn block(&mut self, [length, width, height]: [f64; 3], at: Location) -> String {
-        let cmd = InsertAccessory::new(&self.world, &Accessory::Block { length, width, height }, self.setup, AccessoryPlacement::At(at)).expect("block");
+        self.stand(&Accessory::Block { length, width, height }, at)
+    }
+
+    fn stand(&mut self, what: &Accessory, at: Location) -> String {
+        let cmd = InsertAccessory::new(&self.world, what, self.setup, AccessoryPlacement::At(at)).expect("steel");
         let name = cmd.name().to_owned();
         self.h.execute(&self.world, cmd);
         name

@@ -1,0 +1,103 @@
+//! #9984: parallels and a step block in a jaw of a mod vise, on the job of the
+//! file above. Each is read by its own steel: the two bars, the steps.
+//! Provenance: our own fixtures over plain vise practice.
+
+use super::*;
+
+/// The steel of the issue: its middle in X is at 60, clear of the stock.
+const AT: f64 = 60.0;
+
+fn bars(spacing: f64) -> Accessory {
+    Accessory::Parallels { height: 25.4, thickness: 6.0, length: 50.0, spacing }
+}
+
+fn steps() -> Accessory {
+    Accessory::StepBlock { steps: 4, rise: 6.0, run: 8.0, width: 50.0 }
+}
+
+/// `what` with its frame at `y` from the middle of the stock.
+fn put(j: &mut Job, what: &Accessory, y: f64) -> String {
+    let at = j.spot(AT, y, 0.0, 0.0);
+    j.stand(what, at)
+}
+
+/// Rows 1 and 2 of the issue, and the moving jaw. The depth is the way out: the
+/// back of the bar is that far behind the face.
+#[test]
+fn one_bar_in_a_mod_vise_jaw_holds_the_post() {
+    for (y, moving, deep) in [(-24.0, false, "10.000 mm"), (-40.0, false, "26.000 mm"), (24.0, true, "10.000 mm")] {
+        let mut j = plain();
+        let name = put(&mut j, &bars(20.0), y);
+        let jaw = if moving { j.moving.clone() } else { j.fixed.clone() };
+        j.held(&format!("Y{y}"), &name, &jaw, deep);
+        assert!(j.holds()[0].what.contains("the parallels"), "{:?}", j.holds());
+    }
+}
+
+/// Row 3 of the issue: more than one step is in the jaw.
+#[test]
+fn a_step_block_in_a_mod_vise_jaw_holds_the_post() {
+    let mut j = plain();
+    let (name, jaw) = (put(&mut j, &steps(), -40.0), j.fixed.clone());
+    j.held("steps", &name, &jaw, "10.000 mm");
+    assert!(j.holds()[0].what.contains("the step block"), "{:?}", j.holds());
+}
+
+/// The jaw is between the two bars. The box round the pair has it all.
+#[test]
+fn a_pair_with_the_jaw_between_its_bars_posts() {
+    let mut j = plain();
+    // The jaw goes from Y-106.2 to Y-30.
+    put(&mut j, &bars(80.0), -68.1);
+    j.posts("a jaw between the bars");
+}
+
+/// A step block with its steps down: the low step is over the insert, and the
+/// high one goes 18 mm lower beside it. The box round it is in the insert.
+#[test]
+fn a_step_block_is_read_by_its_steps() {
+    // Half a turn about Y: x and z go the other way, y stays.
+    let over = |z: f64| Location { pos: Point3::new(AT, -38.0, z), rot: [0.0, 1.0, 0.0, 0.0] };
+    let mut j = plain();
+    j.stand(&steps(), over(INSERT + 6.0));
+    j.posts("the low step on the insert");
+    let mut j = plain();
+    let (name, jaw) = (j.stand(&steps(), over(INSERT + 5.0)), j.fixed.clone());
+    j.held("1 mm lower", &name, &jaw, "1.000 mm");
+}
+
+#[test]
+fn a_pair_and_a_step_block_at_a_jaw_post() {
+    for (case, what, y) in [("bars, fixed", bars(20.0), -14.0), ("bars, moving", bars(20.0), 14.0), ("steps", steps(), -30.0)] {
+        let mut j = plain();
+        put(&mut j, &what, y);
+        j.posts(case);
+    }
+}
+
+/// The vise and the pair, both turned by 90 degrees; then the pair alone.
+#[test]
+fn a_turned_pair_is_held() {
+    let mut j = job(true, false, pair());
+    let (name, jaw) = (put(&mut j, &bars(20.0), -24.0), j.fixed.clone());
+    j.held("both turned", &name, &jaw, "10.000 mm");
+    // The bars now go along Y, at X50..56 and X76..82, from Y-60 to Y-10. The
+    // first one is in the jaw, which ends at X63.5: 13.5 to that end.
+    let mut j = plain();
+    let at = j.spot(66.0, -35.0, 0.0, 90.0);
+    let (name, jaw) = (j.stand(&bars(20.0), at), j.fixed.clone());
+    j.held("across the jaw", &name, &jaw, "13.500 mm");
+}
+
+#[test]
+fn a_setup_that_takes_over_the_stock_reads_the_pair_and_the_steps() {
+    for (what, y) in [(bars(20.0), -24.0), (steps(), -40.0)] {
+        let mut j = job(false, true, pair());
+        let (name, jaw) = (put(&mut j, &what, y), j.fixed.clone());
+        let holds = j.holds();
+        assert!(holds.len() == 1 && holds[0].fixture == name && holds[0].setup == "Setup2", "{holds:?}");
+        assert!(holds[0].what.contains(&jaw) && holds[0].what.contains("10.000 mm"), "{holds:?}");
+        let why = j.post("Face2", "EM-0600-4FL", face(TALL - 1.0)).expect_err("held");
+        assert!(why.contains("10.000 mm"), "{why}");
+    }
+}
