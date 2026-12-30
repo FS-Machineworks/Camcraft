@@ -94,6 +94,27 @@ fn a_shape_imported_over_a_soft_jaw_is_said_and_the_other_steel_still_holds() {
     j.held(&name, 5.0, "a jaw", "the jaw behind the cut soft jaw");
 }
 
+/// One of two soft jaws has another shape. The other one has its sizes, and a stop in it is held.
+#[test]
+fn a_soft_jaw_beside_an_imported_one_still_holds() {
+    let soft = Accessory::SoftJaw { width: 125.0, height: 20.0, thickness: 20.0, spec: JawSpec::default() };
+    for side in [1.0, -1.0] {
+        let mut j = Job::new([130.0, 44.0, 15.0], spot(0.0, 0.0, 8.0, 0.0));
+        j.vise(&sized(CENTRED, 44.0), Location::default());
+        j.block([40.0, 40.0, 8.0], Location::default());
+        j.empty = j.vise(&sized(CENTRED, 84.0), spot(128.5, 0.0, 0.0, 0.0));
+        let cut = j.insert(&soft, spot(128.5, 22.0, 0.0, 0.0));
+        let known = j.insert(&soft, spot(128.5, -22.0, 0.0, 180.0));
+        j.import_over(&cut, cuboid(Point3::new(-62.5, 1.0, 0.0), Point3::new(62.5, 20.0, 20.0)));
+        let name = stop(&mut j, side, 11.0, 0.0);
+        if side > 0.0 {
+            j.said(&name, &cut, "in the one with the shape");
+        } else {
+            j.does_not_post(&name, 11.0, &format!("the soft jaw '{known}'"), (NEAR.0, -NEAR.1), "in the known one");
+        }
+    }
+}
+
 /// A tilted vise reads the shape in its own frame, and a block with its own shape beside an
 /// imported one is held as before.
 #[test]
