@@ -52,3 +52,5 @@ mod left_out_answers;
 mod left_out_chains;
 #[path = "stock_one_piece/taken_over.rs"]
 mod taken_over;
+#[path = "stock_one_piece/left_out_ways.rs"]
+mod left_out_ways;

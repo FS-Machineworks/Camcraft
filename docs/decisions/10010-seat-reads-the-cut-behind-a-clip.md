@@ -16,10 +16,8 @@
   setup before it cut on that machine. Back on a machine that cut before, the stock is not known: the same part
   can still be in the vise. The simulation refuses the whole program there, and the fit is refused for the same reason. The
   own stock of that setup, picked, ends it.
-- Where the machine of the vise cut nothing before, the own block of the setup that the carry starts in lies there, with a
-  cut in that setup or without. That is the answer of before. A block that was picked in a setup before it is not looked
-  at (#9946): in a program of that machine alone the simulation starts at the own block too, and a pick counts only
-  behind a cut.
+- Where the machine of the vise cut nothing before, and nobody picked a block there, the own block of the setup that the
+  carry starts in lies there, with a cut in that setup or without. That is the answer of before.
 - **No hold for steel in the stock ends, with one exception (the next point).** The gate of the taken-over stock asks the rest chain first, and its
   hold stands. Where the chain is clear, the body of the simulation is asked too, unless the block of the chain
   holds all of it. A body that cannot be read holds the post by name. The check of the uncut block stays for each

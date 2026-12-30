@@ -1,6 +1,6 @@
 //! #10010: the program goes to a second machine before the vise. The letters of a setup: `b`: on the second machine; `c`:
 //! a Face; `p`: a probe; `o`: a Face that is off; `t`: turned over against the setup before; `+`: its own stock is
-//! picked; `<`: it takes over; `l`: a lower block; `n`: one 40 deep; `w`: a wider one. The last one takes the part over and has the vise.
+//! picked; `<`: it takes over; `l`: a lower block; `w`: a wider one. The last one takes the part over and has the vise.
 //! Provenance: our own fixtures.
 
 use super::steel::{Job, answer, block_at, boxed, chain, slab};
@@ -20,9 +20,6 @@ fn job(all: &[&str]) -> Option<Job> {
         }
         if words.contains('l') {
             block_at(&mut j, name, boxed(64.0, 53.72, 24.0), 0.0);
-        }
-        if words.contains('n') {
-            block_at(&mut j, name, boxed(64.0, 40.0, 29.0), 0.0);
         }
         if words.contains('w') {
             block_at(&mut j, name, boxed(66.0, 53.72, 29.0), 0.0);
@@ -85,9 +82,9 @@ fn says(job: Option<Job>, last: &str) -> String {
     let path = GenerateOperation::new(&world, "Last").map(|g| h.execute(&world, g)).is_ok();
     let dir = tempfile::tempdir().expect("a folder");
     let posts = path && posting::post_mounts(&world, &dir.path().join("a.nc")).is_ok();
+    assert!(near(open, 53.72), "{open}");
     let held = Some(answer(&world)).filter(|a| a != "nothing").map_or_else(String::new, |a| format!(" {a}"));
-    let open = if near(open, 53.72) { String::new() } else { format!(" {open:.0} open") };
-    format!("{z:.1} {}{open}{held}", if posts { "P" } else { "x" })
+    format!("{z:.1} {}{held}", if posts { "P" } else { "x" })
 }
 
 /// The setups, the answer of `main` (measured at af409936ce), and the one now. Where the machine of the vise cut nothing
@@ -171,16 +168,6 @@ const FORMS: [(&str, &str, &str); 72] = [
     ("o,w,bc,t", "refused", "refused"),
 ];
 
-/// The same with a pick somewhere before, and not only directly before the vise. `n`: that block is 40 deep.
-const PICKS: [(&str, &str, &str); 17] = [
-    (",+,bc,,t", "-8.0 x", "-8.0 x"), (",+,bc,w,t", "-8.0 P", "-8.0 P"), (",+,bc,c,t", "-7.0 P", "-7.0 P"),
-    (",+,bc,p,t", "-8.0 x", "-8.0 x"), (",n+,bc,,t", "-8.0 x", "-8.0 x"), (",n+,bc,w,t", "-8.0 P", "-8.0 P"),
-    ("c,+,bc,,t", "-8.0 x", "refused"), ("c,+,bc,w,t", "-8.0 P", "refused"), ("c,+,bc,c,t", "-7.0 P", "refused"),
-    ("bc,+,,t", "-8.0 x", "-8.0 x"), ("bc,+,w,t", "-8.0 P", "-8.0 P"), ("bc,n+,,t", "-8.0 P", "-8.0 P"), ("bc,n+,w,t", "-8.0 P", "-8.0 P"),
-    ("bc,n+,c,t", "-7.0 P", "-7.0 P"), (",+,bc,,w,t", "-8.0 P", "-8.0 P"), ("p,+,bc,w,t", "-8.0 P", "-8.0 P"),
-    ("o,+,bc,w,t", "-8.0 P", "-8.0 P"),
-];
-
 /// The lowest Z of the metal by the simulation: of the whole program, or of the setups on the machine of the vise alone
 /// where the program does not come back to it after a cut.
 fn metal(all: &[&str]) -> Option<f64> {
@@ -202,8 +189,7 @@ fn metal(all: &[&str]) -> Option<f64> {
 
 #[test]
 fn each_form_of_another_machine_before_the_vise() {
-    let rows: Vec<_> = FORMS.iter().chain(&PICKS).copied().collect();
-    let all: Vec<Vec<&str>> = rows.iter().map(|f| f.0.split(',').collect()).collect();
+    let all: Vec<Vec<&str>> = FORMS.iter().map(|f| f.0.split(',').collect()).collect();
     let next = std::sync::atomic::AtomicUsize::new(0);
     let part = || {
         let mut out = Vec::new();
@@ -216,9 +202,9 @@ fn each_form_of_another_machine_before_the_vise() {
         let threads: Vec<_> = (0..std::thread::available_parallelism().map_or(4, |n| n.get().min(12))).map(|_| s.spawn(part)).collect();
         threads.into_iter().flat_map(|t| t.join().unwrap_or_else(|e| std::panic::resume_unwind(e))).collect()
     });
-    found.sort_by_key(|f| rows.iter().position(|row| row.0 == f.0));
+    found.sort_by_key(|f| FORMS.iter().position(|row| row.0 == f.0));
     let mut other = Vec::new();
-    for ((form, says, metal), (_, main, now)) in found.iter().zip(rows) {
+    for ((form, says, metal), (_, main, now)) in found.iter().zip(FORMS) {
         println!("FORM {form} | {main} | {says} | {metal:?}");
         if says != now {
             other.push(format!("{form}: {says}, not {now}"));
@@ -228,7 +214,7 @@ fn each_form_of_another_machine_before_the_vise() {
         assert!(form.contains('+') || z.zip(*metal).is_none_or(|(z, low)| near(z, low)), "{form}: {now}, the metal starts at {metal:?}");
         // A program of `main` goes only where its vise is not under the metal, or the program comes back to a machine
         // that cut before, or the other machine is directly before the vise.
-        let back = form.split_once("bc").is_some_and(|(before, _)| before.contains('c')) && now == "refused";
+        let back = form.starts_with("c,bc") && now == "refused";
         let wrong = main.split(' ').next().and_then(|z| z.parse::<f64>().ok()).zip(*metal).is_some_and(|(z, low)| !near(z, low));
         assert!(!main.ends_with('P') || now.ends_with('P') || back || wrong, "{form}: {main}, now {now}");
     }

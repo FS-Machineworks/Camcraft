@@ -68,6 +68,8 @@ pub struct Said {
     /// At the first setup of a piece: the materials that need more stocks than the ones of the piece, or the
     /// post is held for another one, and those setups.
     needs: Vec<(WorkMaterial, String)>,
+    /// There too: the setups whose own stock alone does not end it by each reading. `""` for all of them together.
+    not_own: Vec<String>,
     /// Somebody picked its source. The first setup of the program has none to pick.
     picked: bool,
     /// It is held in another way than the setup before it, so an own stock is a new block there.
@@ -88,9 +90,15 @@ fn takes_away(world: &World, op: &crate::schema::Operation) -> bool {
     !op.suppressed && !matches!(op.params.kind(), OpType::CenterPunch | OpType::Probe) && cut_of(world, op) != Cut::Nothing
 }
 
-/// The pieces that hold the post ([`Piece::is_held`]), and those with a warning.
-#[must_use]
-pub fn pieces(world: &World) -> Vec<Piece> {
+/// The setups that the metal in `setup` is of when it takes over what is before it, by each reading.
+pub(crate) fn taken_from(world: &World, setup: &str) -> Vec<String> {
+    let all = read(world);
+    let Some(at) = all.iter().position(|s| s.setup == setup) else { return Vec::new() };
+    metal::others(world, &all, Some(setup)).into_iter().filter_map(|reading| reading[at].clone()).collect()
+}
+
+/// Each setup, with the metal by the last cut before it.
+fn read(world: &World) -> Vec<Said> {
     let names = setup::names(world);
     let mut cuts: Vec<Vec<String>> = vec![Vec::new(); names.len()];
     for (name, e) in setup::operation_order(world) {
@@ -123,16 +131,24 @@ pub fn pieces(world: &World) -> Vec<Piece> {
             starts: before.is_none_or(|b| setup_stock::between(world, b, name) == StockSource::Own),
             metal_of,
             needs: Vec::new(),
+            not_own: Vec::new(),
             picked: before.is_none() || setup_stock::stored(world, name).is_some(),
             turned: before.is_some_and(|b| !setup_stock::same_hold(world, b, name)),
             cuts,
         });
     }
-    let more = metal::others(world, &all);
+    all
+}
+
+/// The pieces that hold the post ([`Piece::is_held`]), and those with a warning.
+#[must_use]
+pub fn pieces(world: &World) -> Vec<Piece> {
+    let all = read(world);
+    let more = metal::others(world, &all, None);
     let mut out = rows(&all, &more);
     if !more.is_empty() {
-        let needs: Vec<_> = out.iter().map(|p| p.materials().into_iter().filter_map(|m| Some((m, p.needs(m, &all, &more, &out)?))).collect()).collect();
-        out.iter_mut().zip(needs).for_each(|(p, needs)| p.0[0].needs = needs);
+        let limits: Vec<_> = out.iter().map(|p| p.limits(&all, &more, &out)).collect();
+        out.iter_mut().zip(limits).for_each(|(p, (needs, not_own))| (p.0[0].needs, p.0[0].not_own) = (needs, not_own));
     }
     out
 }
@@ -190,7 +206,9 @@ impl Reading {
     #[must_use]
     pub fn warnings(&self, ops: Option<&[String]>) -> Vec<GateWarning> {
         let warning = |piece: &Piece| {
-            let op = piece.about().into_iter().find(|op| ops.is_none_or(|ops| ops.contains(op)))?.clone();
+            // The silent setup can have no cut, and no cut on its page (#9946): the first one of the piece then.
+            let about = Some(piece.about()).filter(|ops| !ops.is_empty()).unwrap_or_else(|| piece.0.iter().flat_map(|s| &s.cuts).take(1).collect());
+            let op = about.into_iter().find(|op| ops.is_none_or(|ops| ops.contains(op)))?.clone();
             Some(GateWarning { op, kind: ONE_PIECE_NO_MATERIAL, message: piece.problem() })
         };
         self.0.iter().filter(|p| !p.is_held()).filter_map(warning).collect()
@@ -348,7 +366,7 @@ impl Piece {
     /// The setups that can be another piece, by their places: for each one that this is about, the one that
     /// its page names as the start of its block, then itself, and then each one before it that is held in
     /// another way: an own stock is a new block there, and it comes into the setups after it.
-    fn others(&self) -> Vec<usize> {
+    pub(super) fn others(&self) -> Vec<usize> {
         let wrong = if self.is_held() { self.differing() } else { self.silent() };
         let places = wrong.into_iter().filter_map(|s| self.0.iter().position(|t| t == s));
         let start = |at: usize| self.0.iter().take(at + 1).rposition(|s| s.starts).unwrap_or(0);
@@ -356,33 +374,17 @@ impl Piece {
         places.flat_map(|at| [start(at), at].into_iter().chain(turned(at))).filter(|i| *i > 0 && self.0[*i].can_own).collect()
     }
 
-    /// Do the pieces agree when each setup of `at` starts from its own stock? For a warning also: no warning.
-    fn agree_after(&self, at: &[usize]) -> bool {
-        let mut said = self.0.clone();
-        for i in at {
-            (said[*i].starts, said[*i].metal_of) = (true, None);
-            // In another hold it is a new block, and that one comes into the setups after it. In the same
-            // hold the body of before still does, past a setup without a cut.
-            let new = said[*i].setup.clone();
-            let past = |s: &Said| s.metal_of.as_ref().is_some_and(|name| self.0[..*i].iter().any(|t| t.setup == *name));
-            if said[*i].turned {
-                said[i + 1..].iter_mut().filter(|s| past(s)).for_each(|s| s.metal_of = Some(new.clone()));
-            }
-        }
-        split(&said).iter().all(|part| differing(part).is_empty() && (self.is_held() || silent(part, true).is_empty()))
-    }
-
     /// The first setup that can start from its own stock, as another piece, so that this ends. Not where
     /// two materials would stay on a piece, or for a warning the warning. Then each setup that is another
     /// piece needs the pick, one after the other ([`Self::with_each_own_stock`]).
     #[must_use]
     pub fn with_own_stock(&self) -> Option<&str> {
-        self.others().into_iter().find(|i| self.agree_after(&[*i])).map(|i| self.0[i].setup.as_str())
+        self.others().into_iter().find(|i| self.ends_with(*i)).map(|i| self.0[i].setup.as_str())
     }
 
     /// Whether this ends when each setup with a stock is a piece of its own.
     fn with_each_own_stock(&self) -> bool {
         let each: Vec<usize> = (1..self.0.len()).filter(|i| self.0[*i].can_own).collect();
-        !self.others().is_empty() && self.agree_after(&each)
+        !self.others().is_empty() && self.agree_after(&each) && !self.0[0].not_own.iter().any(String::is_empty)
     }
 }

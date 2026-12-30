@@ -28,7 +28,8 @@ pub(crate) fn operations(world: &World) -> Vec<Step> {
     crate::active_program::active(world).into_iter().filter_map(read).collect()
 }
 
-/// The setups that the stock enters in a program of these operations, one for each step.
+/// The setups that the stock enters in a program of these operations, one for each step. In a document with no setup
+/// there is none: nothing is compared there, so the simulation's one step without a name is left out.
 pub(crate) fn setups<'a>(ops: impl Iterator<Item = &'a Step> + Clone) -> Vec<&'a str> {
     let any = ops.clone().any(|op| op.counts);
     ops.filter(|op| op.counts || !any).filter_map(|op| op.setup.as_deref()).collect()

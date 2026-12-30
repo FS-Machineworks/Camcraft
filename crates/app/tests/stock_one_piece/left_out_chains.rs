@@ -12,7 +12,7 @@
 use std::collections::BTreeMap;
 use std::sync::Mutex;
 
-use camcraft_app::commands::{AddTool, DeleteEntity, DeleteSetup, EditOperationParams, ImportModel, SetPostOptions, SetSetupStockSource, SetStock};
+use camcraft_app::commands::{AddTool, AlignPartToSetup, DeleteEntity, DeleteSetup, EditOperationParams, ImportModel, SetPostOptions, SetSetupStockSource, SetStock};
 use camcraft_app::geometry::{Mesh, Point3, Triangle};
 use camcraft_app::operation::{Height, OpParams};
 use camcraft_app::schema::{BetweenSetups, PostOptions};
@@ -42,12 +42,20 @@ struct Link {
     turned: bool,
     second: bool,
     steel: bool,
+    /// Only in the second set ([`FORMS`]): a block of another height by hand, a turn round about Z, a third mill.
+    stated: bool,
+    about_z: bool,
+    third: bool,
 }
 
 /// The step of the widths, mm: the program reads 0.001 mm as equal.
 const WIDTH: f64 = 0.0002;
 /// The underside of the plate, mm.
 const LOW: f64 = 7.5;
+
+/// From this number on the jobs have more forms: the first setup is empty in one of two, a block is stated with no pick,
+/// a part is turned round about Z, and there is a third mill.
+const FORMS: usize = 10_000;
 
 /// The job with the number `n`: the same one on each build.
 fn chain(n: usize) -> Vec<Link> {
@@ -59,12 +67,16 @@ fn chain(n: usize) -> Vec<Link> {
         (seed >> 20) % of
     };
     let does = [Does::Cuts, Does::Cuts, Does::Cuts, Does::Beside, Does::Torch, Does::Marks, Does::Probes, Does::Nothing];
+    let forms = n >= FORMS;
     let mut link = |i: u64| Link {
-        does: does[usize::try_from(pick(8)).expect("small")],
+        does: if forms && i == 0 && pick(2) == 0 { Does::Nothing } else { does[usize::try_from(pick(8)).expect("small")] },
         picked: [None, None, Some(true), Some(true), Some(false)][usize::try_from(pick(5)).expect("small")].filter(|_| i > 0),
         turned: i > 0 && pick(4) == 0,
         second: pick(3) == 0,
         steel: pick(2) == 0,
+        stated: forms && i > 0 && pick(3) == 0,
+        about_z: forms && i > 0 && pick(4) == 0,
+        third: forms && pick(5) == 0,
     };
     let mut all: Vec<Link> = (0..3 + n as u64 % 2).map(&mut link).collect();
     // A torch has the plate the right way up only, and a table of its own. A carry to another machine is refused and
@@ -75,7 +87,7 @@ fn chain(n: usize) -> Vec<Link> {
             s.turned = over;
             s.picked = s.picked.filter(|own| *own);
         }
-        let machine = Some(if matches!(s.does, Does::Torch | Does::Marks) { 2 } else { u8::from(s.second) });
+        let machine = Some(if matches!(s.does, Does::Torch | Does::Marks) { 2 } else if s.third { 3 } else { u8::from(s.second) });
         if i > 0 && machine != before && !(n + i).is_multiple_of(8) && (s.turned || s.picked == Some(false)) {
             s.picked = Some(true);
         }
@@ -100,16 +112,17 @@ fn job(chain: &[Link]) -> Doc {
         d.setup(None);
         d.on(i + 1);
         let width = 140.0 + f64::from(u32::try_from(i).expect("a few")) * WIDTH;
-        d.h.execute(&d.w, SetStock::new(&d.w, StockShape::Box { dx: width, dy: 60.0, dz: 20.0 }, Default::default()).expect("a block"));
+        d.h.execute(&d.w, SetStock::new(&d.w, StockShape::Box { dx: width, dy: 60.0, dz: if s.stated { 22.0 } else { 20.0 } }, Default::default()).expect("a block"));
         d.material(i + 1, if s.steel { STEEL } else { BRASS });
     }
     let options = PostOptions { between_setups: BetweenSetups::Continue, ..posting::post_options(&d.w) };
     d.h.execute(&d.w, SetPostOptions::new(&d.w, options).expect("run straight on"));
-    let mut over = false;
+    let (mut over, mut round) = (false, false);
     for (i, s) in chain.iter().enumerate() {
-        over ^= s.turned;
-        if over {
-            d.turned(i + 1);
+        (over, round) = (over ^ s.turned, round ^ s.about_z);
+        if over || round {
+            let half = |is: bool| if is { 180.0 } else { 0.0 };
+            d.h.execute(&d.w, AlignPartToSetup::angles(&d.w, &name(i + 1), [half(over), 0.0, half(round)]).expect("a turn"));
         }
     }
     for (i, s) in chain.iter().enumerate() {
@@ -128,6 +141,7 @@ fn job(chain: &[Link]) -> Doc {
     for (i, s) in chain.iter().enumerate() {
         match s.does {
             Does::Marks | Does::Torch => mounted(&mut d, i + 1, "Tormach 1300PL"),
+            _ if s.third => mounted(&mut d, i + 1, "VMC 3-axis"),
             _ if s.second => mounted(&mut d, i + 1, "Tormach 770M"),
             _ => {}
         }
@@ -254,22 +268,26 @@ fn see(chain: &[Link]) -> (Seen, String) {
     (seen, why)
 }
 
-/// The jobs `from..to`, and how many posted with a cut in another metal.
-fn run(from: usize, to: usize) -> [usize; 7] {
+/// Each way out of each row is pressed too, and each one of the rows that are left. Off where the file runs on `main`.
+const PRESS: bool = true;
+
+/// The jobs `from..to`, and how many posted with a cut in another metal. The last number: the ways out that were pressed.
+fn run(from: usize, to: usize) -> [usize; 8] {
     let lines = Mutex::new(BTreeMap::new());
     let sum = super::chains::on_threads(to - from, |k| {
         let n = from + k;
         let chain = chain(n);
         let (seen, why) = see(&chain);
-        let words: Vec<String> = chain.iter().map(|s| format!("{:?}{}{}{}{}", s.does, s.picked.map_or("", |own| if own { "+own" } else { "+takes" }), if s.turned { "+turned" } else { "" }, if s.second { "+B" } else { "" }, if s.steel { ":steel" } else { ":brass" })).collect();
+        let pressed = if PRESS && seen.two { super::left_out_answers::press_each_answer(&mut job(&chain), 1) } else { 0 };
+        let words: Vec<String> = chain.iter().map(|s| format!("{:?}{}{}{}{}", s.does, s.picked.map_or("", |own| if own { "+own" } else { "+takes" }), if s.turned { "+turned" } else { "" }, if s.second { "+B" } else { "" }, if s.steel { ":steel" } else { ":brass" }) + if s.stated { "+stated" } else { "" } + if s.about_z { "+z" } else { "" } + if s.third { "+C" } else { "" }).collect();
         lines.lock().expect("the lock").insert(n, format!("CHAIN {n} | {seen:?} | {why} | {}", words.join(", ")));
         let count = |is: bool| usize::from(is);
-        [1, count(seen.posts), count(seen.posts && seen.wrong), count(seen.posts && !seen.wrong && seen.picked), count(seen.posts && seen.no_body), count(seen.two), count(seen.only_two && !seen.wrong)]
+        [1, count(seen.posts), count(seen.posts && seen.wrong), count(seen.posts && !seen.wrong && seen.picked), count(seen.posts && seen.no_body), count(seen.two), count(seen.only_two && !seen.wrong), pressed]
     });
     for line in lines.into_inner().expect("the lock").into_values() {
         println!("{line}");
     }
-    println!("jobs, posts, wrong, picked, no body, two materials, held for two materials alone and not wrong: {sum:?}");
+    println!("jobs, posts, wrong, picked, no body, two materials, held for two materials alone and not wrong, ways out pressed: {sum:?}");
     sum
 }
 
@@ -277,6 +295,7 @@ fn run(from: usize, to: usize) -> [usize; 7] {
 fn no_chain_posts_a_cut_in_another_metal() {
     let sum = run(0, 240);
     assert_eq!(sum[2], 0, "{sum:?}");
+    assert_eq!(run(FORMS + 3000, FORMS + 3120)[2], 0);
     assert!(sum[1] > 40 && sum[5] > 40, "{sum:?}");
 }
 
@@ -284,4 +303,10 @@ fn no_chain_posts_a_cut_in_another_metal() {
 #[ignore = "many minutes of processor time: run it by hand after a change of the rule"]
 fn many_chains() {
     assert_eq!(run(240, 6240)[2], 0);
+}
+
+#[test]
+#[ignore = "many minutes of processor time: run it by hand after a change of the rule"]
+fn many_chains_of_more_forms() {
+    assert_eq!(run(FORMS, FORMS + 3000)[2], 0);
 }

@@ -13,18 +13,18 @@ use camcraft_app::tools::WorkMaterial;
 use super::doc::*;
 use super::left_out::*;
 
-type Pairs = BTreeSet<(String, String)>;
+pub type Pairs = BTreeSet<(String, String)>;
 
 const COPPER: Option<WorkMaterial> = Some(WorkMaterial::Copper);
 const STAINLESS: Option<WorkMaterial> = Some(WorkMaterial::Stainless304);
 
 /// The setups that hold the post, each with the one that it is compared with.
-fn pairs(d: &Doc) -> Pairs {
+pub fn pairs(d: &Doc) -> Pairs {
     let of = |p: &camcraft_app::stock_one_piece::Piece| p.differing().into_iter().map(|s| (s.setup.clone(), p.against(s).expect("one").setup.clone())).collect::<Vec<_>>();
     pieces(&d.w).iter().flat_map(of).collect()
 }
 
-fn named(all: &[(usize, usize)]) -> Pairs {
+pub fn named(all: &[(usize, usize)]) -> Pairs {
     all.iter().map(|(a, b)| (name(*a), name(*b))).collect()
 }
 
@@ -51,6 +51,7 @@ pub fn press_each_answer(d: &mut Doc, deep: usize) -> usize {
             assert!(give_material(&d.w, &mut d.h, &row, m).is_err());
             let way = row.way(m);
             assert!(line.contains(&way), "{way}: {line}");
+            let way = way.split(" (").next().expect("a way").to_owned();
             let Some(on) = way.strip_prefix(&format!("state {} on the stock of ", m.label())) else { continue };
             for setup in on.replace(" and ", ", ").split(", ") {
                 let pick = SetStockMaterial::of(&d.w, Some(setup), Some(m)).unwrap_or_else(|e| panic!("{way}: {setup}: {e}"));
@@ -61,6 +62,11 @@ pub fn press_each_answer(d: &mut Doc, deep: usize) -> usize {
         if let Some(own) = row.with_own_stock() {
             keep_own_stock(&d.w, &mut d.h, &row, own).expect("the own stock");
             check(d, "the own stock");
+        } else if line.contains("for each setup that is another piece") {
+            for said in row.0.iter().skip(1) {
+                d.own(said.setup.trim_start_matches("Setup").parse().expect("a number"));
+            }
+            check(d, "each own stock");
         }
     }
     assert_eq!(pairs(d), before);
