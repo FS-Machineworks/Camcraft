@@ -15,15 +15,15 @@
 
 use flecs_ecs::prelude::World;
 
-use super::rows::{start_from_own, with_metal};
+use super::rows::start_from_own;
 use super::{Said, metal_in};
 use crate::setup_mount::machine_of;
 use crate::setup_stock::{self, StockSource};
 use crate::stock_sim::route;
 use crate::stock_sim::steps::{Step, operations, setups};
 
-/// For each setup, the one that the metal in it is of.
-pub(super) type Reading = Vec<Option<String>>;
+/// For each setup, the one that the metal in it is of, and whether the page starts a block there.
+pub(super) type Reading = Vec<(Option<String>, bool)>;
 
 /// Each reading that is another one than the one in `said`. `takes`: as if this setup took over what is before it.
 /// `picks`: as if these had their own stock picked, as in `said`. On a machine alone a pick counts where that setup is
@@ -32,7 +32,8 @@ pub(super) fn others(world: &World, said: &[Said], takes: Option<&str>, picks: &
     let ops = operations(world);
     let names: Vec<String> = said.iter().map(|s| s.setup.clone()).collect();
     let machines: Vec<_> = names.iter().map(|n| machine_of(world, Some(n))).collect();
-    let same: Reading = said.iter().map(|s| s.metal_of.clone()).collect();
+    let machine = |name: &String| names.iter().position(|n| n == name).map(|i| &machines[i]);
+    let same = |said: &[Said]| said.iter().map(|s| (s.metal_of.clone(), s.starts)).collect::<Reading>();
     let picked = |name: &str| picks.iter().any(|i| names[*i] == name);
     let own = |name: &str| takes != Some(name) && (picked(name) || setup_stock::stored(world, name) == Some(StockSource::Own));
     // A setup that takes over has the metal of the setup before it.
@@ -43,15 +44,13 @@ pub(super) fn others(world: &World, said: &[Said], takes: Option<&str>, picks: &
     };
     // The whole program, with the way of the simulation. Its first block is the one of the first setup.
     let steps = places(&ops, &names);
-    let machine = |name: &String| names.iter().position(|n| n == name).map(|i| &machines[i]);
-    let whole = |at: usize| {
-        let of = source(&steps, at).and_then(|cut| into(cut, at));
-        of.filter(|of| machine(of) == Some(&machines[at])).or_else(|| same[at].clone())
-    };
-    let mut whole = with_metal(said, &(0..names.len()).map(whole).collect());
+    let mut whole = said.to_vec();
+    for (at, s) in whole.iter_mut().enumerate() {
+        let of = source(&steps, at).and_then(|cut| into(cut, at)).filter(|of| machine(of) == Some(&machines[at]));
+        s.metal_of = of.or_else(|| s.metal_of.take());
+    }
     start_from_own(&mut whole, picks);
-    let whole: Reading = whole.into_iter().map(|s| s.metal_of).collect();
-    let (mut alone, mut cuts) = (same.clone(), same.clone());
+    let (mut alone, mut cuts) = (same(said), same(said));
     for first in (0..said.len()).filter(|i| machines.iter().position(|m| *m == machines[*i]) == Some(*i)) {
         let on: Vec<usize> = (0..said.len()).filter(|i| machines[*i] == machines[first]).collect();
         let here: Vec<String> = on.iter().map(|i| names[*i].clone()).collect();
@@ -59,18 +58,27 @@ pub(super) fn others(world: &World, said: &[Said], takes: Option<&str>, picks: &
         let new = |at: usize| own(&here[at]) && !setup_stock::same_hold(world, &here[at - 1], &here[at]);
         let metal = |cut: usize, at: usize| (!own(&here[at])).then(|| here[(cut + 1..=at).rev().find(|i| new(*i)).unwrap_or(cut)].clone());
         for (at, i) in on.iter().enumerate() {
-            alone[*i] = source(&steps, at).and_then(|cut| metal(cut, at));
-            cuts[*i] = on[..at].iter().rposition(|j| !said[*j].cuts.is_empty()).and_then(|cut| metal(cut, at));
+            // The page puts a setup on the block of the one before it. Where that one is on another machine, the block
+            // here is the one of the setup before it on this machine.
+            let past = at > 0 && on[at - 1] + 1 < *i;
+            let page = || (past && !own(&here[at]) && setup_stock::between(world, &here[at - 1], &here[at]) != StockSource::Own).then(|| here[at - 1].clone());
+            let starts = said[*i].starts || past || at == 0;
+            alone[*i] = (source(&steps, at).map_or_else(page, |cut| metal(cut, at)), starts);
+            cuts[*i] = (on[..at].iter().rposition(|j| !said[*j].cuts.is_empty()).map_or_else(page, |cut| metal(cut, at)), starts);
         }
     }
     let mut out: Vec<Reading> = Vec::new();
-    for mut reading in [whole, alone, cuts] {
-        // Only a cut goes through metal. A setup without one, that no cut takes metal from, keeps the answer of `said`.
-        let from = reading.clone();
+    for mut reading in [same(&whole), alone, cuts] {
+        // Only a cut goes through metal. A setup without one, that no cut takes metal from, keeps the answer of `said`,
+        // so that the setups after it are not joined to a block that nothing cuts. Not an answer from another machine:
+        // that block is not in this vise.
+        let from: Vec<Option<String>> = reading.iter().map(|r| r.0.clone()).collect();
         for (i, s) in said.iter().enumerate().filter(|(_, s)| s.cuts.is_empty() && takes != Some(s.setup.as_str()) && !from.contains(&Some(s.setup.clone()))) {
-            reading[i].clone_from(&s.metal_of);
+            if s.metal_of.as_ref().is_none_or(|of| machine(of) == Some(&machines[i])) {
+                reading[i].0.clone_from(&s.metal_of);
+            }
         }
-        if reading != same && !out.contains(&reading) {
+        if reading != same(said) && !out.contains(&reading) {
             out.push(reading);
         }
     }

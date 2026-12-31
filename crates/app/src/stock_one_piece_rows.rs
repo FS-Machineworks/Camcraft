@@ -53,10 +53,11 @@ impl Piece {
         (needs, alone.chain((!ends(&each)).then(String::new)).collect())
     }
 
-    /// The pieces of `after` that keep a pair of this one, or have one that `before` has not.
+    /// The pieces of `after` that are about a setup of this one, or have a pair that `before` has not: an answer to this
+    /// row has to end each row of the setups in it.
     fn stays<'a>(&self, after: &'a [Piece], before: &[Piece]) -> Vec<&'a Piece> {
         let (its, old): (Vec<_>, Vec<_>) = (self.says(), before.iter().flat_map(Self::says).collect());
-        after.iter().filter(|p| p.says().iter().any(|pair| its.contains(pair) || !old.contains(pair))).collect()
+        after.iter().filter(|p| p.says().iter().any(|pair| its.iter().any(|(setup, _)| *setup == pair.0) || !old.contains(pair))).collect()
     }
 
     /// Do the pieces agree when each setup of `at` starts from its own stock? For a warning also: no warning.
@@ -103,8 +104,8 @@ impl Piece {
 }
 
 /// `said` with the metal of another reading.
-pub(super) fn with_metal(said: &[Said], reading: &metal::Reading) -> Vec<Said> {
-    said.iter().zip(reading).map(|(s, of)| Said { metal_of: of.clone(), ..s.clone() }).collect()
+fn with_metal(said: &[Said], reading: &metal::Reading) -> Vec<Said> {
+    said.iter().zip(reading).map(|(s, (of, starts))| Said { metal_of: of.clone(), starts: *starts, ..s.clone() }).collect()
 }
 
 /// Each setup of `at` starts from its own stock.

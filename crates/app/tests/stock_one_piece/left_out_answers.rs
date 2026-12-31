@@ -28,8 +28,8 @@ pub fn named(all: &[(usize, usize)]) -> Pairs {
     all.iter().map(|(a, b)| (name(*a), name(*b))).collect()
 }
 
-/// Press each answer of each row and look at all rows after it: the pairs of that row are gone and there is no new
-/// one. The same for the rows that are left. Returns how many were pressed.
+/// Press each answer of each row and look at all rows after it: the setups of that row have no row left, and there is
+/// no new pair. The same for the rows that are left. Returns how many were pressed.
 pub fn press_each_answer(d: &mut Doc, deep: usize) -> usize {
     let (before, mut pressed) = (pairs(d), 0);
     for row in pieces(&d.w) {
@@ -38,7 +38,8 @@ pub fn press_each_answer(d: &mut Doc, deep: usize) -> usize {
         let steps = d.h.done_len();
         let mut check = |d: &mut Doc, what: &str| {
             let after = pairs(d);
-            assert!(after.is_subset(&before) && after.is_disjoint(&its), "{what}: {line}: {before:?}, then {after:?}");
+            let done = after.iter().all(|(setup, _)| its.iter().all(|(of, _)| of != setup));
+            assert!(after.is_subset(&before) && done, "{what}: {line}: {before:?}, then {after:?}");
             pressed += 1 + if deep > 0 { press_each_answer(d, deep - 1) } else { 0 };
             d.undo(d.h.done_len() - steps);
         };
@@ -153,9 +154,10 @@ fn two_answers_are_two_rows_with_one_way_out() {
     let rows = pieces(&d.w);
     assert!(rows.iter().all(|row| row.with_own_stock() == Some("Setup4")) && rows.len() == 2);
     press_each_answer(&mut d, 2);
-    while let Some(row) = pieces(&d.w).first().cloned() {
-        give_material(&d.w, &mut d.h, &row, WorkMaterial::Brass).expect("brass");
-    }
+    // Brass in one of the two leaves Setup4 refused, so there is no button for it, and the line names both.
+    assert!(rows.iter().all(|row| row.way(WorkMaterial::Brass) == "state Brass on the stock of Setup1 and Setup3"));
+    d.material(1, BRASS);
+    d.material(3, BRASS);
     assert!(files(&d).is_ok());
 }
 

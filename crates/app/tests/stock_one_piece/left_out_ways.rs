@@ -70,12 +70,51 @@ pub fn block_without_the_other_mill(m: Option<WorkMaterial>) -> Doc {
     d
 }
 
+/// A block of this width and 20 mm of height, by hand.
+fn wide_block(d: &mut Doc, setup: usize, dx: f64, m: Option<WorkMaterial>) {
+    d.on(setup);
+    d.h.execute(&d.w, SetStock::new(&d.w, StockShape::Box { dx, dy: 60.0, dz: 20.0 }, Default::default()).expect("a block"));
+    d.material(setup, m);
+}
+
+/// The setups 2 and 3 are turned round about Z, and an empty Setup2 is on a second mill. In the program of the first mill
+/// the first cut takes over the narrow steel block of Setup1. The page of Setup3 starts a block of its own.
+pub fn first_cut_on_its_mill(m: Option<WorkMaterial>) -> Doc {
+    let mut d = Doc::blocks(&[STEEL, m, m]);
+    d.part();
+    wide_block(&mut d, 1, 56.0, STEEL);
+    for setup in [2, 3] {
+        turned_by(&mut d, setup, [0.0, 0.0, 180.0]);
+    }
+    mounted(&mut d, 2, "Tormach 770M");
+    d.face_to(3, Some(19.0));
+    d
+}
+
+/// Four setups are on a second mill. The first two are empty and have a wide steel block, and the page of Setup3 takes
+/// over the one of Setup2. The only cut of Setup4 is at the other copies.
+pub fn empty_setup_that_takes_over(m: Option<WorkMaterial>) -> Doc {
+    let mut d = Doc::blocks(&[m, STEEL, STEEL, m, m]);
+    for setup in [2, 3] {
+        wide_block(&mut d, setup, 64.0, STEEL);
+    }
+    d.takes(3);
+    for setup in [2, 3, 4, 5] {
+        mounted(&mut d, setup, "Tormach 770M");
+    }
+    let mut d = faced(d, &[1, 4, 5]);
+    d.beside(4);
+    d
+}
+
 #[test]
 fn each_way_of_the_stock_is_compared() {
     for (job, make, expect) in [
         ("an empty setup before the marks", empty_first_sheet as fn(_) -> Doc, (3, 2)),
         ("a new sheet on the way", sheet_on_the_way, (3, 2)),
         ("a new block without the other mill", block_without_the_other_mill, (4, 3)),
+        ("the first cut on its mill", first_cut_on_its_mill, (3, 1)),
+        ("an empty setup that takes over", empty_setup_that_takes_over, (4, 2)),
     ] {
         let mut d = make(BRASS);
         println!("WAY {job} | {:?} | files {:?}", pairs(&d), files(&d).map(|f| f.len()));
@@ -172,6 +211,9 @@ fn a_silent_marked_sheet_is_in_the_report() {
     d.material(1, None);
     let warned = Reading::of(&d.w).warnings(None);
     assert!(warned.len() == 1 && warned[0].op == "Op3", "{warned:?}");
+    // With one file for each operation it is in each file with a cut of the piece.
+    let of = |op: &str| Reading::of(&d.w).warnings(Some(&[op.to_owned()])).len();
+    assert_eq!((of("Op3"), of("Op1")), (1, 0));
     let report = posting::verification_report(&d.generated().w);
     assert!(report.warnings.iter().any(|w| w.message.contains("Setup1 states no material")), "{:?}", report.warnings);
 }

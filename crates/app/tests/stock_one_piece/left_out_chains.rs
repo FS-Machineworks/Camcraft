@@ -46,6 +46,9 @@ struct Link {
     stated: bool,
     about_z: bool,
     third: bool,
+    /// Only in the third set ([`MORE`]): the stock states no material, or it is the one of the setup before.
+    silent: bool,
+    shares: bool,
 }
 
 /// The step of the widths, mm: the program reads 0.001 mm as equal.
@@ -56,6 +59,8 @@ const LOW: f64 = 7.5;
 /// From this number on the jobs have more forms: the first setup is empty in one of two, a block is stated with no pick,
 /// a part is turned round about Z, and there is a third mill.
 const FORMS: usize = 10_000;
+/// From this one on there are up to five setups, stocks with no material, and one stock for two setups.
+const MORE: usize = 20_000;
 
 /// The job with the number `n`: the same one on each build.
 fn chain(n: usize) -> Vec<Link> {
@@ -77,8 +82,16 @@ fn chain(n: usize) -> Vec<Link> {
         stated: forms && i > 0 && pick(3) == 0,
         about_z: forms && i > 0 && pick(4) == 0,
         third: forms && pick(5) == 0,
+        silent: n >= MORE && pick(8) == 0,
+        shares: n >= MORE && i > 0 && pick(8) == 0,
     };
-    let mut all: Vec<Link> = (0..3 + n as u64 % 2).map(&mut link).collect();
+    let mut all: Vec<Link> = (0..3 + n as u64 % if n >= MORE { 3 } else { 2 }).map(&mut link).collect();
+    // One stock has one material.
+    for i in 1..all.len() {
+        if all[i].shares {
+            (all[i].steel, all[i].silent, all[i].stated) = (all[i - 1].steel, all[i - 1].silent, all[i - 1].stated);
+        }
+    }
     // A torch has the plate the right way up only, and a table of its own. A carry to another machine is refused and
     // such a job has no paths, so most changes of machine come with an own stock.
     let (mut over, mut before) = (false, None);
@@ -113,7 +126,7 @@ fn job(chain: &[Link]) -> Doc {
         d.on(i + 1);
         let width = 140.0 + f64::from(u32::try_from(i).expect("a few")) * WIDTH;
         d.h.execute(&d.w, SetStock::new(&d.w, StockShape::Box { dx: width, dy: 60.0, dz: if s.stated { 22.0 } else { 20.0 } }, Default::default()).expect("a block"));
-        d.material(i + 1, if s.steel { STEEL } else { BRASS });
+        d.material(i + 1, if s.silent { None } else if s.steel { STEEL } else { BRASS });
     }
     let options = PostOptions { between_setups: BetweenSetups::Continue, ..posting::post_options(&d.w) };
     d.h.execute(&d.w, SetPostOptions::new(&d.w, options).expect("run straight on"));
@@ -136,6 +149,16 @@ fn job(chain: &[Link]) -> Doc {
             Some(false) => d.takes(i + 1),
             None => {}
         }
+    }
+    // A turn of a shared stock is refused, so the file gets it after the turns.
+    if chain.iter().any(|s| s.shares) {
+        let mut file: serde_json::Value = serde_json::from_str(&d.text()).expect("json");
+        let all = file["entities"].as_array_mut().expect("entities");
+        for i in (0..chain.len()).filter(|i| chain[*i].shares) {
+            let stock = all.iter().find(|e| e["name"] == name(i)).expect("the setup before")["setup"]["stock"].clone();
+            all.iter_mut().find(|e| e["name"] == name(i + 1)).expect("the setup")["setup"]["stock"] = stock;
+        }
+        d = Doc::open(&file.to_string());
     }
     // The machine comes after the pick: a pick of what another machine leaves behind is refused, a change is not.
     for (i, s) in chain.iter().enumerate() {
@@ -244,6 +267,9 @@ fn see(chain: &[Link]) -> (Seen, String) {
         let found: Vec<usize> = metals(&d, chain, i).into_iter().flatten().collect();
         seen.no_body |= found.is_empty();
         for block in found.into_iter().filter(|b| chain[*b].steel != s.steel) {
+            if s.silent || chain[block].silent {
+                continue;
+            }
             let other = (block + 1..=i).any(|k| chain[k].picked == Some(true));
             (seen.wrong, seen.picked) = (seen.wrong || !other, seen.picked || other);
         }
@@ -269,7 +295,7 @@ fn see(chain: &[Link]) -> (Seen, String) {
 }
 
 fn words(chain: &[Link]) -> Vec<String> {
-    chain.iter().map(|s| format!("{:?}{}{}{}{}", s.does, s.picked.map_or("", |own| if own { "+own" } else { "+takes" }), if s.turned { "+turned" } else { "" }, if s.second { "+B" } else { "" }, if s.steel { ":steel" } else { ":brass" }) + if s.stated { "+stated" } else { "" } + if s.about_z { "+z" } else { "" } + if s.third { "+C" } else { "" }).collect()
+    chain.iter().map(|s| format!("{:?}{}{}{}{}", s.does, s.picked.map_or("", |own| if own { "+own" } else { "+takes" }), if s.turned { "+turned" } else { "" }, if s.second { "+B" } else { "" }, if s.steel { ":steel" } else { ":brass" }) + if s.stated { "+stated" } else { "" } + if s.about_z { "+z" } else { "" } + if s.third { "+C" } else { "" } + if s.silent { "+silent" } else { "" } + if s.shares { "+shares" } else { "" }).collect()
 }
 
 /// Each way out of each row is pressed too, and each one of the rows that are left. Off where the file runs on `main`.
@@ -285,7 +311,8 @@ fn run(from: usize, to: usize) -> [usize; 8] {
         let words: Vec<String> = words(&chain);
         // A way out that fails names its job.
         let press = || super::left_out_answers::press_each_answer(&mut job(&chain), 1);
-        let pressed = if PRESS && seen.two { std::panic::catch_unwind(press).unwrap_or_else(|_| panic!("CHAIN {n}: a way out fails: {}", words.join(", "))) } else { 0 };
+        // A press on a shared stock changes the other setup too, and the line says so only in part, as on `main`.
+        let pressed = if PRESS && seen.two && chain.iter().all(|s| !s.shares) { std::panic::catch_unwind(press).unwrap_or_else(|_| panic!("CHAIN {n}: a way out fails: {}", words.join(", "))) } else { 0 };
         lines.lock().expect("the lock").insert(n, format!("CHAIN {n} | {seen:?} | {why} | {}", words.join(", ")));
         let count = |is: bool| usize::from(is);
         [1, count(seen.posts), count(seen.posts && seen.wrong), count(seen.posts && !seen.wrong && seen.picked), count(seen.posts && seen.no_body), count(seen.two), count(seen.only_two && !seen.wrong), pressed]
@@ -306,6 +333,7 @@ fn no_chain_posts_a_cut_in_another_metal() {
     let sum = run(0, 240);
     assert_eq!(sum[2], 0, "{sum:?}");
     assert_eq!(run(FORMS + 3000, FORMS + 3120)[2], 0);
+    assert_eq!(run(MORE + 3000, MORE + 3120)[2], 0);
     assert!(sum[1] > 40 && sum[5] > 40, "{sum:?}");
 }
 
@@ -319,4 +347,13 @@ fn many_chains() {
 #[ignore = "many minutes of processor time: run it by hand after a change of the rule"]
 fn many_chains_of_more_forms() {
     assert_eq!(run(FORMS, FORMS + 3000)[2], 0);
+}
+
+#[test]
+#[ignore = "many minutes of processor time: run it by hand after a change of the rule"]
+fn many_chains_with_shared_and_silent_stocks() {
+    let all: Vec<Vec<Link>> = (MORE..MORE + 3000).map(chain).collect();
+    let has = |of: fn(&Link) -> bool| all.iter().filter(|c| c.iter().any(of)).count();
+    println!("jobs with five setups {}, with a stock with no material {}, with one stock for two setups {}", all.iter().filter(|c| c.len() == 5).count(), has(|s| s.silent), has(|s| s.shares));
+    assert_eq!(run(MORE, MORE + 3000)[2], 0);
 }

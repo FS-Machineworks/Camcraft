@@ -93,6 +93,18 @@ fn a_strap_offers_it_only_where_the_part_can_come() {
     }
 }
 
+/// A touch of the uncut top of the block: the user types the target.
+fn typed_probe(d: &mut Doc, setup: usize) {
+    let tool = catalog().into_iter().find(|(n, _)| *n == "PRB-0400").expect("a probe").1;
+    d.h.execute(&d.w, AddTool::new(&d.w, "P", tool).expect("tool"));
+    d.on(setup);
+    let mut p = (0..KindInfo::ALL.len()).map(seed_params).find(|p| matches!(p, OpParams::Probe { .. })).expect("a kind");
+    if let OpParams::Probe { target, clearance_z, .. } = &mut p {
+        (*target, *clearance_z) = ([0.0, 0.0, 20.0], Height::fixed(60.0));
+    }
+    d.h.execute(&d.w, CreateOperation::new(&d.w, &format!("Probe{setup}"), "P", SrcRef::Stock, p).expect("a probe"));
+}
+
 /// The picked Setup2 has a probe and no cut, and the strap is in Setup3: the way out is named there too. Not where
 /// the user typed the target of the probe or set the block by hand: the probe needs that block.
 #[test]
@@ -108,14 +120,7 @@ fn a_probe_between_keeps_the_way_out() {
         d.face_to(1, Some(10.0));
         d.own(2);
         if typed {
-            let tool = catalog().into_iter().find(|(n, _)| *n == "PRB-0400").expect("a probe").1;
-            d.h.execute(&d.w, AddTool::new(&d.w, "P", tool).expect("tool"));
-            d.on(2);
-            let mut p = (0..KindInfo::ALL.len()).map(seed_params).find(|p| matches!(p, OpParams::Probe { .. })).expect("a kind");
-            if let OpParams::Probe { target, clearance_z, .. } = &mut p {
-                (*target, *clearance_z) = ([0.0, 0.0, 20.0], Height::fixed(60.0));
-            }
-            d.h.execute(&d.w, CreateOperation::new(&d.w, "Probe2", "P", SrcRef::Stock, p).expect("a probe"));
+            typed_probe(&mut d, 2);
         } else {
             managed(&mut d, 2);
         }
@@ -129,4 +134,23 @@ fn a_probe_between_keeps_the_way_out() {
             assert!(d.program().is_ok_and(|text| text.contains("#190=#102-10")), "{:?}", d.program());
         }
     }
+}
+
+/// Setup2 is picked and has a probe with a typed target, and Setup3 is picked too. To take over what Setup2 leaves behind
+/// brings in the whole block of Setup2: the strap in Setup4 still stands in it, so nothing is offered.
+#[test]
+fn a_second_pick_after_a_probe_is_not_offered() {
+    let mut d = Doc::blocks(&[STEEL]);
+    for _ in 2..=4 {
+        d.setup(Some(1));
+    }
+    d.face_to(1, Some(10.0));
+    d.own(2);
+    d.own(3);
+    typed_probe(&mut d, 2);
+    let mut d = strapped(d, 4);
+    let lines = judge(&d.w).problems;
+    assert!(lines.len() == 1 && !lines[0].contains("take what"), "{lines:?}");
+    d.takes(3);
+    assert_eq!(judge(&d.w).problems.len(), 1);
 }

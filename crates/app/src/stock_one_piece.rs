@@ -94,7 +94,7 @@ fn takes_away(world: &World, op: &crate::schema::Operation) -> bool {
 pub(crate) fn taken_from(world: &World, setup: &str) -> Vec<String> {
     let all = read(world);
     let Some(at) = all.iter().position(|s| s.setup == setup) else { return Vec::new() };
-    metal::others(world, &all, Some(setup), &[]).into_iter().filter_map(|reading| reading[at].clone()).collect()
+    metal::others(world, &all, Some(setup), &[]).into_iter().filter_map(|reading| reading[at].0.clone()).collect()
 }
 
 /// Each setup, with the metal by the last cut before it.
@@ -204,8 +204,8 @@ impl Reading {
     #[must_use]
     pub fn warnings(&self, ops: Option<&[String]>) -> Vec<GateWarning> {
         let warning = |piece: &Piece| {
-            // The silent setup can have no cut, and no cut on its page (#9946): the first one of the piece then.
-            let about = Some(piece.about()).filter(|ops| !ops.is_empty()).unwrap_or_else(|| piece.0.iter().flat_map(|s| &s.cuts).take(1).collect());
+            // The silent setup can have no cut, and no cut on its page (#9946): any one of the piece then.
+            let about = Some(piece.about()).filter(|ops| !ops.is_empty()).unwrap_or_else(|| piece.0.iter().flat_map(|s| &s.cuts).collect());
             let op = about.into_iter().find(|op| ops.is_none_or(|ops| ops.contains(op)))?.clone();
             Some(GateWarning { op, kind: ONE_PIECE_NO_MATERIAL, message: piece.problem() })
         };
