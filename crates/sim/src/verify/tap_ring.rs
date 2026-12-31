@@ -208,10 +208,10 @@ fn sides(mut walls: Vec<Flat>) -> Vec<Side> {
                 widen(&mut ends, &w.p);
                 z = [z[0].min(w.z[0]), z[1].max(w.z[1])];
                 // The farthest corner over a split edge is the one on the circle.
-                if let (Some(l), Some(o)) = (&mut lean, &w.lean) {
-                    if dot(o.tip, o.tip) > dot(l.tip, l.tip) {
-                        l.tip = o.tip;
-                    }
+                if let (Some(l), Some(o)) = (&mut lean, &w.lean)
+                    && dot(o.tip, o.tip) > dot(l.tip, l.tip)
+                {
+                    l.tip = o.tip;
                 }
                 false
             });
