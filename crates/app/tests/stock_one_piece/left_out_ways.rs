@@ -2,7 +2,7 @@
 //! machine, and the ways out of a row by each of them.
 //! Provenance: our own tests.
 
-use camcraft_app::commands::{AlignPartToSetup, SetStock};
+use camcraft_app::commands::{AlignPartToSetup, CreateOperation, SetStock};
 use camcraft_app::fixture_in_work::judge;
 use camcraft_app::posting;
 use camcraft_app::stock::StockShape;
@@ -212,8 +212,12 @@ fn a_silent_marked_sheet_is_in_the_report() {
     let warned = Reading::of(&d.w).warnings(None);
     assert!(warned.len() == 1 && warned[0].op == "Op3", "{warned:?}");
     // With one file for each operation it is in each file with a cut of the piece.
-    let of = |op: &str| Reading::of(&d.w).warnings(Some(&[op.to_owned()])).len();
-    assert_eq!((of("Op3"), of("Op1")), (1, 0));
+    let of = |d: &Doc, op: &str| Reading::of(&d.w).warnings(Some(&[op.to_owned()])).len();
+    let mut two = Doc::open(&d.text());
+    let op = camcraft_app::model::find_by_name(&two.w, "Op3").and_then(|e| camcraft_app::model::operation_of(&two.w, &e)).expect("the profile");
+    two.on(3);
+    two.h.execute(&two.w, CreateOperation::new(&two.w, "Again", &op.tool, op.src.clone(), op.params.clone()).expect("a second profile"));
+    assert_eq!([of(&two, "Op3"), of(&two, "Again"), of(&two, "Op1")], [1, 1, 0]);
     let report = posting::verification_report(&d.generated().w);
     assert!(report.warnings.iter().any(|w| w.message.contains("Setup1 states no material")), "{:?}", report.warnings);
 }
