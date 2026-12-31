@@ -346,6 +346,8 @@ fn the_same_own_mount_is_one_file_and_half_a_mount_is_two() {
     let t = &one[0].1;
     assert!(t.starts_with("%\n(Tormach 770M)") && !t.contains("G710"), "Haas for machine B:\n{t}");
     assert!(index_of(t, "Face1b - FACE - G54") < index_of(t, "Face2 - FACE - G55"), "{t}");
+    // The blocks the control runs, not only the comments.
+    assert!(index_of(t, "G17 G90 G94 G54") < index_of(t, "G17 G90 G94 G55"), "{t}");
 
     for setup in ["Setup1", "Setup2"] {
         let siemens = SetSetupPost::new(&world, setup, Some(PostRef::Named(POST_B.into())));
