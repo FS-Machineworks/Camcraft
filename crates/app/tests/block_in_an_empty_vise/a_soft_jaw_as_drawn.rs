@@ -133,8 +133,9 @@ fn a_soft_jaw_that_is_at_no_jaw_keeps_the_hold() {
 /// (`by_the_old_rule`), holds the real shape of the block. It has no word of the room behind a
 /// soft jaw, so it holds a clear one there as well. A plain fixture is free with one touch.
 ///
-/// The last rows are the four jobs of the review of 2026-12-31. The soft jaw is upside down, and that
-/// rule does not find it (`soft::in_the_jaws`). So the setup is read by the sizes, word for word.
+/// The last rows are the four jobs of the review of 2026-12-31. The soft jaw is upside down with its
+/// frame at the top of the vise jaw, and that rule does not find it (`soft::in_the_jaws`). So the
+/// setup is read by the sizes, word for word. One that is 12 mm high is found, and it is read.
 #[test]
 fn two_touches_in_a_row_are_steel_in_steel() {
     for (short, into, held) in [(0.015, 0.015, true), (0.0, 0.015, false), (0.015, 0.0, false), (-0.015, -0.015, false)] {
@@ -161,17 +162,17 @@ fn two_touches_in_a_row_are_steel_in_steel() {
     for touch in [0.015, 0.0195] {
         // Short of its jaw with the shape in its back, or in its jaw with the shape in its face.
         for (short, y) in [(touch, [42.0 - 2.0 * touch, 60.0]), (-touch, [5.0, 22.0 + 2.0 * touch])] {
-            for upside_down in [false, true] {
-                let case = format!("{short} short, the shape from Y{} to Y{}, upside down {upside_down}", y[0], y[1]);
+            for (upside_down, height) in [(false, 20.0), (true, 20.0), (true, 12.0)] {
+                let case = format!("{short} short, the shape from Y{} to Y{}, {height} high, upside down {upside_down}", y[0], y[1]);
                 let (mut j, name) = held_by_the_sizes();
                 let mut at = spot(128.5, 22.0 - short, 0.0, 0.0);
                 if upside_down {
-                    (at.pos.z, at.rot) = (20.0, quat_from_axis_angle(1, 180.0_f64.to_radians()));
+                    (at.pos.z, at.rot) = (height, quat_from_axis_angle(1, 180.0_f64.to_radians()));
                 }
-                let jaw = j.insert(&soft(250.0), at);
+                let jaw = j.insert(&Accessory::SoftJaw { width: 250.0, height, thickness: 20.0, spec: JawSpec::default() }, at);
                 let before = said(&j);
                 let real = shape([80.0, y[0], 0.0], [100.0, y[1], 20.0]);
-                if upside_down {
+                if upside_down && height == 20.0 {
                     as_before(&mut j, &name, real, &before, &case);
                 } else {
                     j.import_over(&name, real);

@@ -22,10 +22,10 @@
 //!   fixtures of the setup stand in each other (`by_a_box`). Where nothing is held and the box is
 //!   in a jaw, the post says that nothing checked the two ([`may_be_in`]).
 //! - **In each other setup only the sizes are read**, also under an imported shape: a second
-//!   vise or a mod vise, an imported vise or soft jaw, a soft jaw that is drawn short of its jaw,
-//!   into it or upside down, a shape that cannot be read. The drawing does not say there where a
-//!   soft jaw stands on the machine, or not each rule reads it (#10234). The hold can be on a
-//!   right job.
+//!   vise or a mod vise, an imported vise or soft jaw, a soft jaw that is drawn short of its jaw
+//!   or into it, or that not each rule finds, a shape that cannot be read. The drawing does not say
+//!   there where a soft jaw stands on the machine, or a rule does not read it (#10234). The hold
+//!   can be on a right job.
 //! - **Not read here**: the jaws of a mod vise (#9966, #9984).
 //!
 //! Provenance: our own geometry over `seat_check_jaw`.
@@ -130,8 +130,9 @@ pub(super) fn judge(world: &World, declared: Option<&str>, from: &str, out: &mut
 /// sizes? It has one vise, and no jaw of a mod vise beside it. That vise and each soft jaw have
 /// the shape of their sizes, and each fixture has a shape that can be read. Each soft jaw is found
 /// by the two readers that `by_a_box` asks: by `soft::in_the_jaws` in the opening, and by
-/// [`off_its_jaw`] against a jaw of the vise. One that is upside down has its frame on top, and
-/// only the second one knows it. In each other setup the sizes stay the rule.
+/// [`off_its_jaw`] against a jaw of the vise. One that is upside down has its frame on top. Where
+/// that is not under the top of the jaw of the vise, only the second one knows it. In each other
+/// setup the sizes stay the rule.
 fn one_vise(drawn: &[Drawn], others: &[Drawn]) -> bool {
     let mut vises = drawn.iter().filter(|d| d.def.vise.is_some());
     let (Some(v), None) = (vises.next(), vises.next()) else { return false };
