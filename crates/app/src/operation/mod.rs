@@ -434,7 +434,7 @@ mod top_stock; mod contour_exit; mod contour_first_plan; mod contour_travel;
 mod tab_stock; mod tab_lift_last;
 mod stock_top_law; mod round_top;
 // #9001: the shank and the holder on a lateral rapid.
-mod blocks_beside; mod blocks_unread; mod feed_copies; mod plunge_copies; mod prism_stock; mod rapid_clip; mod rapid_copies; mod rapid_stack; mod round_cover;
+mod blocks_beside; mod blocks_unread; mod feed_copies; mod plunge_copies; mod prism_stock; mod rapid_clip; mod rapid_copies; mod rapid_on_the_part; mod rapid_stack; mod round_cover; mod stands_there; mod box_cover;
 // #266: a tap judged at its thread's core.
 mod tap_core;
 pub mod tap_pair;
