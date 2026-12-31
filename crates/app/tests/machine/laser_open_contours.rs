@@ -6,13 +6,16 @@
 
 #[path = "../common/open_contours.rs"]
 mod open_contours;
+#[path = "../common/dxf_layouts.rs"]
+mod layouts;
 
 use super::*;
-use open_contours::{beside_a_large_sheet, broken, good_with_lines, hatch_only, met_corners};
+use layouts::{faults, layouts, PART};
+use open_contours::{beside_a_large_sheet, broken, good_with_lines, hatch_only, met_corners, mixed, stands, FRAME};
 
-const ASKS: [&str; 4] = [
+const ASKS: [&str; 5] = [
     "cannot determine inside vs outside automatically", "a contour that is not closed", "Close the gap in the drawing",
-    "A laser profile has no side for one chain",
+    "A laser profile has no side for one chain", FRAME,
 ];
 
 fn refuses(tag: &str, made: Result<camcraft_app::cl::Toolpath, String>) {
@@ -39,6 +42,66 @@ fn a_picked_ring_beside_an_open_contour_asks_and_the_closed_drawing_is_cut() {
         let (near, far) = run.iter().map(|q| (q.0 - cx).hypot(q.1 - cy)).fold((f64::INFINITY, 0.0_f64), |(lo, hi), d| (lo.min(d), hi.max(d)));
         let right = if job.hole { (far - r + 0.1).abs() < 0.01 } else { (near - r - 0.1).abs() < 0.01 };
         assert!(right, "{}: a ring of radius {r} is cut from {near} to {far}", job.tag);
+    }
+}
+
+/// The steps of a person who follows the texts, in a plate with holes and an island, with a line and
+/// a closed frame (pre-read 8222097677 of #9707, finding 3). No step says to take the whole profile
+/// or to pick the frame, which would cut each side wrong. The last step is the right cut.
+#[test]
+fn the_texts_lead_to_a_drawing_without_the_lines_and_without_the_frame() {
+    let picks = || vec![layer("cut"), layer("holes"), layer("stays")];
+    let made = |mark, frame| {
+        let (world, mut h) = doc_of(&mixed(mark, frame));
+        cut_picks(&world, &mut h, picks())
+    };
+    let of = |why: &str| {
+        for text in ["take the whole profile", "Pick also each closed outline that", "per-chain", "Inside or Outside"] {
+            assert!(!why.contains(text), "'{text}' is in: {why}");
+        }
+        assert!(why.contains(FRAME), "{why}");
+    };
+    // The whole drawing with the line, then the picks, then the drawing without the line.
+    let (world, _) = doc_of(&mixed(true, true));
+    let whole = GenerateOperation::new(&world, "Laser1").err().expect("a line in the drawing").to_string();
+    of(&whole);
+    assert!(whole.contains("inside a part without holes") && whole.contains("needs a drawing without the lines"), "{whole}");
+    of(&made(true, true).expect_err("a line beside the holes"));
+    let turned = made(false, true).expect_err("the frame turns the sides round");
+    of(&turned);
+    assert!(turned.contains("a hole in the drawing, but the picks make it an outline"), "{turned}");
+    let p = made(false, false).expect("the drawing without the line and the frame");
+    let at: Vec<_> = cuts(&p).concat().iter().map(|q| [q.0 - AT.0, q.1 - AT.1]).collect();
+    let off = stands(&at, 0.15).map(|d| d.map(|d| (d * 10.0).round() / 10.0));
+    assert_eq!(off, [Some(-0.1), Some(-0.1), Some(-0.1), Some(0.1), Some(0.1)]);
+}
+
+/// The way out of the texts, the drawing, in each layout: it posts, and no pierce, lead or cut comes to a
+/// contour nearer than half of the kerf. The text names no other way out.
+#[test]
+fn the_way_out_of_a_laser_text_cuts_each_contour_right_and_posts() {
+    for l in layouts() {
+        let picks = || l.layers(&PART).into_iter().map(layer).collect::<Vec<_>>();
+        for frames in 0..3 {
+            let (world, mut h) = doc_of(&l.dxf(true, frames));
+            refuses(l.tag, cut_picks(&world, &mut h, picks()));
+        }
+        let (world, mut h) = doc_of(&l.dxf(false, 0));
+        h.execute(&world, SetStock::new(&world, StockShape::Box { dx: 260.0, dy: 200.0, dz: 3.0 }, Location::default()).expect("stock"));
+        let p = cut_picks(&world, &mut h, picks()).unwrap_or_else(|e| panic!("{}: {e}", l.tag));
+        let back = |mut m: camcraft_app::cl::Move| {
+            for q in [&mut m.from, &mut m.to] {
+                (q.x, q.y) = (q.x - AT.0, q.y - AT.1);
+            }
+            if let Some(arc) = &mut m.arc {
+                (arc.center.x, arc.center.y) = (arc.center.x - AT.0, arc.center.y - AT.1);
+            }
+            m
+        };
+        let moves: Vec<_> = p.moves.iter().copied().map(back).collect();
+        assert_eq!(faults(&moves, &l.shapes, &PART, 0.1, 0.1), Vec::<String>::new(), "{}", l.tag);
+        h.execute(&world, SelectPost::new(&world, PostRef::Named(POST.into())).expect("select the laser post"));
+        posting::post_setup_unwritten(&world).unwrap_or_else(|e| panic!("{}: {e}", l.tag));
     }
 }
 
@@ -78,10 +141,10 @@ fn a_hole_in_an_outline_that_is_only_a_hatch_asks() {
             cut_picks(&world, &mut h, picks)
         };
         let why = make(&job.open, picks.clone()).expect_err("asks");
-        for text in ["cannot determine inside vs outside automatically", "a HATCH on layer 'fill'", "a laser profile has no side for one chain"] {
+        for text in ["cannot determine inside vs outside automatically", "a HATCH on layer 'fill'", "A laser profile has no side for one chain", FRAME] {
             assert!(why.contains(text), "'{text}' is not in: {why}");
         }
-        assert!(!why.contains("Inside or Outside"), "{why}");
+        assert!(!why.contains("Inside") && !why.contains("A side that you choose"), "{why}");
         let with_outline = if picks.is_empty() { picks } else { [picks, vec![layer("outer")]].concat() };
         let made = make(&job.closed, with_outline).expect("the plate with a fill");
         let [x, y, r] = job.ring;

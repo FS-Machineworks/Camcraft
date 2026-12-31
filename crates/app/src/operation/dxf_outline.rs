@@ -20,11 +20,12 @@ use std::hash::{DefaultHasher, Hasher};
 use flecs_ecs::prelude::World;
 
 use crate::geo2d::Point2;
-use crate::geometry::sketch_chains::{outline_faults, ChainError, ChainId, LeftOut, OpenChain, OutlineFault};
+use crate::geometry::sketch_chains::{outline_faults, smallest_gap, ChainError, ChainId, LeftOut, OutlineFault};
 use crate::machining2d::{GenError, Side};
 use crate::script::dxf::unit_word;
 use crate::sketch_data::SketchData;
 
+use super::dxf_way_out::{self, FRAME, NO_OUTLINE, TOGETHER, TOGETHER_PLASMA};
 use super::{dxf_hatch, ChainOverride, ChainSide, FeatureSel, OpParams, SrcRef};
 
 /// An operation that cuts the outlines of a drawing, with what decides if it
@@ -131,7 +132,14 @@ pub(super) fn refuse_broken_outline(world: &World, src: &SrcRef, cut: Cut) -> Re
             n => format!(" {n} more places have a fault."),
         };
         let text = Place::of(data).text(data, &name, fault, how, cut);
-        return Err(GenError::Invalid(format!("{}: {text}{more}", cut.word())));
+        // With the gap closed, the picks of the operation decide what the cut keeps clear of.
+        let with_others = how == How::Drawing && !data.chains().closed.is_empty();
+        let together = match cut {
+            Cut::Plasma if with_others => format!(" {TOGETHER_PLASMA}"),
+            Cut::Contour(_) if with_others => format!(" {TOGETHER}"),
+            _ => String::new(),
+        };
+        return Err(GenError::Invalid(format!("{}: {text}{more}{together} {FRAME}.", cut.word())));
     }
     Ok(())
 }
@@ -149,10 +157,6 @@ pub(super) fn open_ends(world: &World, name: &str, id: ChainId) -> Option<String
         _ => None,
     })
 }
-
-/// What to do about an unsure side, for an operation with a side on each chain.
-/// 2D Chamfer has one side only and changes this text.
-pub(super) const SIDE_WAY_OUT: &str = "Close the gap in the drawing, or choose Inside or Outside for this chain (per-chain side)";
 
 /// Asks for each drawing if its Auto sides are sure. It keeps the last answer,
 /// so a walk of a profile reads its outlines one time.
@@ -172,8 +176,8 @@ impl AutoSides {
 
     /// Why the closed chain `id` of the profile `name` has no sure side, and what to do about it.
     pub(super) fn unsure_chain(&mut self, world: &World, name: &str, id: ChainId) -> Option<(String, &'static str)> {
-        let outline = self.unsure(world, name).map(|why| (why, SIDE_WAY_OUT));
-        outline.or_else(|| Some((dxf_hatch::unsure_in(world, name, id)?, dxf_hatch::WAY_OUT)))
+        let outline = self.unsure(world, name).map(|why| (why, dxf_way_out::CONTOUR));
+        outline.or_else(|| Some((dxf_hatch::unsure_in(world, name, id)?, dxf_way_out::HATCH)))
     }
 }
 
@@ -186,13 +190,9 @@ pub(crate) fn unsure_role(data: &SketchData) -> Option<String> {
         Ok(faults) => faults,
         Err(e) => return Some(format!("the drawing cannot be checked for open contours: {e}.")),
     };
-    // Lost geometry is named first, then the contour whose own ends are nearest.
-    let own_gap = |c: &OpenChain| (c.start.x - c.end.x).hypot(c.start.y - c.end.y);
-    let nearest = data.chains().open.iter().min_by(|a, b| own_gap(a).total_cmp(&own_gap(b))).map(|c| c.id);
-    let fault = faults
-        .iter()
-        .find(|f| matches!(f, OutlineFault::Lost { .. }))
-        .or_else(|| faults.iter().find(|f| matches!(f, OutlineFault::Open { chain, .. } if Some(*chain) == nearest)))?;
+    // Lost geometry is named first, then the smallest gap. A list with a fault always asks.
+    let lost = faults.iter().find(|f| matches!(f, OutlineFault::Lost { .. }));
+    let fault = lost.or_else(|| smallest_gap(&faults, data.chains())).or(faults.first())?;
     let place = Place::of(data);
     let what = match fault {
         OutlineFault::Lost { layer, at, error } => {
@@ -314,13 +314,19 @@ impl Place {
             ),
             OutlineFault::Open { chain, layer, left_out } => {
                 let way_out = match (how, cut) {
-                    (How::Picked, _) => "",
-                    (How::Drawing, _) if left_out.is_some() => "",
-                    // The rings give the laser its sides, so they are picked too.
+                    (How::Picked, _) => String::new(),
+                    (How::Drawing, _) if left_out.is_some() => String::new(),
+                    // The rings give the laser its sides, so they are picked too. A hole beside a
+                    // picked run asks (`laser_sketch::holds_the_picked_runs`).
                     (How::Drawing, Cut::Laser) => {
-                        " If it is a slit or a line to cut or mark, pick each such run by itself, and pick the closed outlines of the part."
+                        " If it is a slit or a line to cut or mark that stands inside a part without holes, pick each such run by itself, \
+                         and pick the outline of the part. A part with holes and such lines, or a line that touches the outline, needs a \
+                         drawing without the lines."
+                            .to_owned()
                     }
-                    (How::Drawing, _) => " To cut this run on its line, pick it by itself.",
+                    // A run knows no other contour: its lead and its line can cross one. Alone, it can cross none.
+                    (How::Drawing, _) if alone(data) => " If it is a line to cut along and no outline, pick it by itself.".to_owned(),
+                    (How::Drawing, _) => format!(" {NO_OUTLINE}"),
                 };
                 format!(
                     "DXF profile '{name}' has a line or an outline on layer '{layer}' that is not closed: {} \
@@ -330,6 +336,12 @@ impl Place {
             }
         }
     }
+}
+
+/// Whether the drawing is one open run and nothing else.
+fn alone(data: &SketchData) -> bool {
+    let chains = data.chains();
+    chains.open.len() == 1 && chains.closed.is_empty() && chains.rejected.is_empty()
 }
 
 /// What stands at the place of lost geometry.

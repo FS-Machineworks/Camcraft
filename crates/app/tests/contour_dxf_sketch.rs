@@ -42,6 +42,9 @@ mod common;
 // #9675: drawings with a ring in an open contour.
 #[path = "common/open_contours.rs"]
 mod open_contours;
+// #9675: the drawings in which each way out of a text is followed.
+#[path = "common/dxf_layouts.rs"]
+mod layouts;
 use open_contours::stated_sides;
 
 use flecs_ecs::prelude::World;
@@ -445,3 +448,9 @@ mod broken_outline;
 mod broken_outline_far;
 #[path = "contour_dxf_sketch/hatch_outline.rs"]
 mod hatch_outline;
+// #9675: each way out that the refusal names, in a job that needs both sides.
+#[path = "contour_dxf_sketch/way_out.rs"]
+mod way_out;
+// #10214: the entry of a closed chain stays clear of the other contours.
+#[path = "contour_dxf_sketch/clear_of_islands.rs"]
+mod clear_of_islands;

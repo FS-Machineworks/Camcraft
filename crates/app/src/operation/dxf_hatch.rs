@@ -15,16 +15,6 @@ use crate::sketch_data::SketchData;
 
 use super::dxf_outline::Place;
 
-/// What to do about it, for an operation with a side on each chain.
-pub(super) const WAY_OUT: &str =
-    "Draw each outline of the part as lines and delete the HATCH, or choose Inside or Outside for this chain (per-chain side)";
-/// 2D Chamfer has one Side for all its chains.
-pub(super) const CHAMFER_WAY_OUT: &str = "Draw each outline of the part as lines and delete the HATCH, or set the Side of the operation: \
-     Outside for the outlines and the islands that stay, Inside for the holes, each in its own operation";
-/// A laser has no side to state.
-pub(super) const LASER_WAY_OUT: &str =
-    "Draw each outline of the part as lines and delete the HATCH: a laser profile has no side for one chain";
-
 /// Why a skipped HATCH makes the role of the closed chain `id` of `data` not sure, as one sentence.
 pub(crate) fn unsure_chain(data: &SketchData, id: ChainId) -> Option<String> {
     let doubt = data.hatch_doubt(id)?;

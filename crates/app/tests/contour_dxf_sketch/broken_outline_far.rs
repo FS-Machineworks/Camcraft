@@ -6,12 +6,12 @@
 //! Provenance: our own tests over our own made-up drawings.
 
 use super::broken_outline::{chamfer, cut, layer, refuses};
-use super::open_contours::{beside_a_large_sheet, broken, circle, drawing, eight_sides, good_with_lines, lines, met_corners, sides, Job};
+use super::open_contours::{beside_a_large_sheet, broken, circle, drawing, eight_sides, good_with_lines, lines, met_corners, sides, Job, FRAME};
 use super::*;
 use camcraft_app::cl::Toolpath;
 
 const ASKS: [&str; 4] =
-    ["cannot determine inside vs outside automatically", "the drawing has a contour that is not closed", "Close the gap in the drawing, or", "Inside or Outside"];
+    ["cannot determine inside vs outside automatically", "the drawing has a contour that is not closed", "Close the gap in the drawing", FRAME];
 
 /// The largest radius at which the tool goes round the ring.
 fn radius(path: &Toolpath, [x, y, _]: [f64; 3]) -> f64 {

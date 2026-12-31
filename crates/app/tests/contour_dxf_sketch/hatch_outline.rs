@@ -7,13 +7,13 @@
 
 use super::broken_outline::{chamfer, cut, layer, refuses};
 use super::broken_outline_far::cuts_right;
-use super::open_contours::{Job, circle, drawing, hatch, hatch_only, lines, sides};
+use super::open_contours::{Job, circle, drawing, hatch, hatch_only, lines, sides, FRAME};
 use super::*;
 use serde_json::{json, Value};
 
-const ASKS: [&str; 5] = [
+const ASKS: [&str; 4] = [
     "cannot determine inside vs outside automatically", "a HATCH on layer 'fill' from X0.000 Y0.000 to X100.000 Y60.000",
-    "no contour is drawn on that boundary", "Draw each outline of the part as lines and delete the HATCH, or", "Outside",
+    "no contour is drawn on that boundary", "Draw each outline of the part as lines and delete the HATCH",
 ];
 
 fn whole() -> SrcRef {
@@ -34,11 +34,17 @@ fn a_hole_in_an_outline_that_is_only_a_hatch_asks_for_its_side() {
     }
 }
 
-/// The text of a chamfer must not offer one Side for a hole and its outline.
+/// The ways out follow the rule of #9675. A contour knows no outline that is only a HATCH, so its text
+/// says that a side of one's own is not safe. A chamfer has no lead, so it can take two operations.
 #[test]
-fn the_way_out_of_a_chamfer_has_no_side_for_one_chain() {
-    let why = cut("hatch-words", &hatch_only().open, |_| (layer("ring"), chamfer())).expect_err("asks");
-    assert!(why.contains("Outside for the outlines and the islands that stay, Inside for the holes") && !why.contains("per-chain"), "{why}");
+fn each_way_out_is_the_drawing_or_a_safe_job() {
+    let words = |params| cut("hatch-words", &hatch_only().open, |_| (layer("ring"), params)).expect_err("asks");
+    let contour = words(stock_contour_params());
+    let not_safe = "A side that you choose is no safe way out while an outline is only a HATCH";
+    assert!(contour.contains(not_safe) && contour.contains("in one operation, with the side on Auto") && contour.ends_with(FRAME), "{contour}");
+    let two = "in two operations (Outside for the outlines and the islands that stay, Inside for the holes)";
+    let chamfer = words(chamfer());
+    assert!(chamfer.contains(two) && !chamfer.contains(not_safe) && !chamfer.contains("on Auto") && chamfer.ends_with(FRAME), "{chamfer}");
 }
 
 /// The control: a plate in lines with a section fill. The stated side in the drawing with the
