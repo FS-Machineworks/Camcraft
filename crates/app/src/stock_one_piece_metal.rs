@@ -45,7 +45,6 @@ pub(super) fn others(world: &World, said: &[Said], takes: Option<&str>) -> Vec<R
         of.filter(|of| machine(of) == Some(&machines[at])).or_else(|| same[at].clone())
     };
     let whole: Reading = (0..names.len()).map(whole).collect();
-    let last: Reading = (0..names.len()).map(|at| said[..at].iter().rposition(|s| !s.cuts.is_empty()).and_then(|cut| into(cut, at))).collect();
     let (mut alone, mut cuts) = (same.clone(), same.clone());
     for first in (0..said.len()).filter(|i| machines.iter().position(|m| *m == machines[*i]) == Some(*i)) {
         let on: Vec<usize> = (0..said.len()).filter(|i| machines[*i] == machines[first]).collect();
@@ -59,7 +58,7 @@ pub(super) fn others(world: &World, said: &[Said], takes: Option<&str>) -> Vec<R
         }
     }
     let mut out: Vec<Reading> = Vec::new();
-    for mut reading in [last, whole, alone, cuts] {
+    for mut reading in [whole, alone, cuts] {
         // Only a cut goes through metal. A setup without one, that no cut takes metal from, keeps the answer of `said`.
         let from = reading.clone();
         for (i, s) in said.iter().enumerate().filter(|(_, s)| s.cuts.is_empty() && takes != Some(s.setup.as_str()) && !from.contains(&Some(s.setup.clone()))) {

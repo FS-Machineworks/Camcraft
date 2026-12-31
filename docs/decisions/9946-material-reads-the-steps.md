@@ -3,20 +3,28 @@
 **Decided**
 
 - `stock_one_piece` finds the metal of a setup by the last cut before it, as before. Its rows come first and do not
-  change. Beside that answer it asks more questions, and each other answer can only add a row:
-  - the last step of the program simulation, which leaves out a torch, the mark of a center punch and a cut at the
-    other copies of a pattern folder;
-  - the last cut on the same machine.
-- Both are asked for the setups of one machine alone. The simulation gives no body past a change of machine. The
-  program of a machine goes on to its next setup there, and what was in that vise can still be there.
+  change. Beside that answer it asks three more readings, and each one can only add a row:
+  - the last step of the program simulation, in the whole program, with the way that the simulation goes. It leaves
+    out a torch, the mark of a center punch and a cut at the other copies of a pattern folder. It counts where the
+    metal comes from a setup on the same machine: the simulation gives no body past a change of machine;
+  - the last step in the program of one machine alone;
+  - the last cut of any kind in the program of one machine alone.
+- **Each reading is whole.** The setups of the other machines are taken out before the way is asked, and no two
+  readings are mixed. A block that is a new one against the setup before it on that machine is a new one there, also
+  where a setup of another machine stands between.
 - A setup whose cut is no step, with all steps after it, is compared with the block of the first setup, as the
   simulation brings that one in. A setup without a cut keeps the first answer, where no
   cut takes metal from it: nothing in it goes through metal.
 - The steps have a list that needs no paths (`stock_sim_steps`). A test compares it with the list of the simulation
   itself for each way that three setups can cut.
 - Two setups can be compared with one now, so the material that ends one row can make another one. Such a material has
-  no button. The line names each stock that needs it. The own stock ends all rows of a setup.
-- The lines of a probe and of a fixture on a picked block offer to take the part over only where that can be done.
+  no button. The line names each stock that needs it, one time, and says which other setup has the same stock.
+- An own stock is offered only where it ends the row by all readings. Where no single one does, the line says to pick
+  it for each setup.
+- The lines of a probe and of a fixture on a picked block offer to take the part over only where that can be done, and
+  where the metal that comes in then, by each reading, has the material of the setup before.
+- A warning with no cut to stand at goes to the first cut of the piece, so a marked sheet with no material is in the
+  report.
 
 **What is not known is held, or has the answer of before**
 
