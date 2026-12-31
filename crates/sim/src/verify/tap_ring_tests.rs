@@ -135,6 +135,22 @@ fn two_meshes_of_one_hole_are_one_wall_and_a_flat_is_not() {
 }
 
 #[test]
+fn a_side_over_or_under_a_smaller_hole_does_not_excuse_it() {
+    // Two coarse meshes of 6.8 mm, turned half a side against each other. The
+    // hole of 6.76 mm between them has each of its sides on a chord of one of
+    // the two in plan, but at a different height.
+    let half = std::f64::consts::PI / 25.0;
+    let low = 3.4 * half.cos() / (half / 2.0).cos();
+    assert!((3.4 - low - 0.02).abs() < 0.001, "the step is 0.02 mm: {low}");
+    let mut model = wall(3.4, 25, 1, 20.0, 14.0).mesh();
+    model.extend(Wall { turn: half, ..wall(3.4, 25, 1, 8.0, -10.0) }.mesh());
+    model.extend(Wall { turn: half / 2.0, ..wall(low, 50, 1, 14.0, 8.0) }.mesh());
+    for radius in [3.4, 4.0] {
+        assert_eq!(inside(hole(radius, 4.0, 4.0), &model), 100, "record {radius}");
+    }
+}
+
+#[test]
 fn a_hole_with_draft_over_a_straight_smaller_hole_is_the_tapped_wall() {
     // 6.9 mm at the top, 6.8 mm at z 12, then a straight hole.
     let model = |low: f64, n: usize| {
