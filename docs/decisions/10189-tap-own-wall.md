@@ -95,6 +95,8 @@ each side, and the program posted.
 - *Excuse all metal behind the outline of the tapped hole.* A flat can hide
   behind a coarse side and still stand 0.04 mm inside the round hole. The random
   proof found five such jobs in 1,000.
+- *Read each facet of the model for each hole.* A box in plan now takes the facets
+  near the hole first. On a plate with 64 holes the check is faster than before.
 - *A list of refused shapes.* Each review found one more shape. The rule says
   what passes, not what is refused.
 - *Refuse each wall below the floor of the record.* A record can be shorter
@@ -130,7 +132,10 @@ With each record:
   0.05 mm) that do not stand in line with the other one. A 16-gon hole has the
   same shape.
 - A lower hole is a little wider than the own one (some hundredths of a mm), and
-  its mesh is so coarse that its sides stand inside the own wall.
+  its mesh is so coarse that its sides stand inside the own wall. Only the same
+  mesh, side for side, is proven.
+- A hole with draft has 16 or 18 sides, and each of its height bands leans less
+  than 0.003 mm. The bands are then not joined to one cone.
 
 With a record at the nominal radius:
 
