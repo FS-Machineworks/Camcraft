@@ -91,6 +91,8 @@ mod shims;
 mod soft;
 #[path = "seat_check_steel.rs"]
 mod steel;
+#[path = "seat_check_stray_jaw.rs"]
+mod stray_jaw;
 #[path = "seat_check_vise.rs"]
 mod vise_seat;
 
