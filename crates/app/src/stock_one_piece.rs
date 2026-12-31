@@ -39,6 +39,7 @@ mod words;
 mod metal;
 #[path = "stock_one_piece_rows.rs"]
 mod rows;
+pub use rows::beside;
 use rows::rows;
 pub use words::list;
 use words::verb;

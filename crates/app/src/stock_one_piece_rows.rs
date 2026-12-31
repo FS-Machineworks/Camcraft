@@ -6,21 +6,38 @@
 use flecs_ecs::prelude::World;
 
 use super::words::{list, verb};
-use super::{Piece, Said, differing, metal, roots, silent, split};
+use super::{Piece, Said, differing, metal, read, reference, roots, silent, split};
+use crate::{setup, stock_material};
 use crate::tools::WorkMaterial;
+
+/// Each piece of the program by one reading, also one with no row.
+pub(super) fn all(mut said: Vec<Said>) -> Vec<Piece> {
+    let of = roots(&said);
+    for i in 0..said.len() {
+        said[i].shared_with = (0..said.len()).find(|j| of[*j] != of[i] && said[*j].stock == said[i].stock).map(|j| said[j].setup.clone());
+    }
+    split(&said).into_iter().map(Piece).collect()
+}
+
+/// The piece of `setup`, where that one states no material and another setup of the piece does, also
+/// while nothing cuts there yet.
+#[must_use]
+pub fn beside(world: &World, setup: Option<&str>) -> Option<Piece> {
+    // Most documents end here, before the walk.
+    let its = setup::effective(world, setup).filter(|_| stock_material::in_force(world, setup).is_none())?;
+    if !setup::names(world).iter().any(|n| stock_material::of_setup(world, Some(n)).is_some()) {
+        return None;
+    }
+    // By the last cut alone: the other readings of a hold do not change this line.
+    all(read(world)).into_iter().find(|p| p.0.iter().any(|s| s.setup == its) && reference(&p.0).is_some())
+}
 
 /// The pieces with a row by the reading in `said`, and then each one by `more` that says something new.
 pub(super) fn rows(said: &[Said], more: &[metal::Reading]) -> Vec<Piece> {
-    let found = |mut all: Vec<Said>| {
-        let of = roots(&all);
-        for i in 0..all.len() {
-            all[i].shared_with = (0..all.len()).find(|j| of[*j] != of[i] && all[*j].stock == all[i].stock).map(|j| all[j].setup.clone());
-        }
-        split(&all).into_iter().map(Piece).filter(|p| p.is_held() || !p.silent().is_empty()).collect::<Vec<_>>()
-    };
+    let found = |said: Vec<Said>| all(said).into_iter().filter(|p| p.is_held() || !p.silent().is_empty()).collect::<Vec<_>>();
     let mut out = found(said.to_vec());
     for reading in more {
-        let new: Vec<Piece> = found(with_metal(said, reading)).into_iter().filter(|p| !p.says().iter().all(|pair| out.iter().any(|q| q.says().contains(pair)))).collect();
+        let new: Vec<Piece> = found(with_metal(said, reading)).into_iter().filter(|p| !p.pairs().iter().all(|pair| out.iter().any(|q| q.pairs().contains(pair)))).collect();
         out.extend(new);
     }
     out
@@ -28,7 +45,7 @@ pub(super) fn rows(said: &[Said], more: &[metal::Reading]) -> Vec<Piece> {
 
 impl Piece {
     /// What it says: each setup that differs with the one of [`Self::against`], or for a warning each silent one.
-    pub(super) fn says(&self) -> Vec<(&str, Option<&str>)> {
+    pub(super) fn pairs(&self) -> Vec<(&str, Option<&str>)> {
         if !self.is_held() {
             return self.silent().into_iter().map(|s| (s.setup.as_str(), None)).collect();
         }
@@ -56,8 +73,8 @@ impl Piece {
     /// The pieces of `after` that are about a setup of this one, or have a pair that `before` has not: an answer to this
     /// row has to end each row of the setups in it.
     fn stays<'a>(&self, after: &'a [Piece], before: &[Piece]) -> Vec<&'a Piece> {
-        let (its, old): (Vec<_>, Vec<_>) = (self.says(), before.iter().flat_map(Self::says).collect());
-        after.iter().filter(|p| p.says().iter().any(|pair| its.iter().any(|(setup, _)| *setup == pair.0) || !old.contains(pair))).collect()
+        let (its, old): (Vec<_>, Vec<_>) = (self.pairs(), before.iter().flat_map(Self::pairs).collect());
+        after.iter().filter(|p| p.pairs().iter().any(|pair| its.iter().any(|(setup, _)| *setup == pair.0) || !old.contains(pair))).collect()
     }
 
     /// Do the pieces agree when each setup of `at` starts from its own stock? For a warning also: no warning.
