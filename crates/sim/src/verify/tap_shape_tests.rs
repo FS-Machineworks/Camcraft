@@ -142,6 +142,20 @@ fn a_flat_that_hides_behind_a_coarse_side_is_a_smaller_hole() {
     }
 }
 
+/// The two flats of a short slot with their corners on the circle, each as deep
+/// as a side of the tapped hole: they go round a small part of it only.
+#[test]
+fn a_slot_with_the_corners_of_the_tapped_hole_is_a_smaller_hole() {
+    for n in [18, 20, 24] {
+        let half = PI / n as f64;
+        let low = slot(6.8 * half.cos(), 3.4 * half.sin());
+        let model = [wall(&round(3.4, n), 20.0, 12.0), wall(&low, 12.0, -10.0)].concat();
+        for radius in [3.4, 4.0] {
+            assert!(inside(hole(radius, 4.0), &model) > 0, "{n} sides, record {radius}");
+        }
+    }
+}
+
 /// The right job of review 6574631077: M10, 16 sides, 9.366 over 9.252 mm. The
 /// sides of the wider hole stand inside the circle, one behind each side of the
 /// tapped hole.

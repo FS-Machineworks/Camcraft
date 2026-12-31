@@ -112,6 +112,11 @@ at a different copy of a pattern folder is held by the check of the copies
 own. A 3+2 tap runs in a setup that turns the part, and the check reads the part
 as it stands in that setup. The two cases have a test.
 
+**A record with the diameter of the narrow hole and the floor of the wide one**
+posts. The diameter names the hole, and the floor does not take the name away.
+The refusal asks the user for that diameter only, so a second refusal would
+leave no way out. The third form of this change refused such a job.
+
 **Limit.** A lower hole of the same size or wider on the same axis is not
 refused: the record does not say if the user wants the thread there.
 
@@ -131,6 +136,8 @@ With each record:
 - Two bodies draw one hole, and one of them has 16 sides (or sides deeper than
   0.05 mm) that do not stand in line with the other one. A 16-gon hole has the
   same shape.
+- Two holes are nearly one size: their radii are 0.003 to 0.01 mm apart (each
+  mesh up to 48 sides), or less than the depth of a side.
 - A lower hole is a little wider than the own one (some hundredths of a mm), and
   its mesh is so coarse that its sides stand inside the own wall. Only the same
   mesh, side for side, is proven.

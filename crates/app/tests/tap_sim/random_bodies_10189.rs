@@ -129,11 +129,36 @@ fn is_wrong(job: &Job, stack: &[Plate]) -> bool {
     stack.iter().any(|p| p.hi > job.to && p.r < meant - 0.01)
 }
 
+/// The plates that the tap goes into.
+fn cut<'a>(job: &'a Job, stack: &'a [Plate]) -> impl Iterator<Item = &'a Plate> + Clone {
+    stack.iter().filter(|p| p.hi > job.to)
+}
+
+/// The record has the diameter of the narrowest hole that the tap goes into, and
+/// a floor over that hole. The refusal asks for that diameter, so such a job can
+/// post; with a coarse mesh the metal is narrower, and it can be refused.
+fn names_the_narrowest(job: &Job, stack: &[Plate]) -> bool {
+    let least = cut(job, stack).map(|p| p.r).fold(f64::INFINITY, f64::min);
+    (least - job.record.radius).abs() <= 0.01
+}
+
+/// The limit of the decision file: two holes of nearly one size, so that a side
+/// of the wider one stands in the circle of the other one.
+fn nearly_one_size(job: &Job, stack: &[Plate]) -> bool {
+    let sag = |p: &Plate| p.r * (1.0 - (std::f64::consts::PI / p.sides as f64).cos());
+    let mut pairs = cut(job, stack).flat_map(|a| cut(job, stack).map(move |b| (a, b)));
+    pairs.any(|(a, b)| a.r - b.r > 1e-9 && a.r - b.r <= 0.01 + sag(a).max(sag(b)))
+}
+
 fn judged(job: &Job, v: &Verdicts) -> Vec<String> {
-    let [before, after] = stacks(job).map(|s| is_wrong(job, &s));
+    let [before, after] = stacks(job).map(|s| (is_wrong(job, &s), names_the_narrowest(job, &s), nearly_one_size(job, &s)));
     let mut bad = Vec::new();
-    let mut check = |when: &str, wrong: bool, held: Option<&String>| {
-        if wrong != held.is_some() {
+    if v.first.is_none() && v.post.is_some() != v.fresh.is_some() {
+        bad.push("the post and a new generation do not agree".to_owned());
+    }
+    let mut check = |when: &str, (wrong, named, near): (bool, bool, bool), held: Option<&String>| {
+        let allowed = if wrong { named && held.is_none() } else { near && held.is_some() };
+        if wrong != held.is_some() && !allowed {
             bad.push(format!("{when}: {}", held.map_or("a wrong tap posts", |w| w.as_str())));
         }
     };
@@ -170,7 +195,7 @@ fn the_post_and_a_new_generation_agree_on_random_stacks() {
             let how = format!("{:?}", job.later);
             let how = how.split('(').next().unwrap_or("").to_owned();
             let source = if job.source.is_some() { "plate" } else { "stock" };
-            format!("{n}\t{}\t{how}\t{source}\t{before}\t{}\t{after}\t{}\t{}\t{:?}", job.plates.len(), word(&v.first), word(&v.post), word(&v.fresh), judged(job, v))
+            format!("{n}\t{}\t{how}\t{source}\t{before}\t{}\t{after}\t{}\t{}\t{:?}\t{}\t{}", job.plates.len(), word(&v.first), word(&v.post), word(&v.fresh), judged(job, v), names_the_narrowest(job, &stacks(job)[1]), nearly_one_size(job, &stacks(job)[1]))
         };
         std::fs::write(file, rows.iter().map(line).collect::<Vec<_>>().join("\n")).expect("the ledger");
     }
