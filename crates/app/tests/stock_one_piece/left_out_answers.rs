@@ -60,7 +60,10 @@ pub fn press_each_answer(d: &mut Doc, deep: usize) -> usize {
             check(d, &way);
         }
         if let Some(own) = row.with_own_stock() {
-            keep_own_stock(&d.w, &mut d.h, &row, own).expect("the own stock");
+            let own = own.to_owned();
+            if let Err(e) = keep_own_stock(&d.w, &mut d.h, &row, &own) {
+                panic!("{own}: {e}: {line}: {row:?}");
+            }
             check(d, "the own stock");
         } else if line.contains("for each setup that is another piece") {
             for said in row.0.iter().skip(1) {

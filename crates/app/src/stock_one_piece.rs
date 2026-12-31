@@ -74,7 +74,8 @@ pub struct Said {
     picked: bool,
     /// It is held in another way than the setup before it, so an own stock is a new block there.
     turned: bool,
-    /// Its own stock can be the answer: it is there, and it is no copy that is old now, which holds the post too.
+    /// Its own stock can be the answer: it is there, nobody picked it yet, and it is no copy that is old now, which holds
+    /// the post too.
     can_own: bool,
     /// Its operations that take material away, in the order of the program.
     cuts: Vec<String>,
@@ -125,7 +126,7 @@ fn read(world: &World) -> Vec<Said> {
             material: stock_material::in_force(world, Some(name)),
             of_document: stock_material::of_setup(world, Some(name)).is_none(),
             stock: stocks[i].clone(),
-            can_own: before.is_some() && block.is_some() && !setup_stock_copy::pick_is_old(world, name),
+            can_own: before.is_some() && block.is_some() && setup_stock::stored(world, name) != Some(StockSource::Own) && !setup_stock_copy::pick_is_old(world, name),
             block,
             shared_with: None,
             starts: before.is_none_or(|b| setup_stock::between(world, b, name) == StockSource::Own),

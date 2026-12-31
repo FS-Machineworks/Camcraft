@@ -2,7 +2,6 @@
 //! machine, and the ways out of a row by each of them.
 //! Provenance: our own tests.
 
-use camcraft_app::commands::piece_material::keep_own_stock;
 use camcraft_app::commands::{AlignPartToSetup, SetStock};
 use camcraft_app::fixture_in_work::judge;
 use camcraft_app::posting;
