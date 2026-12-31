@@ -108,7 +108,7 @@ fn stacks(job: &Job) -> [Vec<Plate>; 2] {
     match job.later {
         Later::Nothing => {}
         Later::Add(p) => after.push((usize::MAX, p)),
-        Later::Move(k, x) if x == 0.0 => after.push((k, job.plates[k].0)),
+        Later::Move(k, 0.0) => after.push((k, job.plates[k].0)),
         Later::Move(k, _) | Later::Remove(k) => after.retain(|p| p.0 != k),
     }
     [before, after].map(|s| s.into_iter().map(|p| p.1).collect())
