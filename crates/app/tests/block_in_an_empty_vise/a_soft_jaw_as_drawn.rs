@@ -103,11 +103,14 @@ fn only_a_soft_jaw_that_is_drawn_against_its_jaw_lets_the_job_post() {
 }
 
 /// A soft jaw that has its back at the height of the face of the jaw, but not against that jaw: its
-/// clamping face is there, it is beside the vise, over the jaw, out of square, or elsewhere.
+/// clamping face is there, it is beside the vise, over the jaw, out of square, or elsewhere. Or it is
+/// against that jaw, upside down or on its side, and only one of the two readers knows it.
 #[test]
 fn a_soft_jaw_that_is_at_no_jaw_keeps_the_hold() {
     let top = sized(CENTRED, 84.0).jaw_height;
     let leaning = Location { pos: Point3::new(128.5, 22.0, 0.0), rot: quat_from_axis_angle(0, 1.0_f64.to_radians()) };
+    // Its back is on the face of the jaw in these two, and `soft::in_the_jaws` does not find it.
+    let over = |z: f64, deg: f64| Location { pos: Point3::new(128.5, 22.0, z), rot: quat_from_axis_angle(1, deg.to_radians()) };
     for (case, at, held) in [
         ("against the jaw", spot(128.5, 22.0, 0.0, 0.0), false),
         ("the other way round", spot(128.5, 42.0, 0.0, 180.0), true),
@@ -116,6 +119,8 @@ fn a_soft_jaw_that_is_at_no_jaw_keeps_the_hold() {
         ("over the jaw", spot(128.5, 22.0, top, 0.0), true),
         ("out of square", spot(128.5, 22.0, 0.0, 1.0), true),
         ("leaning", leaning, true),
+        ("upside down", over(20.0, 180.0), true),
+        ("on its side", over(30.0, 90.0), true),
         ("elsewhere", spot(700.0, 300.0, 0.0, 0.0), true),
     ] {
         job(&[(60.0, at)], |_| {}, far(), held, case);
@@ -127,6 +132,9 @@ fn a_soft_jaw_that_is_at_no_jaw_keeps_the_hold() {
 /// is 0.03 mm, and the job stays held. The rule for known sizes, asked one more time with the box
 /// (`by_the_old_rule`), holds the real shape of the block. It has no word of the room behind a
 /// soft jaw, so it holds a clear one there as well. A plain fixture is free with one touch.
+///
+/// The last rows are the four jobs of the review of 2026-12-31. The soft jaw is upside down, and that
+/// rule does not find it (`soft::in_the_jaws`). So the setup is read by the sizes, word for word.
 #[test]
 fn two_touches_in_a_row_are_steel_in_steel() {
     for (short, into, held) in [(0.015, 0.015, true), (0.0, 0.015, false), (0.015, 0.0, false), (-0.015, -0.015, false)] {
@@ -147,6 +155,28 @@ fn two_touches_in_a_row_are_steel_in_steel() {
             } else {
                 j.silent(&case);
                 j.posts(AWAY, &case);
+            }
+        }
+    }
+    for touch in [0.015, 0.0195] {
+        // Short of its jaw with the shape in its back, or in its jaw with the shape in its face.
+        for (short, y) in [(touch, [42.0 - 2.0 * touch, 60.0]), (-touch, [5.0, 22.0 + 2.0 * touch])] {
+            for upside_down in [false, true] {
+                let case = format!("{short} short, the shape from Y{} to Y{}, upside down {upside_down}", y[0], y[1]);
+                let (mut j, name) = held_by_the_sizes();
+                let mut at = spot(128.5, 22.0 - short, 0.0, 0.0);
+                if upside_down {
+                    (at.pos.z, at.rot) = (20.0, quat_from_axis_angle(1, 180.0_f64.to_radians()));
+                }
+                let jaw = j.insert(&soft(250.0), at);
+                let before = said(&j);
+                let real = shape([80.0, y[0], 0.0], [100.0, y[1], 20.0]);
+                if upside_down {
+                    as_before(&mut j, &name, real, &before, &case);
+                } else {
+                    j.import_over(&name, real);
+                    j.still_held(&[&format!("the block '{name}' stands "), &format!(" mm in the soft jaw '{jaw}'")], &case);
+                }
             }
         }
     }

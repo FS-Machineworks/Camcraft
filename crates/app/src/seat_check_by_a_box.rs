@@ -1,8 +1,8 @@
 //! A block or a pair at an empty or a tilted vise that only the old sizes of an imported shape
 //! hold (#9966, `seat_check_in_a_jaw`). The sizes say nothing of the real shape, so the box round
 //! it is read. It is asked only for a setup of `one_vise`: one vise and its soft jaws, each with
-//! the shape of its sizes and each soft jaw drawn against its jaw, no mod vise, and no fixture
-//! whose shape cannot be read.
+//! the shape of its sizes and each soft jaw found in the opening and against its jaw, no mod vise,
+//! and no fixture whose shape cannot be read.
 //!
 //! - **The hold goes away only where the box meets no other fixture of the setup** by more than
 //!   [`TOL`]: the vise, a soft jaw, a block, a pair, a plain fixture, and each other one. The old
@@ -13,7 +13,8 @@
 //! - **Each piece is read where it is drawn.** `one_vise` lets a soft jaw be up to [`TOL`] off its
 //!   jaw. That is added to its depth in a third fixture: two touches are not one ([`off_its_jaw`]).
 //! - **The old rule is asked one more time**, with each imported piece as its box
-//!   ([`by_the_old_rule`]): what it still holds stays held.
+//!   ([`by_the_old_rule`]): what it still holds stays held. It finds each soft jaw, as `one_vise`
+//!   asks that. It reads each one against its jaw, so two touches are not one there either.
 //! - **The box is in the own frame of the shape**, so a turned one is not read wider.
 //! - **No two fixtures stand in each other** ([`in_each_other`]), also where none of them is a
 //!   block or a pair: such a setup cannot be made on a machine.

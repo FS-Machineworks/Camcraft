@@ -16,15 +16,16 @@
 //! - **In the frame of the vise**: each piece is read as it stands from the vise, so a tilted
 //!   vise has the same rule as an upright one.
 //! - **An imported shape has no sizes** (#9966). In a setup with one vise whose shape is that of
-//!   its sizes, and with soft jaws that have theirs and are drawn against its jaws ([`one_vise`]),
+//!   its sizes, and with soft jaws that have theirs and are found at its jaws ([`one_vise`]),
 //!   a block or a pair with an imported shape is read by the box round its real shape. A hold by
 //!   its old sizes goes away only where that box is clear of each other fixture, and no two
 //!   fixtures of the setup stand in each other (`by_a_box`). Where nothing is held and the box is
 //!   in a jaw, the post says that nothing checked the two ([`may_be_in`]).
 //! - **In each other setup only the sizes are read**, also under an imported shape: a second
-//!   vise or a mod vise, an imported vise or soft jaw, a soft jaw that is drawn short of its jaw or
-//!   into it, a shape that cannot be read. The drawing does not say there where a soft jaw stands
-//!   on the machine (#10234). The hold can be on a right job.
+//!   vise or a mod vise, an imported vise or soft jaw, a soft jaw that is drawn short of its jaw,
+//!   into it or upside down, a shape that cannot be read. The drawing does not say there where a
+//!   soft jaw stands on the machine, or not each rule reads it (#10234). The hold can be on a
+//!   right job.
 //! - **Not read here**: the jaws of a mod vise (#9966, #9984).
 //!
 //! Provenance: our own geometry over `seat_check_jaw`.
@@ -127,14 +128,22 @@ pub(super) fn judge(world: &World, declared: Option<&str>, from: &str, out: &mut
 
 /// Is this a setup where the box round an imported block or pair is read in place of its old
 /// sizes? It has one vise, and no jaw of a mod vise beside it. That vise and each soft jaw have
-/// the shape of their sizes, each soft jaw is drawn against a jaw of the vise, and each fixture
-/// has a shape that can be read. In each other setup the sizes stay the rule.
+/// the shape of their sizes, and each fixture has a shape that can be read. Each soft jaw is found
+/// by the two readers that `by_a_box` asks: by `soft::in_the_jaws` in the opening, and by
+/// [`off_its_jaw`] against a jaw of the vise. One that is upside down has its frame on top, and
+/// only the second one knows it. In each other setup the sizes stay the rule.
 fn one_vise(drawn: &[Drawn], others: &[Drawn]) -> bool {
     let mut vises = drawn.iter().filter(|d| d.def.vise.is_some());
     let (Some(v), None) = (vises.next(), vises.next()) else { return false };
     let known = !drawn.iter().any(|d| d.reshaped && !d.is_block()) && !others.iter().any(|d| d.def.mod_jaw.is_some());
-    let placed = drawn.iter().filter(|d| d.is_soft_jaw()).all(|j| off_its_jaw(v, j).is_some());
+    let placed = drawn.iter().filter(|d| d.is_soft_jaw()).all(|j| in_the_opening(v, j) && off_its_jaw(v, j).is_some());
     known && placed && drawn.iter().chain(others).all(|d| d.solid().is_some())
+}
+
+/// Does the rule for known sizes ([`in_a_jaw`]) find the soft jaw `j` between the jaws of the vise `v`?
+fn in_the_opening(v: &Drawn, j: &Drawn) -> bool {
+    let Some(p) = v.def.vise.as_ref() else { return false };
+    !soft::in_the_jaws(&[seen_from(&v.at, j)], &own_steel(v), p, &Plan::WORLD).is_empty()
 }
 
 /// How far the soft jaw `j` is drawn off its place against a jaw of the vise `v`, mm: the most of
