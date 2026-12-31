@@ -34,7 +34,7 @@ pub use store::{ENV_VAR, LIBRARY_FILE, LibraryError, add, find, library_path, lo
 pub const FORMAT: &str = "camcraft-recipes";
 /// The original envelope version, also written for all-zero libraries.
 pub const VERSION: u64 = 1;
-const FLOOR_STOCK_VERSION: u64 = 2;
+pub(crate) const FLOOR_STOCK_VERSION: u64 = 2;
 /// #7206: some recipe keeps the operation's spindle speed override.
 const SPINDLE_RPM_VERSION: u64 = 3;
 /// A recipe of another kind than a Face says that nobody gave its feeds. A build that reads the mark
@@ -45,19 +45,6 @@ const OPEN_FEEDS_VERSION: u64 = 4;
 /// `edge`, `picks.tabs`, `deep_peck`). Older releases ignore these keys and
 /// drop them on the next save.
 pub const PARAMS_STEP_VERSION: u64 = 5;
-
-/// Recipe library version required by each `ParamsDto` key in
-/// `project::PARAMS_STEPS` (#10006). `floor_stock` stays on version 2.
-pub const PARAMS_KEY_VERSIONS: &[(&str, u64)] = &[
-    ("floor_stock", FLOOR_STOCK_VERSION),
-    ("finish", PARAMS_STEP_VERSION),
-    ("finish_feed", PARAMS_STEP_VERSION),
-    ("retract_feed", PARAMS_STEP_VERSION),
-    ("predrilled_only", PARAMS_STEP_VERSION),
-    ("edge", PARAMS_STEP_VERSION),
-    ("picks.tabs", PARAMS_STEP_VERSION),
-    ("deep_peck", PARAMS_STEP_VERSION),
-];
 
 /// One saved recipe.
 #[derive(Clone, Debug, PartialEq)]
@@ -110,16 +97,8 @@ impl CutRecipe {
 /// The entry and the envelope version it needs.
 fn entry_to_json(r: &CutRecipe) -> Result<(Value, u64), String> {
     let dto = project::ParamsDto::from_params(&r.params);
-    let mut version = VERSION;
-    for step in project::PARAMS_STEPS {
-        if (step.check)(&dto) {
-            let needs = PARAMS_KEY_VERSIONS
-                .iter()
-                .find(|(k, _)| *k == step.key)
-                .map_or(PARAMS_STEP_VERSION, |(_, v)| *v);
-            version = version.max(needs);
-        }
-    }
+    let asked = project::PARAMS_STEPS.iter().filter(|step| (step.check)(&dto));
+    let mut version = asked.map(|step| step.recipe_version).fold(VERSION, u64::max);
     let params = serde_json::to_value(dto).unwrap_or(Value::Null);
     if params.is_null() {
         return Err(format!("cut recipe '{}': its parameters cannot be written", r.name));
@@ -237,21 +216,14 @@ pub fn parse(text: &str) -> Result<Vec<CutRecipe>, String> {
 mod tests {
     use super::*;
 
+    /// A key of the table with a library version that the reader does not
+    /// know would write a library that no release opens.
     #[test]
-    fn every_project_params_step_has_a_recipe_library_version() {
+    fn the_reader_opens_the_library_version_of_every_params_step() {
         for step in project::PARAMS_STEPS {
-            assert!(step.project_version > 0, "project step {:?} must name a positive version", step.key);
-            assert!(
-                PARAMS_KEY_VERSIONS.iter().any(|(k, _)| *k == step.key),
-                "project step {:?} has no entry in cut_recipe::PARAMS_KEY_VERSIONS",
-                step.key
-            );
-        }
-        for (key, _) in PARAMS_KEY_VERSIONS {
-            assert!(
-                project::PARAMS_STEPS.iter().any(|s| s.key == *key),
-                "cut_recipe::PARAMS_KEY_VERSIONS key {key:?} is not in project::PARAMS_STEPS"
-            );
+            assert!(step.recipe_version > VERSION, "{}: an older release must refuse it", step.key);
+            let text = format!(r#"{{"format":"{FORMAT}","version":{},"recipes":[]}}"#, step.recipe_version);
+            assert_eq!(parse(&text), Ok(Vec::new()), "{}", step.key);
         }
     }
 }

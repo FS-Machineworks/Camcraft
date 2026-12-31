@@ -200,3 +200,36 @@ fn version_5_library_keeps_open_feeds_marks_of_version_4() {
     let back_v3 = cut_recipe::parse(&doc.to_string()).expect("parse v3");
     assert_eq!(back_v3[0].open_feeds, OpenFeeds::default(), "v3 must still drop open_feeds");
 }
+
+/// The libraries that releases before this one wrote: version 1 with the key
+/// in it. They open, and the next save gives them version 5.
+#[test]
+fn a_version_1_library_with_one_of_the_keys_opens_and_is_saved_as_version_5() {
+    for (label, _, keyed) in seven_cases() {
+        let now = cut_recipe::to_text(std::slice::from_ref(&keyed)).expect("write keyed");
+        let mut doc: Value = serde_json::from_str(&now).expect("recipe JSON");
+        doc["version"] = json!(1);
+        let back = cut_recipe::parse(&doc.to_string()).unwrap_or_else(|e| panic!("{label}: {e}"));
+        assert_eq!(back, [keyed], "{label} preserves every field");
+        assert_eq!(cut_recipe::to_text(&back).expect("save again"), now, "{label}");
+    }
+}
+
+/// A library without the keys keeps its version and its bytes.
+#[test]
+fn a_library_of_version_1_to_4_without_the_keys_is_saved_with_the_same_bytes() {
+    use camcraft_app::open_feeds::OpenFeeds;
+    let floor = with_json_patch(OpType::Pocket, "floor", |v| {
+        v["pocket"]["floor_stock"] = json!(0.5);
+    });
+    let mut rpm = plain(OpType::Face, "rpm");
+    rpm.spindle_rpm = Some(6000.0);
+    let mut open = plain(OpType::Pocket, "open");
+    open.open_feeds = OpenFeeds { feed: true, plunge_feed: true };
+    for (version, row) in [(1, plain(OpType::Face, "plain")), (2, floor), (3, rpm), (4, open)] {
+        let text = cut_recipe::to_text(std::slice::from_ref(&row)).expect("write");
+        assert_eq!(version_of(&text), version);
+        let back = cut_recipe::parse(&text).expect("parse");
+        assert_eq!(cut_recipe::to_text(&back).expect("save again"), text, "version {version}");
+    }
+}

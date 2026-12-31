@@ -2,12 +2,15 @@
 //! Provenance: our own project grammar and command validation rules.
 
 use super::*;
+use crate::cut_recipe::{FLOOR_STOCK_VERSION, PARAMS_STEP_VERSION};
 
 /// A `ParamsDto` key whose presence steps the project file version and the
 /// cut recipe library version (#10006).
 pub(crate) struct ParamsStep {
     pub key: &'static str,
     pub project_version: u32,
+    /// The cut recipe library version of a recipe with the key.
+    pub recipe_version: u64,
     pub check: fn(&ParamsDto) -> bool,
 }
 
@@ -39,18 +42,20 @@ fn has_deep_peck(params: &ParamsDto) -> bool {
     matches!(params, ParamsDto::Drill { deep_peck: Some(_), .. })
 }
 
-/// Every `ParamsDto` key that steps the project file version. Both
-/// `written_version` and `cut_recipe` read this table so a project step
-/// cannot be forgotten by the cut recipe library (#10006).
+/// Every `ParamsDto` key that steps the project file version, with the
+/// version of a cut recipe library that holds it (#10006). `written_version`
+/// and `cut_recipe` both read this table. A version step for an operation
+/// parameter goes here only: a step written as its own line in
+/// `written_version` leaves the recipe library without it.
 pub(crate) const PARAMS_STEPS: &[ParamsStep] = &[
-    ParamsStep { key: "finish", project_version: super::file::CONTOUR_FINISH_PROJECT_VERSION, check: has_contour_finish },
-    ParamsStep { key: "finish_feed", project_version: super::file::CONTOUR_FINISH_PROJECT_VERSION, check: has_contour_finish_feed },
-    ParamsStep { key: "retract_feed", project_version: RETRACT_FEED_PROJECT_VERSION, check: has_retract_feed },
-    ParamsStep { key: "predrilled_only", project_version: super::file::PREDRILLED_ONLY_PROJECT_VERSION, check: asks_predrilled_only },
-    ParamsStep { key: "floor_stock", project_version: FLOOR_STOCK_PROJECT_VERSION, check: ParamsDto::has_nonzero_floor_stock },
-    ParamsStep { key: "edge", project_version: super::edge_follow_dto::EDGE_FOLLOW_PROJECT_VERSION, check: has_edge_follow },
-    ParamsStep { key: "picks.tabs", project_version: super::contour_tab_version::CONTOUR_TAB_PROJECT_VERSION, check: has_tab_positions },
-    ParamsStep { key: "deep_peck", project_version: super::deep_peck_version::DEEP_PECK_PROJECT_VERSION, check: has_deep_peck },
+    ParamsStep { key: "finish", project_version: super::file::CONTOUR_FINISH_PROJECT_VERSION, recipe_version: PARAMS_STEP_VERSION, check: has_contour_finish },
+    ParamsStep { key: "finish_feed", project_version: super::file::CONTOUR_FINISH_PROJECT_VERSION, recipe_version: PARAMS_STEP_VERSION, check: has_contour_finish_feed },
+    ParamsStep { key: "retract_feed", project_version: RETRACT_FEED_PROJECT_VERSION, recipe_version: PARAMS_STEP_VERSION, check: has_retract_feed },
+    ParamsStep { key: "predrilled_only", project_version: super::file::PREDRILLED_ONLY_PROJECT_VERSION, recipe_version: PARAMS_STEP_VERSION, check: asks_predrilled_only },
+    ParamsStep { key: "floor_stock", project_version: FLOOR_STOCK_PROJECT_VERSION, recipe_version: FLOOR_STOCK_VERSION, check: ParamsDto::has_nonzero_floor_stock },
+    ParamsStep { key: "edge", project_version: super::edge_follow_dto::EDGE_FOLLOW_PROJECT_VERSION, recipe_version: PARAMS_STEP_VERSION, check: has_edge_follow },
+    ParamsStep { key: "picks.tabs", project_version: super::contour_tab_version::CONTOUR_TAB_PROJECT_VERSION, recipe_version: PARAMS_STEP_VERSION, check: has_tab_positions },
+    ParamsStep { key: "deep_peck", project_version: super::deep_peck_version::DEEP_PECK_PROJECT_VERSION, recipe_version: PARAMS_STEP_VERSION, check: has_deep_peck },
 ];
 
 /// Select the version that can represent all records in the document.
