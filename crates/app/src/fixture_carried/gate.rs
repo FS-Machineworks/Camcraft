@@ -319,7 +319,7 @@ pub fn carried_fixture_verdicts_with(world: &World, mut work: ScanWork) -> Carri
         let to = setup.as_deref().unwrap_or_default();
         for (fname, fe) in fixtures {
             let judge = |body: &Body| fixture_judge(world, &fname, &fe, body, &mut work);
-            let (judge, body, origin) = match stock.read((&fname, model::entity_world_aabb(world, &fe)), judge, |j| matches!(j.read, HoldRead::Clear)) {
+            let (judge, body, origin) = match stock.read(&fname, judge, |j| matches!(j.read, HoldRead::Clear)) {
                 Some(Ok(said)) => said,
                 Some(Err(line)) => { problems.push(line); continue }
                 None => continue,

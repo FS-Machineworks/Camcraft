@@ -4,10 +4,9 @@
 //! body: with cuts of a setup before, or with metal beside that block ([`Program::way`]).
 //!
 //! - **The chain is asked first, and its hold stands.**
-//! - **Where the chain is clear, the real body is asked too**, unless the block of the chain holds all of it.
+//! - **Where the chain is clear, the real body is asked too, each time.** No box answers in its place: the gate holds
+//!   steel some cells away from a body too (#8503), and a box does not say what the simulation refuses.
 //! - **A real body that cannot be read holds the post** by name. It is never left out.
-//!
-//! The real body is made only for a fixture that the chain does not hold and that is near it.
 //!
 //! Provenance: our own design.
 
@@ -17,7 +16,6 @@ use std::sync::Arc;
 use flecs_ecs::prelude::World;
 
 use super::FIXTURE_HOLD_NOT_JUDGED;
-use crate::geometry::Aabb;
 use crate::held_stock::{Program, Way, fits};
 use crate::setup_stock;
 use crate::stock_sim::Body;
@@ -47,30 +45,28 @@ impl<'a> Stock<'a> {
         self.way.get_or_init(|| if self.setup.is_empty() { Way::InTheChain } else { self.program.way(&self.setup, self.chain.as_ref().map(|c| c.0.as_str())) })
     }
 
-    /// The real body, where the chain does not have it. `always`: also where the block of the chain holds it.
-    fn real(&self, always: bool) -> Result<Option<&Body>, &str> {
+    /// The real body, where the chain does not have it.
+    fn real(&self) -> Result<Option<&Body>, &str> {
         match self.way() {
-            Way::Real { start, inside, .. } if always || !inside => {
-                self.real.get_or_init(|| self.program.body(&self.setup, start)).as_ref().map(|b| b.as_deref()).map_err(String::as_str)
-            }
+            Way::Real(start) => self.real.get_or_init(|| self.program.body(&self.setup, start)).as_ref().map(|b| b.as_deref()).map_err(String::as_str),
             Way::Unknown(why) => Err(why),
-            _ => Ok(None),
+            Way::InTheChain => Ok(None),
         }
     }
 
-    /// What `judge` says of `fixture` with the box `at`, the body that it read, and the setup that leaves it.
+    /// What `judge` says of `fixture`, the body that it read, and the setup that leaves it.
     /// `clear`: no steel stands in it. `None`: the setup takes no cut stock over.
     ///
     /// # Errors
     /// The real body cannot be read: the line for `fixture`.
     pub(super) fn read<T>(
-        &self, (fixture, at): (&str, Option<Aabb>), mut judge: impl FnMut(&Body) -> T, clear: impl Fn(&T) -> bool,
+        &self, fixture: &str, mut judge: impl FnMut(&Body) -> T, clear: impl Fn(&T) -> bool,
     ) -> Option<Result<(T, &Body, &str), String>> {
         let said = self.chain.as_ref().map(|(origin, body)| (judge(body), &**body, origin.as_str()));
-        if said.as_ref().is_some_and(|s| !clear(&s.0)) || at.is_some_and(|at| !self.way().reaches(&at)) {
+        if said.as_ref().is_some_and(|s| !clear(&s.0)) {
             return said.map(Ok);
         }
-        match self.real(false) {
+        match self.real() {
             Ok(None) => said.map(Ok),
             Ok(Some(body)) => Some(Ok((judge(body), body, self.from.as_str()))),
             Err(why) => Some(Err(format!(
@@ -87,12 +83,12 @@ impl<'a> Stock<'a> {
             let world = self.program.world;
             let (origin, _) = self.chain.as_ref().filter(|c| std::ptr::eq(&*c.1, body))?;
             let before = setup_stock::previous(world, origin)?;
-            let real = self.real(true).ok().flatten()?;
+            let real = self.real().ok().flatten()?;
             if setup_stock::carry_refusal(world, origin).is_some() || !clear(real) {
                 return None;
             }
             // A setup that takes a stock over and states a larger one is held too (#9239).
-            let larger = setup_stock::has_declared_stock(world, Some(origin)) && !fits(world, origin, &before, true).unwrap_or(false);
+            let larger = setup_stock::has_declared_stock(world, Some(origin)) && !fits(world, origin, &before).unwrap_or(false);
             let first = if larger { format!("set the stock of '{origin}' to the one of '{before}', and ") } else { String::new() };
             Some(format!("; if '{origin}' holds the part of '{before}', {first}let '{origin}' take what '{before}' leaves behind"))
         };
@@ -105,7 +101,7 @@ impl<'a> Stock<'a> {
 /// block with no path yet has no body: the post names it, and the answer is asked again with its path.
 pub(super) fn is_clear(world: &World, setup: &str, clear: impl Fn(&Body) -> bool) -> bool {
     let program = Program::by_the_tools(world);
-    let Way::Real { start, .. } = program.way(setup, None) else { return false };
+    let Way::Real(start) = program.way(setup, None) else { return false };
     program.body(setup, &start).ok().flatten().is_some_and(|b| clear(&b))
         && (!start.picked || program.incoming(setup).is_ok_and(|b| b.is_none_or(|b| clear(&b))))
 }

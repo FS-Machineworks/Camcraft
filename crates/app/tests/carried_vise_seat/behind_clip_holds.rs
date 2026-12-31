@@ -78,11 +78,22 @@ pub(super) fn strap(j: &mut Job, setup: &str, low: [f64; 3], high: [f64; 3]) {
     j.1.execute(&j.0, TagFixture::new(&j.0, "strap", Some(setup)).expect("a strap"));
 }
 
+/// New steel in the stock of an operation asks for a look at that operation, and the note holds the post (#10163). The
+/// user looks, so that each hold here says something of the stock.
+pub(super) fn reviewed(world: &World, h: &mut History) {
+    for (name, e) in camcraft_app::setup::operation_order(world) {
+        if !model::operation_meta_of(world, &e).needs_review.is_empty() {
+            h.execute(world, camcraft_app::commands::MarkOperationReviewed::new(world, &name).expect("a look"));
+        }
+    }
+}
+
 /// A soft jaw that fills the box from `low` to `high`.
 pub(super) fn jaw(j: &mut Job, setup: &str, low: [f64; 3], high: [f64; 3]) {
     let a = Accessory::SoftJaw { width: high[0] - low[0], height: high[2] - low[2], thickness: high[1] - low[1], spec: Default::default() };
     let to = at((low[0] + high[0]) * 0.5, low[1], low[2]);
     j.1.execute(&j.0, InsertAccessory::new(&j.0, &a, Some(setup), AccessoryPlacement::At(to)).expect("a jaw"));
+    reviewed(&j.0, &mut j.1);
 }
 
 /// What the gate says of the fixtures of the last setup, in one word for each line.
@@ -330,7 +341,7 @@ fn each_answer_of_main_and_the_one_now() {
         ("parallels in the metal beside a picked block", leads::parallels_beside_forty, UNCUT, UNCUT),
         ("a soft jaw in the metal beside a picked block", leads::a_nest_beside_forty, UNCUT, UNCUT),
         ("a lower block after a stated one on another machine", leads::a_stated_block_on_another_machine, NONE, "not judged"),
-        ("a lower block after a copy on another machine", leads::a_copy_on_another_machine, NONE, NONE),
+        ("a lower block after a copy on another machine", leads::a_copy_on_another_machine, NONE, "not judged"),
         ("a vise that was fitted before a small drill", leads::a_vise_that_was_fitted_before_the_small_drill, NONE, "in the carried stock, off the stock"),
     ];
     let mut wrong = Vec::new();

@@ -66,6 +66,7 @@ fn job(first: &str, third: &str, steel: &str) -> Job {
             put(&mut j.1, &nest, at(0.0, 21.0, -5.0));
         }
     }
+    super::steel::reviewed(&j.0, &mut j.1);
     activate(&j.0, &mut j.1, "Setup4");
     op(&j.0, &mut j.1, "Last", part(), contour(24.0, 10.0));
     again(&j.0, &mut j.1);

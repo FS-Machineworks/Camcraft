@@ -250,7 +250,10 @@ pub fn signature(world: &World, name: &str) -> Option<[f64; 2]> {
         if first.refusal(world, &begins::cut_in(world), name).is_some() {
             return None;
         }
-        memo::sum(world, &first.setup, name, &ahead(world, Some(&first.setup), name))?
+        let sum = memo::sum(world, &first.setup, name, &ahead(world, Some(&first.setup), name))?;
+        // A clip ends on the grid, and a smaller cutter anywhere in the program makes another one ([`rough`]). With no
+        // clip the number is the one that projects have.
+        if first.setup == setup_stock::carried_origin_stock(world, Some(name))?.0 { sum } else { sum ^ behind::finest_by_the_tools(world).to_bits().rotate_left(17) }
     } else {
         memo::sum(world, name, name, &crate::active_program::OpList::default())?
     };

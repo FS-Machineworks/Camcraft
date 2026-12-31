@@ -11,6 +11,8 @@ use camcraft_app::setup_stock::{self, StockSource};
 
 #[path = "behind_clip_chains.rs"]
 mod chains;
+#[path = "behind_clip_grid.rs"]
+mod grid;
 #[path = "behind_clip_holds.rs"]
 mod steel;
 #[path = "behind_clip_leads.rs"]
@@ -19,6 +21,8 @@ mod leads;
 mod back;
 #[path = "behind_clip_machines.rs"]
 mod machines;
+#[path = "behind_clip_near.rs"]
+mod near;
 #[path = "behind_clip_no_cut.rs"]
 mod no_cut;
 #[path = "behind_clip_straps.rs"]

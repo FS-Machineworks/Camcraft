@@ -123,7 +123,7 @@ impl Start {
         for stop in cuts.iter().map(String::as_str).filter(|c| rank(c) > rank(&self.setup) && rank(c) < rank(to)).chain([to]) {
             for at in route::route(world, Some(&frame), Some(stop)).into_iter().flatten() {
                 let step = match carry::entry(world, Some(&frame), Some(&at)) {
-                    Ok(Entry::Clip) => carry::one_machine(world, &frame, &at).err(),
+                    Ok(Entry::Clip) => carry::one_machine(world, &frame, &at).err().or_else(|| stock_sim::clip_refusal(world, Some(&at))),
                     Ok(Entry::Carry(_) | Entry::NewBlock) => None,
                     Err(why) => Some(why),
                 };

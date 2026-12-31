@@ -206,6 +206,7 @@ fn ask(seed: u64, odds: Option<[u64; 2]>) -> Option<Said> {
     };
     m.h.execute(&m.w, made.ok()?);
     let path = GenerateOperation::new(&m.w, "Cut").map(|g| m.h.execute(&m.w, g)).err().map(|e| e.to_string());
+    super::steel::reviewed(&m.w, &mut m.h);
     // One file for each machine.
     let dir = tempfile::tempdir().ok()?;
     let post = posting::post_mounts(&m.w, &dir.path().join("a.nc")).err();

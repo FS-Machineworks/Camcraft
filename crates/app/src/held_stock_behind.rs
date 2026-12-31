@@ -36,25 +36,12 @@ pub(crate) struct Program<'w> {
 pub(crate) enum Way {
     /// The chain has the same block and the same cuts.
     InTheChain,
-    Real {
-        start: Start,
-        /// The block of the chain holds the real body: what is clear of the one is clear of the other.
-        inside: bool,
-        /// The box round the block that the real body is made of.
-        room: Option<Aabb>,
-    },
+    /// Another one can come in, from here. Only its body says what is clear of it: a box round it is not enough. A
+    /// tilt reads the body again up to some cells outside its block, and a fixture near such a body is not judged
+    /// (#8503), however the boxes lie.
+    Real(Start),
     /// It cannot be read: why.
     Unknown(String),
-}
-
-impl Way {
-    /// Can a fixture with this box touch the real body? A body on a grid can be larger by some cells.
-    pub(crate) fn reaches(&self, b: &Aabb) -> bool {
-        let Self::Real { room: Some(r), .. } = self else { return true };
-        let allow = 0.05 * (r.max.x - r.min.x).max(r.max.y - r.min.y).max(r.max.z - r.min.z);
-        let near = |p: f64, q: f64, low: f64, high: f64| p <= high + allow && q >= low - allow;
-        near(b.min.x, b.max.x, r.min.x, r.max.x) && near(b.min.y, b.max.y, r.min.y, r.max.y) && near(b.min.z, b.max.z, r.min.z, r.max.z)
-    }
 }
 
 impl<'w> Program<'w> {
@@ -91,16 +78,7 @@ impl<'w> Program<'w> {
         if start.setup == chain.unwrap_or(&name) {
             return Way::InTheChain;
         }
-        let names = setup::names(world);
-        let earlier = |chain: &str| setup::rank(&names, Some(&start.setup)) < setup::rank(&names, Some(chain));
-        // The clip takes the top off, so the top is not compared. That is so only where the clip is made: a way
-        // that the simulation refuses leaves the stock unknown.
-        let clipped = |chain: &str| start.refusal(world, cuts, chain).is_none();
-        let inside = chain.is_some_and(|chain| earlier(chain) && fits(world, &start.setup, chain, false).unwrap_or(false) && clipped(chain));
-        let room = setup_stock::effective_stock_aabb(world, Some(&start.setup))
-            .zip(setup_relative::transform_between(world, &start.setup, &name).ok())
-            .map(|(b, turn)| turned_box(&b, &turn));
-        Way::Real { start, inside, room }
+        Way::Real(start)
     }
 
     /// The body that comes into `setup` from `start`. `None`: nothing cut or clips it, and the check of the uncut
@@ -137,7 +115,9 @@ pub(super) fn finest_by_the_tools(world: &World) -> f64 {
     let radius = |e: &flecs_ecs::prelude::Entity| {
         let op = model::operation_of(world, e).filter(|op| stock_sim::cut_of(world, op) == stock_sim::Cut::Counted)?;
         let tool = model::tool_of(world, &model::find_by_name(world, &op.tool)?)?;
-        crate::operation::thread_op::sim_radius(&tool, &op.params).ok()
+        let radius = crate::operation::thread_op::sim_radius(&tool, &op.params).ok()?;
+        // The pilot of a counterbore is a cutter of its own there (#4990).
+        Some(camcraft_tools::hole_kinds::pilot(&tool).map_or(radius, |(pilot, _)| radius.min(pilot)))
     };
     crate::active_program::active(world).iter().filter_map(|(_, e)| radius(e)).fold(f64::INFINITY, f64::min)
 }
@@ -149,17 +129,8 @@ fn corners(b: &Aabb, turn: &Location) -> [Point3; 8] {
     })
 }
 
-fn turned_box(b: &Aabb, turn: &Location) -> Aabb {
-    let all = corners(b, turn);
-    all.iter().fold(Aabb { min: all[0], max: all[0] }, |b, p| Aabb {
-        min: Point3::new(b.min.x.min(p.x), b.min.y.min(p.y), b.min.z.min(p.z)),
-        max: Point3::new(b.max.x.max(p.x), b.max.y.max(p.y), b.max.z.max(p.z)),
-    })
-}
-
-/// Is the block of `first` inside the block of `chain`? Not `with_top`: the clip takes that off. Only a box that
-/// is square to the axes fills its bounds.
-pub(crate) fn fits(world: &World, first: &str, chain: &str, with_top: bool) -> Option<bool> {
+/// Is the block of `first` inside the block of `chain`? Only a box that is square to the axes fills its bounds.
+pub(crate) fn fits(world: &World, first: &str, chain: &str) -> Option<bool> {
     let room = model::stock_world_aabb_for(world, Some(chain))?;
     let shape = model::stock_def_of(world, &setup::stock_entity(world, Some(chain))?)?;
     let StockShape::Box { dx, dy, dz } = shape else { return Some(false) };
@@ -170,9 +141,7 @@ pub(crate) fn fits(world: &World, first: &str, chain: &str, with_top: bool) -> O
     let block = setup_stock::effective_stock_aabb(world, Some(first))?;
     let turn = setup_relative::transform_between(world, first, chain).ok()?;
     let within = |v: f64, low: f64, high: f64| v >= low - ROUNDING && v <= high + ROUNDING;
-    let inside = |p: &Point3| {
-        within(p.x, room.min.x, room.max.x) && within(p.y, room.min.y, room.max.y) && p.z >= room.min.z - ROUNDING && (!with_top || p.z <= room.max.z + ROUNDING)
-    };
+    let inside = |p: &Point3| within(p.x, room.min.x, room.max.x) && within(p.y, room.min.y, room.max.y) && within(p.z, room.min.z, room.max.z);
     Some(corners(&block, &turn).iter().all(inside))
 }
 

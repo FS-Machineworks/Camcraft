@@ -34,6 +34,7 @@ pub(super) fn a_vise_in_the_metal_beside_a_picked_block() -> Job {
 
 fn put(j: &mut Job, setup: &str, a: &Accessory, to: Location) {
     j.1.execute(&j.0, InsertAccessory::new(&j.0, a, Some(setup), AccessoryPlacement::At(to)).expect("steel"));
+    super::steel::reviewed(&j.0, &mut j.1);
 }
 
 /// A block 10 wide, 1.5 mm in the metal beside the picked block.
@@ -213,9 +214,9 @@ pub(super) fn a_nest_beside_forty() -> Job {
     beside_forty(|j| put(j, "Setup4", &nest, at(0.0, 21.0, -5.0)))
 }
 
-/// Setup2 is on another machine, and Setup3 has a lower block. The jaw is in the top that Setup1 leaves. `stated`:
-/// the block of Setup2 is set by hand, so the simulation goes over it, refuses the way, and nobody makes the clip of
-/// Setup3. It steps over a copy, and then the clip takes that top off.
+/// Setup2 is on another machine, and Setup3 has a lower block. The jaw is in the top that Setup1 leaves. The simulation
+/// goes over Setup2 and refuses the way, so nobody makes the clip of Setup3. `stated`: the block of Setup2 is set by
+/// hand, and else it is a copy.
 fn a_lower_block_after_another_machine(stated: bool) -> Job {
     let mut j = chain(4, slab([24.0, 24.0], 2.0, 18.0), RAW);
     turned(&mut j, "Setup4");
