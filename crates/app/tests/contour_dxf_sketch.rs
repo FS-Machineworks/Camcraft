@@ -449,3 +449,6 @@ mod broken_outline_far;
 // #9675: each way out that the refusal names, in a job that needs both sides.
 #[path = "contour_dxf_sketch/way_out.rs"]
 mod way_out;
+// #10214: the entry of a closed chain stays clear of the other contours.
+#[path = "contour_dxf_sketch/clear_of_islands.rs"]
+mod clear_of_islands;
