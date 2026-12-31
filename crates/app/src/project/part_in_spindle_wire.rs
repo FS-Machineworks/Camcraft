@@ -7,6 +7,8 @@ use crate::cut_recipe::{FLOOR_STOCK_VERSION, PARAMS_STEP_VERSION};
 /// A `ParamsDto` key whose presence steps the project file version and the
 /// cut recipe library version (#10006).
 pub(crate) struct ParamsStep {
+    /// The name of the key, as a failing test names the row.
+    #[cfg_attr(not(test), allow(dead_code))]
     pub key: &'static str,
     pub project_version: u32,
     /// The cut recipe library version of a recipe with the key.
