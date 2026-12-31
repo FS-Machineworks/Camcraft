@@ -48,6 +48,8 @@ pub(super) fn others(world: &World, said: &[Said], takes: Option<&str>, picks: &
     for (at, s) in whole.iter_mut().enumerate() {
         let of = source(&steps, at).and_then(|cut| into(cut, at)).filter(|of| machine(of) == Some(&machines[at]));
         s.metal_of = of.or_else(|| s.metal_of.take());
+        // What another machine has in its vise is not the block here, also where the page says so.
+        s.starts |= at > 0 && machines[at] != machines[at - 1];
     }
     start_from_own(&mut whole, picks);
     let (mut alone, mut cuts) = (same(said), same(said));

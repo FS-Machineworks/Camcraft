@@ -326,6 +326,8 @@ fn run(from: usize, to: usize) -> [usize; 8] {
 
 #[test]
 fn no_chain_posts_a_cut_in_another_metal() {
+    // An empty setup takes over, by its page, what is in the vise of another machine: no cut meets two metals.
+    assert_eq!(run(4950, 4951)[1], 1);
     // Jobs in which a pick on one machine changes nothing in the program of the other one.
     for n in [3237, 5459, 10595, 11415, 12029] {
         assert_eq!(run(n, n + 1)[2], 0);
