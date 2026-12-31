@@ -7,6 +7,7 @@
 
 use super::broken_outline::{chamfer, cut, layer, refuses};
 use super::broken_outline_far::cuts_right;
+use super::layouts::{faults, layouts, Form, Shape, PART};
 use super::open_contours::{Job, circle, drawing, hatch, hatch_only, lines, sides, FRAME};
 use super::*;
 use serde_json::{json, Value};
@@ -105,6 +106,51 @@ fn a_hole_that_the_fill_goes_round_asks_for_its_side() {
             }
         }
         cuts_right(&job);
+    }
+}
+
+/// The plates with holes, islands and parts of #9675, each with a section fill in its outlines. The
+/// cut is the same, move by move, as in the drawing with no fill.
+#[test]
+fn a_section_fill_in_drawn_outlines_changes_no_move() {
+    let path = |s: &Shape| match s.form {
+        Form::Ring([x, y, r]) => fill(&[(x - r, y, 1.0), (x + r, y, 1.0)]),
+        Form::Rect(r) => hatch("fill", r),
+    };
+    for l in layouts() {
+        let fills: String = l.shapes.iter().map(path).collect();
+        let with = l.dxf(false, 0).replacen("ENTITIES\n", &format!("ENTITIES\n{fills}"), 1);
+        let picks = SrcRef::Selection(l.layers(&PART).into_iter().map(|n| GeoSel { entity: "plate".into(), feature: FeatureSel::SketchLayer(n.into()) }).collect());
+        for (kind, params) in both() {
+            let moves = |dxf: &str| cut(&format!("fills-{kind}-{}", l.tag), dxf, |_| (picks.clone(), params.clone())).unwrap_or_else(|e| panic!("{kind} {}: {e}", l.tag)).moves;
+            assert_eq!(moves(&with), moves(&l.dxf(false, 0)), "{kind} {}", l.tag);
+        }
+    }
+}
+
+/// A part in a window that only a fill shows. It asks, for the fill in one path for each outline and
+/// in two halves. With a stated side the lead goes through the wall of the window: the text says so.
+#[test]
+fn a_part_in_a_window_that_only_a_fill_shows_asks_and_no_side_is_offered() {
+    let (outer, window, part) = ([20.0, 20.0, 180.0, 140.0], [50.0, 40.0, 150.0, 120.0], [53.0, 43.0, 147.0, 117.0]);
+    let half = |y: f64, end: f64| {
+        fill(&[(20.0, 80.0, 0.0), (20.0, end, 0.0), (180.0, end, 0.0), (180.0, 80.0, 0.0), (150.0, 80.0, 0.0), (150.0, y, 0.0), (50.0, y, 0.0), (50.0, 80.0, 0.0)])
+    };
+    let lines_of = sides("outer", outer, 0.0) + &sides("ring", part, 0.0);
+    for (tag, fills) in [("paths", hatch("fill", outer) + &hatch("fill", window)), ("halves", half(40.0, 20.0) + &half(120.0, 140.0))] {
+        let dxf = drawing(&(fills + &lines_of));
+        let made = |side: Side| {
+            let mut params = stock_contour_params();
+            if let OpParams::Contour { side: s, lead, .. } = &mut params {
+                (*s, *lead) = (side, Lead::Linear { length: 8.0 });
+            }
+            cut(&format!("window-{tag}"), &dxf, |_| (layer("ring"), params))
+        };
+        let text = made(Side::Auto).expect_err("asks");
+        assert!(text.contains(ASKS[0]) && text.contains("is no safe way out while an outline is only a HATCH"), "{tag}: {text}");
+        let wall = Shape { layer: "window", form: Form::Rect(window) };
+        let wrong = faults(&made(Side::Outside).expect("a stated side is cut").moves, &[wall], &[], 2.0, 2.0);
+        assert_eq!(wrong.len(), 1, "{tag}: when this is empty, the text can offer the side");
     }
 }
 

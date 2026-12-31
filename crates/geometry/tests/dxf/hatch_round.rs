@@ -72,7 +72,7 @@ fn a_chain_in_such_a_hole_has_the_doubt_too_and_a_split_keeps_it() {
 #[test]
 fn a_fill_in_parts_in_a_drawn_plate_gives_no_doubt() {
     let hole = circle("c", 50.0, 30.0, 8.0) + &ring("outer", PLATE);
-    for paths in round_a_hole(8.0).into_iter().chain(round_a_hole(8.5)) {
+    for paths in round_a_hole(8.0) {
         let data = sketch(&drawing(4, "", &(fills(&paths) + &hole)));
         assert_eq!((doubt(&data, "c"), doubt(&data, "outer")), (None, None), "{} paths", paths.len());
     }
@@ -80,6 +80,21 @@ fn a_fill_in_parts_in_a_drawn_plate_gives_no_doubt() {
     let window = ring("window", SQUARE) + &ring("outer", PLATE) + &circle("island", 50.0, 30.0, 3.0);
     let data = sketch(&drawing(4, "", &(fills(&tiles()) + &window)));
     assert_eq!(["window", "outer", "island"].map(|layer| doubt(&data, layer)), [None; 3]);
+}
+
+/// The plate is drawn and its window is only the edge of a fill in pieces. The contour in it reads as
+/// a hole of the plate, and it is an island that stays. A fill that keeps 0.5 mm away from a hole
+/// looks the same, as it does with a boundary path of its own for the window.
+#[test]
+fn an_island_in_a_window_that_only_a_fill_shows_gives_a_doubt() {
+    let part = ring("outer", PLATE) + &circle("c", 50.0, 30.0, 4.0) + &circle("hole", 50.0, 30.0, 2.0);
+    let own = vec![hatch("fill", "", &[rectangle(PLATE), poly(1, &[(42.0, 30.0, 1.0), (58.0, 30.0, 1.0)])])];
+    let pieces = round_a_hole(8.0).into_iter().chain(round_a_hole(4.5)).chain([tiles()]).map(|paths| vec![fills(&paths)]);
+    for (i, text) in pieces.chain([own]).enumerate() {
+        let data = sketch(&drawing(4, "", &(text.concat() + &part)));
+        let asks = ["outer", "c", "hole"].map(|layer| doubt(&data, layer).is_some());
+        assert_eq!(asks, [false, true, true], "fill {i}");
+    }
 }
 
 /// A part between two others. A fill on one side of it is not round it. Fills on two sides are,
@@ -118,4 +133,38 @@ fn a_boundary_with_very_many_crossings_ends_with_an_answer() {
         let data = sketch(&drawing(4, "", &(hatch("fill", "", &[poly(1, &all)]) + &ring("c", [0.0, 0.0, length, 50.0]))));
         assert_eq!(doubt(&data, "c"), answer, "{length} mm");
     }
+}
+
+/// Many hatches. Each fill of a drawn plate costs little, so 400 plates with their fills ask nothing.
+/// Very many tiles that no outline draws, with many holes, go past the limit: then each hole asks.
+#[test]
+fn many_hatches_end_with_an_answer() {
+    let plate = |i: i32| {
+        let (x, y) = (f64::from(i % 20) * 30.0, f64::from(i / 20) * 30.0);
+        let around = [x, y, x + 20.0, y + 20.0];
+        let hole = poly(1, &[(x + 6.0, y + 10.0, 1.0), (x + 14.0, y + 10.0, 1.0)]);
+        hatch("fill", "", &[rectangle(around), hole]) + &ring("outer", around) + &circle("c", x + 10.0, y + 10.0, 4.0)
+    };
+    let data = sketch(&drawing(4, "", &(0..400).map(plate).collect::<String>()));
+    assert_eq!(data.chains().closed.len(), 800);
+    assert!(data.chains().closed.iter().all(|c| data.hatch_doubt(c.id).is_none()));
+
+    let tile = |i: i32| {
+        let (x, y) = (f64::from(i % 200), f64::from(i / 200));
+        rectangle([x, y, x + 1.0, y + 1.0])
+    };
+    // Each hole is smaller than a tile, and stands across the corner of four of them.
+    let holes: String = (0..60).map(|i| circle("c", 10.0 + 3.0 * f64::from(i), 100.0, 0.3)).collect();
+    let data = sketch(&drawing(4, "", &(hatch("fill", "", &(0..40_000).map(tile).collect::<Vec<_>>()) + &holes)));
+    assert_eq!(data.chains().closed.len(), 60);
+    assert!(data.chains().closed.iter().all(|c| data.hatch_doubt(c.id).is_some()));
+    // Between the tiles nothing holds a hole, and only the look round them can tell.
+    let grid = |i: i32| {
+        let (x, y) = (3.0 * f64::from(i % 200), 3.0 * f64::from(i / 200));
+        rectangle([x, y, x + 2.0, y + 2.0])
+    };
+    let holes: String = (0..60).map(|i| circle("c", 2.5 + 3.0 * f64::from(i), 302.5, 0.3)).collect();
+    let data = sketch(&drawing(4, "", &(hatch("fill", "", &(0..40_000).map(grid).collect::<Vec<_>>()) + &holes)));
+    let complex = |id| matches!(data.hatch_doubt(id).map(|d| d.why), Some(HatchFault::TooComplex));
+    assert!(data.chains().closed.iter().all(|c| complex(c.id)));
 }

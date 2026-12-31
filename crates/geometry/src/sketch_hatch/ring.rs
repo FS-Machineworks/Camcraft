@@ -71,7 +71,7 @@ impl Ring {
         self.points.iter().copied().zip(self.points.iter().copied().cycle().skip(1))
     }
 
-    fn distance(&self, p: Point2) -> f64 {
+    pub fn distance(&self, p: Point2) -> f64 {
         self.edges().map(|e| distance(p, e)).fold(f64::INFINITY, f64::min)
     }
 

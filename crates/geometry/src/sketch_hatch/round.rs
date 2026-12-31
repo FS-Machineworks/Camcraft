@@ -1,14 +1,16 @@
-//! Which outer contours have the fill of skipped HATCHes round them (#10168).
+//! Which contours have the fill of skipped HATCHes round them (#10168).
 //!
 //! A boundary can go round a hole and not hold it: one path with a slit to the hole, two fills that
 //! meet on a line through it, or a row of tiles. The hole then stands in no path. So this reading
-//! takes all the paths together and looks out from the middle of the contour.
+//! takes all the paths together and looks out from the middle of the contour. A window can be drawn
+//! by such fills only, too: a contour that reads as a hole of the plate is then an island in it.
 //!
 //! Provenance: our own design. A convex shape that does not hold a point is seen from it in less
 //! than half a turn (elementary plane geometry), so one plain fill beside a contour is never round it.
 //!
 //! Contract. It errs to the question: fills on two sides of a contour that together fill half of the
-//! directions are round it.
+//! directions are round it. For a contour that reads as a hole, only a fill that starts away from it,
+//! and where nothing is drawn, counts: the fill of a drawn plate starts at the hole.
 
 use super::ring::{Ring, Work};
 use super::{HatchDoubt, HatchFault, apart};
@@ -30,12 +32,12 @@ fn nesting(chain: &ClosedChain) -> Option<&Nesting> {
     chain.nesting.as_ref().ok()
 }
 
-/// Give a doubt to each outer chain that the fills of `paths` go round, and to each chain in it.
+/// Give a doubt to each chain that the fills of `paths` go round, and to each chain in it.
 pub(super) fn doubts(paths: &[Undrawn], chains: &[(&ClosedChain, Ring)], join: f64, work: &mut Work, out: &mut BTreeMap<ChainId, HatchDoubt>) -> Option<()> {
     let mut found: BTreeMap<ChainId, HatchDoubt> = BTreeMap::new();
     for (chain, ring) in chains {
-        let Some(place) = nesting(chain).filter(|n| n.role == LoopRole::Outer) else { continue };
-        if let Some(doubt) = round(paths, chains, (chain.id, place.parent, ring), join, work)? {
+        let Some(place) = nesting(chain) else { continue };
+        if let Some(doubt) = round(paths, chains, (chain.id, place, ring), join, work)? {
             found.insert(chain.id, doubt);
         }
     }
@@ -58,11 +60,11 @@ pub(super) fn doubts(paths: &[Undrawn], chains: &[(&ClosedChain, Ring)], join: f
     Some(())
 }
 
-/// The doubt of the outer chain `id` with the course `ring`, when fills go round it.
+/// The doubt of the chain `id` with the course `ring`, when fills go round it.
 fn round(
     paths: &[Undrawn],
     chains: &[(&ClosedChain, Ring)],
-    (id, parent, ring): (ChainId, Option<ChainId>, &Ring),
+    (id, place, ring): (ChainId, &Nesting, &Ring),
     join: f64,
     work: &mut Work,
 ) -> Option<Option<HatchDoubt>> {
@@ -76,7 +78,7 @@ fn round(
     }
     let mut near = Vec::new();
     for path in paths {
-        if counts(path, chains, (id, parent), join, work)? {
+        if counts(path, chains, (id, place.parent), join, work)? {
             near.push(path);
         }
     }
@@ -87,15 +89,21 @@ fn round(
         // Not along the axes, where the edges of a drawing are.
         let (sin, cos) = ((f64::from(k) + 0.37) / f64::from(RAYS) * TAU).sin_cos();
         let own = ring.on_ray(from, (cos, sin));
-        let mut hit = false;
-        for (path, seen) in near.iter().zip(&mut seen) {
+        let mut first: Option<(f64, usize)> = None;
+        for (i, path) in near.iter().enumerate() {
             let least = 4.0 * (join + ring.error + path.ring.error);
-            if path.ring.on_ray(from, (cos, sin)).iter().any(|fill| outside(*fill, &own, least)) {
-                *seen = true;
-                hit = true;
+            for fill in path.ring.on_ray(from, (cos, sin)).into_iter().filter(|fill| outside(*fill, &own, least)) {
+                if first.is_none_or(|(at, _)| fill.0 < at) {
+                    first = Some((fill.0, i));
+                }
             }
         }
-        hits += u32::from(hit);
+        let Some((at, i)) = first else { continue };
+        let start = Point2::new(from.x + at * cos, from.y + at * sin);
+        if place.role == LoopRole::Outer || !drawn(start, near[i].ring.error, chains, join, work)? {
+            seen[i] = true;
+            hits += 1;
+        }
     }
     if 2 * hits < RAYS {
         return Some(None);
@@ -103,6 +111,21 @@ fn round(
     let met = || near.iter().zip(&seen).filter(|(_, seen)| **seen).map(|(path, _)| *path);
     let doubt = met().next().zip(extents(met())).map(|(first, (lo, hi))| HatchDoubt { hatch: first.hatch, why: HatchFault::Round { lo, hi } });
     Some(doubt)
+}
+
+/// Whether a chain is drawn at `p`, where a fill with the error `error` starts.
+fn drawn(p: Point2, error: f64, chains: &[(&ClosedChain, Ring)], join: f64, work: &mut Work) -> Option<bool> {
+    work.spend(chains.len(), 1)?;
+    for (_, ring) in chains {
+        let tol = 4.0 * (join + ring.error + error);
+        if !apart((p, p), (ring.lo, ring.hi), tol) {
+            work.spend(ring.size(), 1)?;
+            if ring.distance(p) <= tol {
+                return Some(true);
+            }
+        }
+    }
+    Some(false)
 }
 
 /// Whether the fill `path` can be the outline of a part with the chain `id` in it. A section fill in
