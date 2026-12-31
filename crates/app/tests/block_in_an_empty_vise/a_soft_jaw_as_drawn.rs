@@ -111,6 +111,7 @@ fn a_soft_jaw_that_is_at_no_jaw_keeps_the_hold() {
     for (case, at, held) in [
         ("against the jaw", spot(128.5, 22.0, 0.0, 0.0), false),
         ("the other way round", spot(128.5, 42.0, 0.0, 180.0), true),
+        ("its back at the face, and its body in the jaw", spot(128.5, 62.0, 0.0, 180.0), true),
         ("beside the vise", spot(328.5, 22.0, 0.0, 0.0), true),
         ("over the jaw", spot(128.5, 22.0, top, 0.0), true),
         ("out of square", spot(128.5, 22.0, 0.0, 1.0), true),

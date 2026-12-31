@@ -36,7 +36,8 @@ fn lose_the_shape(j: &Job, name: &str) {
     e.entity_view(&j.world).remove(Facets::id());
 }
 
-/// One thing more in the setup, clear of all, and the hold stays. With none of them it goes away.
+/// One thing more in the setup, clear of all, and the hold stays. With none of them it goes away. The
+/// soft jaw is drawn against its jaw, so only its shape is not known.
 #[test]
 fn one_thing_that_is_not_known_keeps_the_hold_of_the_sizes() {
     let mod_jaw = |j: &mut Job| {
@@ -47,7 +48,7 @@ fn one_thing_that_is_not_known_keeps_the_hold_of_the_sizes() {
         let mut j = one_vise(false);
         let vise = j.empty.clone();
         let name = stop(&mut j, 1.0, 11.0, 0.0);
-        let jaw = (what == "an imported soft jaw").then(|| j.insert(&soft(60.0), spot(700.0, 300.0, 0.0, 0.0)));
+        let jaw = (what == "an imported soft jaw").then(|| j.insert(&soft(60.0), spot(155.0, 2.0, 0.0, 0.0)));
         match what {
             "a second vise" => drop(j.vise(&sized(CENTRED, 44.0), spot(700.0, 300.0, 0.0, 0.0))),
             "a mod vise jaw" => mod_jaw(&mut j),
