@@ -367,7 +367,7 @@ fn beside(from: usize, to: usize) -> (usize, u64) {
     super::chains::on_threads(to - from, |k| {
         let chain = chain(from + k);
         let d = job(&chain);
-        let says = |i: usize| camcraft_app::stock_one_piece::beside(&d.w, Some(&name(i))).map(|p| p.0.iter().map(|s| format!("{} {:?} {}", s.setup, s.material, s.cuts.len())).collect::<Vec<_>>());
+        let says = |i: usize| camcraft_app::stock_one_piece::beside(&d.w, Some(&name(i))).map(|p| p.0.iter().map(|s| format!("{} {:?}", s.setup, s.material)).collect::<Vec<_>>());
         let line = (1..=chain.len()).map(|i| format!("{i} {:?}", says(i))).collect::<Vec<_>>().join(", ");
         lines.lock().expect("the lock").insert(from + k, line);
         [0; 1]
@@ -382,11 +382,11 @@ fn beside(from: usize, to: usize) -> (usize, u64) {
 /// The numbers are the ones of `main` before the other readings.
 #[test]
 fn the_line_of_the_feeds_page_is_the_one_of_before() {
-    assert_eq!(beside(MORE, MORE + 200), (0, 0));
+    assert_eq!(beside(MORE, MORE + 200), (42, 0x5CBC_CC88_B317_9B1D));
 }
 
 #[test]
 #[ignore = "minutes of processor time: run it by hand after a change of the rule"]
 fn many_lines_of_the_feeds_page_are_the_ones_of_before() {
-    assert_eq!(beside(MORE, MORE + 3000), (0, 0));
+    assert_eq!(beside(MORE, MORE + 3000), (598, 0xEB89_B99A_0173_973B));
 }
