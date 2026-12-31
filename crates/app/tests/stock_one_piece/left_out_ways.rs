@@ -101,6 +101,27 @@ fn an_own_stock_that_is_not_enough_has_no_button() {
     assert!(pairs(&d).is_empty() && files(&d).is_ok());
 }
 
+/// The same, and Setup3 has no stock of its own. Then no own stock ends it, and the line does not name that way.
+#[test]
+fn an_own_stock_that_nobody_can_pick_is_no_way_out() {
+    let mut d = Doc::blocks(&[STEEL, BRASS]);
+    d.document(BRASS);
+    d.setup(None);
+    d.takes(3);
+    let mut d = faced(d, &[1, 2, 3]);
+    d.beside(2);
+    for row in pieces(&d.w) {
+        let line = row.problem();
+        println!("WAY no stock | {line}");
+        assert!(!line.contains("another piece") && line.contains("state "), "{line}");
+        assert!([2, 3].iter().all(|i| !row.can_pick(&name(*i))), "{line}");
+    }
+    assert!(!pieces(&d.w).is_empty());
+    // The pick by hand changes nothing: the steel of Setup1 still comes into Setup3.
+    d.own(2);
+    assert_eq!(pairs(&d), named(&[(2, 1), (3, 1)]));
+}
+
 /// The strap is in the picked brass block of Setup3. Setup2 has brass too, but its one cut is at the other copies: what it
 /// leaves behind is the steel of Setup1, so the line does not offer to take that over.
 #[test]
