@@ -3,6 +3,8 @@
 //! need it together.
 //! Provenance: our own rule.
 
+use flecs_ecs::prelude::World;
+
 use super::words::{list, verb};
 use super::{Piece, Said, differing, metal, roots, silent, split};
 use crate::tools::WorkMaterial;
@@ -35,17 +37,17 @@ impl Piece {
 
     /// The materials that need more stocks than the ones of the piece, and the setups whose own stock is not enough
     /// ([`Said::not_own`]), by all readings.
-    pub(super) fn limits(&self, said: &[Said], more: &[metal::Reading], before: &[Piece]) -> (Vec<(WorkMaterial, String)>, Vec<String>) {
-        let needs = self.materials().into_iter().filter_map(|m| Some((m, self.needs(m, said, more, before)?))).collect();
+    pub(super) fn limits(&self, world: &World, said: &[Said], more: &[metal::Reading], before: &[Piece]) -> (Vec<(WorkMaterial, String)>, Vec<String>) {
+        // With one reading the stocks of the piece are enough.
+        let needs = self.materials().into_iter().filter(|_| !more.is_empty()).filter_map(|m| Some((m, self.needs(m, said, more, before)?))).collect();
         let each: Vec<usize> = (1..self.0.len()).filter(|i| self.0[*i].can_own).collect();
         let ends = |at: &[usize]| {
             let at: Vec<usize> = said.iter().enumerate().filter(|(_, s)| at.iter().any(|i| self.0[*i].setup == s.setup)).map(|(i, _)| i).collect();
-            let picked = |mut all: Vec<Said>| {
-                start_from_own(&mut all, &at);
-                all
-            };
-            let readings: Vec<metal::Reading> = more.iter().map(|r| picked(with_metal(said, r)).into_iter().map(|s| s.metal_of).collect()).collect();
-            self.stays(&rows(&picked(said.to_vec()), &readings), before).is_empty()
+            let mut picked = said.to_vec();
+            start_from_own(&mut picked, &at);
+            // The own stock ends a hold also where a warning is left, as in `agree_after`.
+            let after = rows(&picked, &metal::others(world, &picked, None, &at));
+            self.stays(&after, before).iter().all(|p| self.is_held() && !p.is_held())
         };
         let alone = self.others().into_iter().filter(|i| !ends(&[*i])).map(|i| self.0[i].setup.clone());
         (needs, alone.chain((!ends(&each)).then(String::new)).collect())
@@ -101,12 +103,12 @@ impl Piece {
 }
 
 /// `said` with the metal of another reading.
-fn with_metal(said: &[Said], reading: &metal::Reading) -> Vec<Said> {
+pub(super) fn with_metal(said: &[Said], reading: &metal::Reading) -> Vec<Said> {
     said.iter().zip(reading).map(|(s, of)| Said { metal_of: of.clone(), ..s.clone() }).collect()
 }
 
 /// Each setup of `at` starts from its own stock.
-fn start_from_own(said: &mut [Said], at: &[usize]) {
+pub(super) fn start_from_own(said: &mut [Said], at: &[usize]) {
     let names: Vec<String> = said.iter().map(|s| s.setup.clone()).collect();
     for i in at {
         (said[*i].starts, said[*i].metal_of) = (true, None);

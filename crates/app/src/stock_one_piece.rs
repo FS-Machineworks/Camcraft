@@ -95,7 +95,7 @@ fn takes_away(world: &World, op: &crate::schema::Operation) -> bool {
 pub(crate) fn taken_from(world: &World, setup: &str) -> Vec<String> {
     let all = read(world);
     let Some(at) = all.iter().position(|s| s.setup == setup) else { return Vec::new() };
-    metal::others(world, &all, Some(setup)).into_iter().filter_map(|reading| reading[at].clone()).collect()
+    metal::others(world, &all, Some(setup), &[]).into_iter().filter_map(|reading| reading[at].clone()).collect()
 }
 
 /// Each setup, with the metal by the last cut before it.
@@ -145,12 +145,10 @@ fn read(world: &World) -> Vec<Said> {
 #[must_use]
 pub fn pieces(world: &World) -> Vec<Piece> {
     let all = read(world);
-    let more = metal::others(world, &all, None);
+    let more = metal::others(world, &all, None, &[]);
     let mut out = rows(&all, &more);
-    if !more.is_empty() {
-        let limits: Vec<_> = out.iter().map(|p| p.limits(&all, &more, &out)).collect();
-        out.iter_mut().zip(limits).for_each(|(p, (needs, not_own))| (p.0[0].needs, p.0[0].not_own) = (needs, not_own));
-    }
+    let limits: Vec<_> = out.iter().map(|p| p.limits(world, &all, &more, &out)).collect();
+    out.iter_mut().zip(limits).for_each(|(p, (needs, not_own))| (p.0[0].needs, p.0[0].not_own) = (needs, not_own));
     out
 }
 

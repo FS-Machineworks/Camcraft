@@ -15,6 +15,7 @@
 
 use flecs_ecs::prelude::World;
 
+use super::rows::{start_from_own, with_metal};
 use super::{Said, metal_in};
 use crate::setup_mount::machine_of;
 use crate::setup_stock::{self, StockSource};
@@ -25,12 +26,15 @@ use crate::stock_sim::steps::{Step, operations, setups};
 pub(super) type Reading = Vec<Option<String>>;
 
 /// Each reading that is another one than the one in `said`. `takes`: as if this setup took over what is before it.
-pub(super) fn others(world: &World, said: &[Said], takes: Option<&str>) -> Vec<Reading> {
+/// `picks`: as if these had their own stock picked, as in `said`. On a machine alone a pick counts where that setup is
+/// there, and against the setup before it there.
+pub(super) fn others(world: &World, said: &[Said], takes: Option<&str>, picks: &[usize]) -> Vec<Reading> {
     let ops = operations(world);
     let names: Vec<String> = said.iter().map(|s| s.setup.clone()).collect();
     let machines: Vec<_> = names.iter().map(|n| machine_of(world, Some(n))).collect();
     let same: Reading = said.iter().map(|s| s.metal_of.clone()).collect();
-    let own = |name: &str| takes != Some(name) && setup_stock::stored(world, name) == Some(StockSource::Own);
+    let picked = |name: &str| picks.iter().any(|i| names[*i] == name);
+    let own = |name: &str| takes != Some(name) && (picked(name) || setup_stock::stored(world, name) == Some(StockSource::Own));
     // A setup that takes over has the metal of the setup before it.
     let into = |cut: usize, at: usize| match takes == Some(names[at].as_str()) {
         true if cut + 1 >= at => Some(names[cut].clone()),
@@ -44,7 +48,9 @@ pub(super) fn others(world: &World, said: &[Said], takes: Option<&str>) -> Vec<R
         let of = source(&steps, at).and_then(|cut| into(cut, at));
         of.filter(|of| machine(of) == Some(&machines[at])).or_else(|| same[at].clone())
     };
-    let whole: Reading = (0..names.len()).map(whole).collect();
+    let mut whole = with_metal(said, &(0..names.len()).map(whole).collect());
+    start_from_own(&mut whole, picks);
+    let whole: Reading = whole.into_iter().map(|s| s.metal_of).collect();
     let (mut alone, mut cuts) = (same.clone(), same.clone());
     for first in (0..said.len()).filter(|i| machines.iter().position(|m| *m == machines[*i]) == Some(*i)) {
         let on: Vec<usize> = (0..said.len()).filter(|i| machines[*i] == machines[first]).collect();

@@ -268,6 +268,10 @@ fn see(chain: &[Link]) -> (Seen, String) {
     (seen, why)
 }
 
+fn words(chain: &[Link]) -> Vec<String> {
+    chain.iter().map(|s| format!("{:?}{}{}{}{}", s.does, s.picked.map_or("", |own| if own { "+own" } else { "+takes" }), if s.turned { "+turned" } else { "" }, if s.second { "+B" } else { "" }, if s.steel { ":steel" } else { ":brass" }) + if s.stated { "+stated" } else { "" } + if s.about_z { "+z" } else { "" } + if s.third { "+C" } else { "" }).collect()
+}
+
 /// Each way out of each row is pressed too, and each one of the rows that are left. Off where the file runs on `main`.
 const PRESS: bool = true;
 
@@ -278,8 +282,10 @@ fn run(from: usize, to: usize) -> [usize; 8] {
         let n = from + k;
         let chain = chain(n);
         let (seen, why) = see(&chain);
-        let pressed = if PRESS && seen.two { super::left_out_answers::press_each_answer(&mut job(&chain), 1) } else { 0 };
-        let words: Vec<String> = chain.iter().map(|s| format!("{:?}{}{}{}{}", s.does, s.picked.map_or("", |own| if own { "+own" } else { "+takes" }), if s.turned { "+turned" } else { "" }, if s.second { "+B" } else { "" }, if s.steel { ":steel" } else { ":brass" }) + if s.stated { "+stated" } else { "" } + if s.about_z { "+z" } else { "" } + if s.third { "+C" } else { "" }).collect();
+        let words: Vec<String> = words(&chain);
+        // A way out that fails names its job.
+        let press = || super::left_out_answers::press_each_answer(&mut job(&chain), 1);
+        let pressed = if PRESS && seen.two { std::panic::catch_unwind(press).unwrap_or_else(|_| panic!("CHAIN {n}: a way out fails: {}", words.join(", "))) } else { 0 };
         lines.lock().expect("the lock").insert(n, format!("CHAIN {n} | {seen:?} | {why} | {}", words.join(", ")));
         let count = |is: bool| usize::from(is);
         [1, count(seen.posts), count(seen.posts && seen.wrong), count(seen.posts && !seen.wrong && seen.picked), count(seen.posts && seen.no_body), count(seen.two), count(seen.only_two && !seen.wrong), pressed]
@@ -293,6 +299,10 @@ fn run(from: usize, to: usize) -> [usize; 8] {
 
 #[test]
 fn no_chain_posts_a_cut_in_another_metal() {
+    // Jobs in which a pick on one machine changes nothing in the program of the other one.
+    for n in [3237, 5459, 10595, 11415, 12029] {
+        assert_eq!(run(n, n + 1)[2], 0);
+    }
     let sum = run(0, 240);
     assert_eq!(sum[2], 0, "{sum:?}");
     assert_eq!(run(FORMS + 3000, FORMS + 3120)[2], 0);
