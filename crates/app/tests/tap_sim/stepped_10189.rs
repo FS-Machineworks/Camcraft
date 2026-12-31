@@ -5,7 +5,7 @@
 //! hole must post as before.
 
 use super::*;
-use camcraft_app::commands::{CreatePatternFolder, CreateSetup};
+use camcraft_app::commands::{ActivateSetup, AlignPartToSetup, CreatePatternFolder, CreateSetup};
 use camcraft_app::posting;
 use camcraft_app::schema::PatternKind;
 
@@ -241,4 +241,49 @@ fn a_tap_in_a_hole_declared_at_its_nominal_size_posts() {
     // than its wall: the model's wall is the tap's own, below z 12 too.
     let short = job(stepped(6.8, 6.8, -2.0), None, 4.0, STEP, 4.0);
     posts("6.8 declared as 8.0", &short);
+}
+
+#[test]
+fn a_counterbore_inside_the_thread_needs_a_record_at_the_tap_drill_radius() {
+    // The limit: 7.6 over 6.8 with a record at 4.0 has the shape of 7.6 over
+    // 6.7, which is wrong if the 7.6 is the tapped hole. The user has to say
+    // which hole it is, and the refusal says how.
+    for up in [7.6, 8.0] {
+        let world = job(stepped(up, 6.8, -2.0), None, 4.0, -2.0, 4.0);
+        refused(&format!("{up} over 6.8, the 6.8 declared as 8.0"), &world);
+        let why = posting::post_setup_unwritten(&world).expect_err("held");
+        assert!(why.contains("stop it above a smaller hole") && why.contains("set the diameter of the hole to its drill size"), "{why}");
+        posts(&format!("{up} over 6.8, the way round"), &job(stepped(up, 6.8, -2.0), None, 3.4, -2.0, 4.0));
+    }
+}
+
+/// The tap in a setup that turns the part by `a` degrees about X (3+2). The
+/// model leans by the same angle the other way, so its hole stands along the
+/// tool axis of the setup.
+fn leaned(part: Mesh, a: f64) -> World {
+    let world = new_world();
+    let mut h = History::default();
+    h.execute(&world, AddTool::new(&world, "TAP-M8", tool("TAP-M8")).expect("tap"));
+    let (s, c) = (-a).to_radians().sin_cos();
+    let mid = (TOP + BOTTOM) / 2.0;
+    let lean = |p: Point3| Point3::new(p.x, c * p.y - s * (p.z - mid), mid + s * p.y + c * (p.z - mid));
+    let facets = part.facets.iter().map(|t| Triangle::new(lean(t.a), lean(t.b), lean(t.c))).collect();
+    h.execute(&world, ImportModel::from_mesh("block", Mesh::from_facets(facets)));
+    h.execute(&world, CreateSetup::new(&world, None, None).expect("setup"));
+    h.execute(&world, AlignPartToSetup::angles(&world, "Setup1", [a, 0.0, 0.0]).expect("turn"));
+    h.execute(&world, ActivateSetup::new(&world, Some("Setup1")).expect("activate"));
+    let stock = SetStock::new(&world, StockShape::FromModel { source: "block".into() }, Location::default());
+    h.execute(&world, stock.expect("stock"));
+    let tap = drilling(CycleChoice::Tap, Hole { floor_z: STEP, ..hole(3.4) }, 4.0);
+    h.execute(&world, CreateOperation::new(&world, "Op1", "TAP-M8", SrcRef::Entity("block".into()), tap).expect("create tap"));
+    h.execute(&world, GenerateOperation::new(&world, "Op1").expect("generate tap"));
+    world
+}
+
+#[test]
+fn a_tap_in_a_tilted_setup_over_a_smaller_lower_hole_is_refused() {
+    for a in [30.0, 90.0] {
+        refused(&format!("6.8 over 6.7, turned by {a}"), &leaned(stepped(6.8, 6.7, -2.0), a));
+        posts(&format!("one 6.8, turned by {a}"), &leaned(stepped(6.8, 6.8, -2.0), a));
+    }
 }

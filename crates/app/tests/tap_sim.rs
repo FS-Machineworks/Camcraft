@@ -24,6 +24,8 @@ use camcraft_app::world::new_world;
 
 #[path = "tap_sim/stepped_10189.rs"]
 mod stepped_10189;
+#[path = "tap_sim/random_10189.rs"]
+mod random_10189;
 
 const TOP: f64 = 20.0;
 const BOTTOM: f64 = -10.0;

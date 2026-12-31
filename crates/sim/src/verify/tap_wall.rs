@@ -9,7 +9,8 @@
 //! declared radius, else the widest wall between the entry and the floor of
 //! the hole that the thread can meet. So a hole declared at its thread's
 //! nominal size, on a model that draws it at tap-drill size, keeps its own
-//! wall, and a smaller hole below it in the same span does not become one.
+//! wall, and a smaller hole below it in the same span does not become one. A
+//! round wall names the hole before a facet of a cross bore or of a cone does.
 
 use super::hole_wall::{WALL_SAG, facet_sag, nearest};
 use crate::geometry::Triangle;
@@ -33,6 +34,8 @@ pub struct TappedHole {
     pub thread_radius: f64,
     pub entry_z: f64,
     pub floor_z: f64,
+    /// The lowest Z that the tap reaches in the hole, mm.
+    pub bottom_z: f64,
 }
 
 /// Where a wall stands about an axis: its nearest vertex and its nearest
@@ -58,9 +61,48 @@ fn is_wall(f: &Triangle) -> bool {
     len > 1e-12 && n.z.abs() <= WALL_NZ * len
 }
 
+/// A wall facet, read about the axis of a hole.
+struct Wall {
+    /// The nearest and the farthest corner.
+    r: [f64; 2],
+    /// The lowest and the highest corner.
+    z: [f64; 2],
+    corners: [f64; 3],
+    /// How far the facet leans in or out over its own height.
+    lean: f64,
+    stand: Stand,
+}
+
+impl Wall {
+    fn of(f: &Triangle, c: [f64; 2]) -> Self {
+        let t = corners(f);
+        let r = t.map(|p| (p[0] - c[0]).hypot(p[1] - c[1]));
+        let span = |v: [f64; 3]| [v[0].min(v[1]).min(v[2]), v[0].max(v[1]).max(v[2])];
+        let z = span(t.map(|p| p[2]));
+        let n = (f.b - f.a).cross(f.c - f.a);
+        let lean = (z[1] - z[0]) * n.z.abs() / n.x.hypot(n.y).max(1e-12);
+        Self { r: span(r), z, corners: r, lean, stand: stand(&t, c) }
+    }
+
+    /// Each corner stands at one radius.
+    fn is_round(&self) -> bool {
+        self.r[1] - self.r[0] <= WALL_TOL
+    }
+
+    fn on(&self, r: f64) -> bool {
+        self.corners.iter().any(|c| (c - r).abs() <= WALL_TOL)
+    }
+
+    /// The facet is of the cylinder `r`. A corner can stand on a chord of it,
+    /// where a cross bore cuts a side. A cone leans, and is not of it.
+    fn is_part_of_a_cylinder(&self, r: f64) -> bool {
+        self.lean <= WALL_TOL && self.corners.iter().all(|c| (c - r).abs() <= WALL_SAG)
+    }
+}
+
 impl TappedHole {
     fn readable(&self) -> bool {
-        let read = [self.xy[0], self.xy[1], self.radius, self.thread_radius, self.entry_z, self.floor_z];
+        let read = [self.xy[0], self.xy[1], self.radius, self.thread_radius, self.entry_z, self.floor_z, self.bottom_z];
         read.iter().all(|v| v.is_finite()) && self.radius > 0.0
     }
 
@@ -68,46 +110,37 @@ impl TappedHole {
     /// where the model draws no wall that the thread can meet in the hole's
     /// span.
     fn own_wall<'a>(&self, facets: impl Iterator<Item = &'a Triangle>) -> Stand {
-        let from_axis = |p: &[f64; 3]| (p[0] - self.xy[0]).hypot(p[1] - self.xy[1]);
-        let walls: Vec<_> = facets
+        // A wall under the end of the tap is not cut: it names nothing.
+        let end = self.floor_z.max(self.bottom_z);
+        let walls: Vec<Wall> = facets
             .filter(|f| is_wall(f))
-            .map(corners)
-            .filter(|t| {
-                let (lo, hi) = t.iter().fold((f64::INFINITY, f64::NEG_INFINITY), |(l, h), p| (l.min(p[2]), h.max(p[2])));
-                hi > self.floor_z + WALL_TOL && lo < self.entry_z - WALL_TOL
-            })
+            .map(|f| Wall::of(f, self.xy))
+            .filter(|w| w.z[1] > end + WALL_TOL && w.z[0] < self.entry_z - WALL_TOL)
             .collect();
-        let on = |t: &[[f64; 3]; 3], r: f64| t.iter().any(|p| (from_axis(p) - r).abs() <= WALL_TOL);
         // The widest wall that the thread can meet, never the narrowest: of
         // two holes the narrow one is the metal that must hold the post.
         let reach = self.radius.max(self.thread_radius) + WALL_TOL;
-        let widest = |round: bool| {
+        let own = |round: bool| {
+            let read = || walls.iter().filter(move |w| !round || w.is_round());
+            if read().any(|w| w.on(self.radius)) {
+                return Some(self.radius);
+            }
+            read().map(|w| w.r[0]).filter(|&r| r <= reach).reduce(f64::max)
+        };
+        let least = |r: f64, whole: bool| {
             walls
                 .iter()
-                .filter_map(|t| {
-                    let (lo, hi) = t.iter().map(from_axis).fold((f64::INFINITY, 0.0_f64), |(l, h), r| (l.min(r), h.max(r)));
-                    (lo <= reach && (!round || hi - lo <= WALL_TOL)).then_some(lo)
-                })
-                .reduce(f64::max)
-        };
-        let own = if walls.iter().any(|t| on(t, self.radius)) {
-            Some(self.radius)
-        } else {
-            // A facet of a cross bore has corners at many radii: a round
-            // wall goes first.
-            widest(true).or_else(|| widest(false))
-        };
-        let least = |whole: bool| {
-            let r = own?;
-            walls
-                .iter()
-                .filter(|t| on(t, r) && (!whole || t.iter().all(|p| (from_axis(p) - r).abs() <= WALL_SAG)))
-                .map(|t| stand(t, self.xy))
+                .filter(|w| w.on(r) && (!whole || w.is_part_of_a_cylinder(r)))
+                .map(|w| w.stand)
                 .reduce(|o, s| Stand { vertex: o.vertex.min(s.vertex), point: o.point.min(s.point) })
         };
-        // A steep cone from the own wall down to a smaller one has corners on
-        // the two: it is the own wall only where nothing else is.
-        least(true).or_else(|| least(false)).unwrap_or(Stand { vertex: self.radius, point: self.radius })
+        // A round wall goes first. A facet of a cross bore, or of a steep cone
+        // between two holes, has corners at different radii: it names the hole
+        // only where the model has no round wall in it.
+        own(true)
+            .and_then(|r| least(r, true))
+            .or_else(|| own(false).and_then(|r| least(r, false)))
+            .unwrap_or(Stand { vertex: self.radius, point: self.radius })
     }
 
     /// Whether `t` stands inside the wall `own`. The vertices decide for a
@@ -142,120 +175,5 @@ pub fn inside_the_tapped_wall(holes: &[TappedHole], model: &[&[Triangle]], judge
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-    use crate::geometry::Point3;
-
-    /// The wall of a round hole of radius `r` about the origin, `n` sides.
-    fn ring(r: f64, n: usize, lo: f64, hi: f64) -> Vec<Triangle> {
-        let at = |k: usize, z: f64| {
-            let a = k as f64 * std::f64::consts::TAU / n as f64;
-            Point3::new(r * a.cos(), r * a.sin(), z)
-        };
-        (0..n)
-            .flat_map(|k| [Triangle::new(at(k, lo), at(k, hi), at(k + 1, hi)), Triangle::new(at(k, lo), at(k + 1, hi), at(k + 1, lo))])
-            .collect()
-    }
-
-    fn hole(radius: f64, floor_z: f64) -> TappedHole {
-        TappedHole { xy: [0.0, 0.0], radius, thread_radius: 4.0, entry_z: 20.0, floor_z }
-    }
-
-    fn inside(h: TappedHole, model: &[Triangle]) -> usize {
-        inside_the_tapped_wall(&[h], &[model], model).len()
-    }
-
-    #[test]
-    fn a_smaller_hole_below_or_above_is_not_the_tapped_wall() {
-        for (own, other) in [(4.0, 3.5), (3.4, 3.35)] {
-            let below: Vec<_> = ring(own, 96, 12.0, 20.0).into_iter().chain(ring(other, 96, -2.0, 12.0)).collect();
-            assert_eq!(inside(hole(own, 12.0), &below), 192, "{own} over {other}");
-            // A record whose floor was moved down to the bottom of the tap.
-            assert_eq!(inside(hole(own, 4.0), &below), 192, "{own} over {other}, floor at the tap's bottom");
-            let above: Vec<_> = ring(own, 96, 0.0, 12.0).into_iter().chain(ring(other, 96, 12.0, 20.0)).collect();
-            assert_eq!(inside(TappedHole { entry_z: 12.0, ..hole(own, 0.0) }, &above), 192, "{own} under {other}");
-        }
-    }
-
-    #[test]
-    fn a_wall_as_wide_as_the_tapped_one_stays_its_own() {
-        // One hole declared at the nominal size and drawn at tap-drill size,
-        // its record shorter than its wall.
-        let long: Vec<_> = ring(3.4, 96, 12.0, 20.0).into_iter().chain(ring(3.4, 96, 0.0, 12.0)).collect();
-        assert_eq!(inside(hole(4.0, 12.0), &long), 0);
-        // The same size with other, coarser sides, and a wider hole.
-        let coarse: Vec<_> = ring(3.4, 96, 12.0, 20.0).into_iter().chain(ring(3.4, 32, 0.0, 12.0)).collect();
-        assert_eq!(inside(hole(3.4, 12.0), &coarse), 0);
-        let wide: Vec<_> = ring(3.4, 96, 12.0, 20.0).into_iter().chain(ring(5.0, 96, 0.0, 12.0)).collect();
-        assert_eq!(inside(hole(3.4, 12.0), &wide), 0);
-        // A stepped record names its narrow bore: the counterbore over it is wider.
-        let stepped: Vec<_> = ring(5.0, 96, 12.0, 20.0).into_iter().chain(ring(3.4, 96, 0.0, 12.0)).collect();
-        assert_eq!(inside(hole(3.4, 0.0), &stepped), 0);
-    }
-
-    #[test]
-    fn the_smaller_of_two_holes_is_never_the_tapped_wall() {
-        // A record at the nominal radius, or under the two walls, whose span
-        // has the two walls: the smaller one is not the thread's.
-        for (own, other, radius) in [(3.4, 3.35, 4.0), (3.8, 3.35, 4.0), (3.5, 3.45, 3.4), (3.4, 3.35, 4.3)] {
-            let model: Vec<_> = ring(own, 96, 12.0, 20.0).into_iter().chain(ring(other, 96, -2.0, 12.0)).collect();
-            for floor in [4.0, -2.0] {
-                assert_eq!(inside(hole(radius, floor), &model), 192, "{own} over {other}, record {radius} to {floor}");
-            }
-        }
-        // A counterbore wider than the thread is not threaded: the hole
-        // under it is the tapped one.
-        let under: Vec<_> = ring(4.5, 96, 12.0, 20.0).into_iter().chain(ring(3.4, 96, 0.0, 12.0)).collect();
-        assert_eq!(inside(hole(4.0, 0.0), &under), 0);
-    }
-
-    #[test]
-    fn a_cross_bore_or_a_steep_cone_does_not_move_the_wall() {
-        // A facet of a cross bore: its nearest corner is at 3.7, wider than
-        // the 3.4 mm wall and not round about this axis.
-        let cross = Triangle::new(Point3::new(3.7, 0.0, 8.0), Point3::new(9.0, 0.0, 8.0), Point3::new(9.0, 0.5, 14.0));
-        let crossed: Vec<_> = ring(3.4, 96, 0.0, 20.0).into_iter().chain([cross]).collect();
-        assert_eq!(inside(hole(4.0, 0.0), &crossed), 0);
-        // 4.0 mm, a cone of 0.5 mm over 6 mm (a lean under WALL_NZ), 3.5 mm.
-        let at = |k: usize, r: f64, z: f64| {
-            let a = k as f64 * std::f64::consts::TAU / 96.0;
-            Point3::new(r * a.cos(), r * a.sin(), z)
-        };
-        let cone = (0..96).flat_map(|k| {
-            [
-                Triangle::new(at(k, 3.5, 6.0), at(k, 4.0, 12.0), at(k + 1, 4.0, 12.0)),
-                Triangle::new(at(k, 3.5, 6.0), at(k + 1, 4.0, 12.0), at(k + 1, 3.5, 6.0)),
-            ]
-        });
-        let coned: Vec<_> = ring(4.0, 96, 12.0, 20.0).into_iter().chain(cone).chain(ring(3.5, 96, -2.0, 6.0)).collect();
-        assert_eq!(inside(hole(4.0, -2.0), &coned), 384, "the cone and the hole under it");
-    }
-
-    #[test]
-    fn a_thread_that_the_model_draws_is_refused_at_a_nominal_record_only() {
-        // The limit of the decision file: roots at 4.0, crests at 3.325.
-        let drawn: Vec<_> = (0..16)
-            .flat_map(|k| {
-                let z = f64::from(k) * 1.25;
-                ring(4.0, 96, z, z + 0.2).into_iter().chain(ring(3.325, 96, z + 0.6, z + 0.9))
-            })
-            .collect();
-        assert_eq!(inside(hole(4.0, 0.0), &drawn), 16 * 192);
-        assert_eq!(inside(hole(3.325, 0.0), &drawn), 0);
-    }
-
-    #[test]
-    fn a_flat_in_a_hole_with_the_same_corners_stands_inside() {
-        // An octagon on the same circle: its flats are 0.26 mm nearer.
-        let flats: Vec<_> = ring(3.4, 96, 12.0, 20.0).into_iter().chain(ring(3.4, 8, 0.0, 12.0)).collect();
-        assert_eq!(inside(hole(3.4, 12.0), &flats), 16);
-    }
-
-    #[test]
-    fn a_hole_or_a_facet_that_is_not_finite_names_nothing() {
-        let model = ring(3.4, 32, 0.0, 20.0);
-        assert_eq!(inside(hole(f64::NAN, 0.0), &model), 0);
-        let bad = Triangle::new(Point3::new(f64::NAN, 0.0, 0.0), Point3::new(1.0, 0.0, 0.0), Point3::new(1.0, 0.0, 1.0));
-        assert!(inside_the_tapped_wall(&[hole(3.4, 0.0)], &[&model], &[bad]).is_empty());
-    }
-}
+#[path = "tap_wall_tests.rs"]
+mod tests;

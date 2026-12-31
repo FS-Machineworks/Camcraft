@@ -112,11 +112,12 @@ pub(super) fn acquit(
 ///
 /// `model` is each body that can draw the hole, `judged` each one that the
 /// solid law read, and `judge` runs that law with the full tap on the facets
-/// it is handed. Nothing happens for a tool that has no core reading.
+/// it is handed. `path` is in their frame. Nothing happens for a tool that has no core reading.
 pub(super) fn keep_past_own_wall(
     warns: &mut Vec<Warning>,
     tool: &Tool,
     params: &OpParams,
+    path: &crate::cl::Toolpath,
     model: &[&[Triangle]],
     judged: &[&[Triangle]],
     judge: impl FnOnce(&[Triangle]) -> Vec<Warning>,
@@ -125,6 +126,10 @@ pub(super) fn keep_past_own_wall(
     if tool.kind != ToolKind::Tap || core_tool(tool, params, None).is_none() {
         return;
     }
+    let deepest = |h: &crate::drilling::Hole| {
+        let here = path.moves.iter().filter(|m| (m.to.x - h.xy.x).hypot(m.to.y - h.xy.y) <= super::tap_pair::PAIR_AXIS_TOL);
+        here.map(|m| m.to.z).reduce(f64::min).unwrap_or(h.floor_z)
+    };
     let holes: Vec<TappedHole> = holes
         .iter()
         .map(|h| TappedHole {
@@ -133,6 +138,7 @@ pub(super) fn keep_past_own_wall(
             thread_radius: tool.diameter / 2.0,
             entry_z: h.entry_z,
             floor_z: h.floor_z,
+            bottom_z: deepest(h),
         })
         .collect();
     let inside: Vec<Triangle> = judged.iter().flat_map(|f| inside_the_tapped_wall(&holes, model, f)).collect();
@@ -144,6 +150,19 @@ pub(super) fn keep_past_own_wall(
             warns.push(w);
         }
     }
+}
+
+/// #10189: what the post says after a tap's `Gouge`: the two ways round. A
+/// counterbore that is not wider than the thread, with a record at the
+/// nominal radius, has the shape of a smaller lower hole, so the user has to
+/// say which hole is tapped. Empty for each other warning and tool.
+pub(super) fn way_round(world: &flecs_ecs::prelude::World, w: &Warning, op: &crate::operation::Operation) -> &'static str {
+    let tap = || crate::model::find_by_name(world, &op.tool).and_then(|e| crate::model::tool_of(world, &e));
+    if matches!(w, Warning::Gouge { .. }) && tap().is_some_and(|t| t.kind == ToolKind::Tap && core_tool(&t, &op.params, None).is_some()) {
+        return " - a tap cuts its thread in one hole only: stop it above a smaller hole on the same axis, \
+            or set the diameter of the hole to its drill size if the smaller hole is the one to tap";
+    }
+    ""
 }
 
 /// A body verdict's kind and move: the warnings a fluted-edge `Gouge`

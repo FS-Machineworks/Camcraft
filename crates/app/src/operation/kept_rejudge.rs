@@ -140,7 +140,7 @@ fn part_problem(world: &World, name: &str, op: &Operation, path: &Toolpath, know
                 });
                 // #10189: as at generation, a smaller hole on the axis is not the tap's own wall.
                 let source = job.frame.as_ref().map_or_else(|| job.material.facets.to_vec(), |f| f.local_facets(&job.material.facets));
-                super::tap_core::keep_past_own_wall(&mut warns, &job.tool, &job.params, &[&source, &facets], &[&facets], |inside| {
+                super::tap_core::keep_past_own_wall(&mut warns, &job.tool, &job.params, judged, &[&source, &facets], &[&facets], |inside| {
                     let mut w = Vec::new();
                     contain_into(&mut w, judged, inside, &cutter, DepthLaw::Keep, stl, excess, job.material.file_tolerance, &job.params, &[]);
                     w
