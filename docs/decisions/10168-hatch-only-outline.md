@@ -6,8 +6,10 @@
    (`ImportSummary::hatches`): lines, arcs, ellipses and splines, in a block for each `INSERT`,
    in millimetres.
 2. A boundary path is drawn when one closed chain has the same course within the join tolerance,
-   on any layer. A closed chain that stands in a path that is not drawn, or crosses it, has no
-   sure Auto side. A chain beside the path, or round it, keeps its side.
+   on any layer. Each point of each edge is compared, not only the vertices. A closed chain that
+   stands in a path that is not drawn, or crosses it, has no sure Auto side. The same is true for
+   an outer chain that the fills go round, and for each chain in it (see below). A chain beside
+   the fills, or round them, keeps its side.
 3. 2D Contour, 2D Chamfer, Plasma Profile and Laser Profile ask. A Laser Profile asks for a whole
    profile too. The text names the `HATCH`, its layer and its place.
 4. A boundary that cannot be read does not stop the import. It is kept as unread, and each closed
@@ -30,7 +32,21 @@ outermost chain, so Auto cut it on its outside with no word.
 - One drawing keeps at most 200 000 boundary vertices. Above that it gets one unread boundary.
 - A comparison above the work limit makes each chain that has no answer ask.
 
+**A fill that goes round a hole and does not hold it.** One path can have a slit to the hole, and two
+fills or a row of tiles can meet at it. The hole then stands in no path. So all the paths that are
+not drawn are read together. From the middle of an outer chain, 90 rays look out. If half of them or
+more meet a fill outside the chain, the fills are round it.
+
+- A fill on one side is never round a chain that it does not touch: a convex shape is seen in less
+  than half a turn.
+- A path that is fully in another drawn part of the same level is the section fill of that part. A
+  path on the other side of the contour round the chain does not count either. So a drawn plate
+  with a fill in pieces keeps its sides, also for an island in its window.
+
 **Considered and dropped.**
+
+- A test of the fill directly beside the edge of the hole. A fill that keeps 0.5 mm away from the
+  hole passes it, and the hole is then cut on its outside.
 
 - A question for each drawing with a skipped `HATCH`. Each good plate with a section fill would ask.
 - The bounds of a `HATCH` only. An L-shaped fill beside a hole would ask.
@@ -44,5 +60,8 @@ outermost chain, so Auto cut it on its outside with no word.
 - A boundary that is a rough polygon of a drawn circle or spline, more than the join tolerance off,
   counts as not drawn. A chain in it asks.
 
-**Cost to change later.** Small. The rule is in `geometry/src/sketch_hatch.rs`, the text in
+- Fills on two sides of a part that has no drawn neighbours count as round it. The operation asks.
+- A fill that goes round less than half of a hole asks nothing, if no part of the hole stands in it.
+
+**Cost to change later.** Small. The rule is in `geometry/src/sketch_hatch.rs` and its folder, the text in
 `app/src/operation/dxf_hatch.rs`. The key in the project file stays.

@@ -13,7 +13,7 @@ use super::insert_place::{Affine, place};
 use super::pairs::{Pairs, Record};
 use super::reader::entity_list;
 use super::types::{DxfError, LayeredPrimitive, State, error};
-use crate::drawing::SkippedHatch;
+use crate::drawing::{MAX_HATCH_VERTICES, SkippedHatch};
 use std::collections::BTreeMap;
 use std::rc::Rc;
 
@@ -286,9 +286,14 @@ impl Expansion<'_, '_> {
         let inserts = std::mem::take(&mut state.inserts);
         let curves = std::mem::take(&mut state.curves);
         let hatches = std::mem::take(&mut state.doc.summary.hatches);
+        // The body has the room of a drawing for itself. Only its placed copies use that of this one.
+        let room = std::mem::replace(&mut state.hatch_room, MAX_HATCH_VERTICES);
+        let over = state.hatch_over.take();
         let defer = std::mem::replace(&mut state.defer_curves, true);
         let result = entity_list(&mut Pairs { rest: def.body }, state, None);
         state.defer_curves = defer;
+        super::hatch::finish(state);
+        (state.hatch_room, state.hatch_over) = (room, over);
         let body = Rc::new(Body {
             items: items(
                 std::mem::replace(&mut state.doc.primitives, primitives),

@@ -34,6 +34,10 @@ pub(crate) fn unsure_chain(data: &SketchData, id: ChainId) -> Option<String> {
             let place = Place::of(data).span(lo, hi);
             format!("the drawing has a HATCH on layer '{layer}' {place}, this contour stands in its boundary, and no contour is drawn on that boundary.")
         }
+        HatchFault::Round { lo, hi } => {
+            let place = Place::of(data).span(lo, hi);
+            format!("the drawing has a HATCH on layer '{layer}', the fill {place} goes round this contour or round one that it stands in, and no contour is drawn on its boundary.")
+        }
         HatchFault::Unread => {
             format!("the drawing has a HATCH on layer '{layer}' whose boundary cannot be read, and that boundary can be an outline that is not drawn.")
         }

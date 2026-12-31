@@ -68,29 +68,36 @@ pub(super) fn place(state: &mut State, m: &Affine, hatch: &SkippedHatch, layer: 
     let paths = hatch.paths.as_ref().and_then(|paths| {
         // Do not make a copy that has no room.
         (hatch.cost() <= state.hatch_room).then_some(())?;
-        paths.iter().map(|path| placed(m, path)).collect()
+        let mut room = state.hatch_room;
+        let mut copy = |path: &Path| {
+            let path = placed(m, path, room)?;
+            room = room.checked_sub(path.len())?;
+            Some(path)
+        };
+        paths.iter().map(&mut copy).collect()
     });
     push(state, SkippedHatch { layer: layer.into(), paths });
 }
 
-fn placed(m: &Affine, path: &[HatchVertex]) -> Option<Path> {
+fn placed(m: &Affine, path: &[HatchVertex], room: usize) -> Option<Path> {
     let map = |v: &HatchVertex, turn: f64| Some(HatchVertex { at: m.point(v.at, KIND).ok()?, bulge: v.bulge * turn });
     let out = match m.similarity() {
         Some(turn) => path.iter().map(|v| map(v, turn)).collect::<Option<Path>>()?,
         // An unequal scale makes an ellipse of an arc.
-        None => chords(path)?.iter().map(|v| map(v, 1.0)).collect::<Option<Path>>()?,
+        None => chords(path, room)?.iter().map(|v| map(v, 1.0)).collect::<Option<Path>>()?,
     };
     usable(out)
 }
 
-/// `path` with short chords in the place of its arcs.
-fn chords(path: &[HatchVertex]) -> Option<Path> {
+/// `path` with short chords in the place of its arcs, of at most `room` vertices.
+fn chords(path: &[HatchVertex], room: usize) -> Option<Path> {
     let mut out = Path::new();
     for (i, v) in path.iter().enumerate() {
         out.push(line(v.at));
         let next = path.get(i + 1).or(path.first())?;
         if let crate::drawing::Entity2D::Arc { center, radius, start_angle, sweep_angle } = segment(v.at, next.at, v.bulge, KIND).ok()? {
             let steps = (sweep_angle.abs() / TAU * TURN_CHORDS).ceil().max(1.0) as usize;
+            (out.len() + steps <= room).then_some(())?;
             out.extend((1..steps).map(|k| line(on_circle(center, radius, start_angle + sweep_angle * k as f64 / steps as f64))));
         }
     }
@@ -146,12 +153,14 @@ impl<'a> Walk<'a> {
     }
 
     /// Go to the next `code` in the same path. A path starts at 92, and the style (75), the
-    /// pattern (76) or the seed points (98) end the boundary data.
+    /// pattern (76) or the seed points (98) end the boundary data. Before the count of the paths
+    /// (91), 92 is the size of a proxy graphic.
     fn seek(&mut self, code: u16) -> Option<()> {
         loop {
             match self.peek()? {
                 c if c == code => return Some(()),
-                92 | 75 | 76 | 98 => return None,
+                92 if code != 91 => return None,
+                75 | 76 | 98 => return None,
                 _ => self.0.next().ok()?,
             };
         }
@@ -242,7 +251,9 @@ fn arc(walk: &mut Walk<'_>) -> Option<Path> {
     let pieces = (sweep / FRAC_PI_2).ceil().clamp(1.0, 4.0);
     let bulge = (sweep / pieces / 4.0).tan();
     let mut run: Path = (0..=pieces as usize).map(|k| HatchVertex { at: on_circle(c, r, start + sweep * k as f64 / pieces), bulge }).collect();
-    run.last_mut()?.bulge = 0.0;
+    // The end of a full turn is its start, without the rounding of the sine.
+    let end = if sweep == TAU { run.first()?.at } else { run.last()?.at };
+    *run.last_mut()? = line(end);
     Some(run)
 }
 
@@ -276,6 +287,10 @@ fn spline(walk: &mut Walk<'_>, room: usize) -> Option<Path> {
         if walk.peek() == Some(42) {
             weights.push(walk.number(42)?);
         }
+    }
+    // Some files have all the weights after all the points.
+    while weights.len() < points.len() && walk.peek() == Some(42) {
+        weights.push(walk.number(42)?);
     }
     let curve = Nurbs::new(degree, knots, points, weights).ok()?;
     let breaks = curve.breaks();

@@ -15,6 +15,8 @@ mod corpus;
 mod blocks;
 #[path = "dxf/hatch.rs"]
 mod hatch;
+#[path = "dxf/hatch_round.rs"]
+mod hatch_round;
 // #3194: shapes stated by their dimensions.
 #[path = "dxf/sketch_recipe.rs"]
 mod sketch_recipe;
