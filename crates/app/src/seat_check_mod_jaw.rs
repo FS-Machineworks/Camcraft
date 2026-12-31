@@ -124,7 +124,7 @@ fn way_out(steel: &Solid, jaw: &[Solid], up: Point3) -> f64 {
 
 /// The steel of jaw `j` at `at`: its body, its insert, and what goes through the
 /// two. Without the last one, steel on the seam is in each of them by a half.
-pub(super) fn steel_of(j: &JawParams, at: &Location) -> [Solid; 3] {
+fn steel_of(j: &JawParams, at: &Location) -> [Solid; 3] {
     let (x, face) = (j.centre_x(), j.face_y());
     let front = face - j.jaw_thickness;
     let rear = front - j.body_length;
@@ -139,7 +139,7 @@ pub(super) fn steel_of(j: &JawParams, at: &Location) -> [Solid; 3] {
 }
 
 /// How deep `steel` stands in the jaw `j` at `at`, mm, as [`way_out`] has it; `None` for a touch.
-pub(super) fn deep_in(steel: &Solid, j: &JawParams, at: &Location) -> Option<f64> {
+fn deep_in(steel: &Solid, j: &JawParams, at: &Location) -> Option<f64> {
     let jaw = steel_of(j, at);
     let up = quat_rotate_point(at.rot, Point3::new(0.0, 0.0, 1.0));
     jaw.iter().any(|j| steel.depth_in(j) > TOL).then(|| way_out(steel, &jaw, up))

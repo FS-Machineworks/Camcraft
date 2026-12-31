@@ -45,6 +45,12 @@ fn outline_of(world: &World, e: &flecs_ecs::prelude::Entity) -> Option<Foot> {
     (x.0 <= x.1 && y.0 <= y.1).then_some((x, y))
 }
 
+/// A mesh whose seat nothing describes: an imported vise, a clamp, a fixture
+/// drawn from a profile.
+pub(super) fn is_plain(d: &FixtureDef) -> bool {
+    d.vise.is_none() && d.plate.plate.is_none() && d.mod_jaw.is_none() && d.accessory.is_none()
+}
+
 /// Is the drawn mesh of `e` another one than the sizes in `def` make?
 pub(super) fn is_reshaped(world: &World, e: &flecs_ecs::prelude::Entity, def: &FixtureDef) -> bool {
     let drawn = model::facets_of(world, e);

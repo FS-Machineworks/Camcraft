@@ -45,7 +45,7 @@ pub(crate) use self::kept::keeps;
 pub use self::kept::{forget, judgements};
 pub use self::seen::Hang;
 use self::seen::{seen_word, unless_seen};
-use self::steel::{Steel, steel_of};
+use self::steel::{Steel, is_plain, steel_of};
 use crate::accessory::Accessory;
 use crate::geometry::Aabb;
 use crate::held_stock::{self, Held, TOL};
@@ -290,12 +290,6 @@ const NOT_KNOWN: &str = "fixture_seat_not_known";
 /// Is the seat of this fixture one that the document knows?
 pub(crate) fn has_seat(d: &FixtureDef) -> bool {
     d.vise.is_some() || carriers::has_top(d) || d.accessory.as_ref().is_some_and(crate::accessory::chuck::is_chuck)
-}
-
-/// A mesh whose seat nothing describes: an imported vise, a clamp, a fixture
-/// drawn from a profile.
-fn is_plain(d: &FixtureDef) -> bool {
-    d.vise.is_none() && d.plate.plate.is_none() && d.mod_jaw.is_none() && d.accessory.is_none()
 }
 
 /// Every fixture that does not stand at the machined stock of its setup, or

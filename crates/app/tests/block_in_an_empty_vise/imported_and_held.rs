@@ -4,11 +4,10 @@
 //! out with a warning in place of the hold.
 //! Provenance: our own fixtures over plain vise practice.
 
-use super::imported_shapes::{other_vise, stop_shape};
+use super::imported_shapes::{one_vise, stop_shape};
 use super::*;
 
 use camcraft_app::accessory::mesh::cuboid;
-use camcraft_app::geometry::Triangle;
 
 const IN: f64 = 25.4;
 
@@ -21,15 +20,9 @@ impl Job {
         assert!(holds.len() == 1 && holds[0].fixture == self.empty && holds[0].what.contains(words), "{case}: {words}: {all:?}");
         assert!(!all.iter().any(|f| f.what.contains("nothing checked")), "{case}: {all:?}");
         let f = holds.remove(0);
-        // The box round a vise or a nest is full: it can only be made by its sizes.
-        let second = if shape == self.empty {
-            format!("make the vise '{shape}' by its sizes in CamCraft")
-        } else if f.what.contains(&format!("in the soft jaw '{shape}'")) {
-            format!("make the soft jaw '{shape}' by its sizes in CamCraft")
-        } else {
-            "import the shape as it stands clear".to_owned()
-        };
-        let way = format!("('{shape}' has an imported shape, and the depth is that of a box round it: move the piece, or {second})");
+        let way = format!(
+            "('{shape}' has an imported shape, and the depth is that of a box round it: move the piece, or import the shape as it stands clear)"
+        );
         assert!(f.what.contains(&way) && !f.seats() && f.hang.is_none(), "{case}: {f:?}");
         let why = self.hole(AWAY.0, AWAY.1).expect_err(case);
         assert!(why.contains(&f.what), "{case}: {why}");
@@ -40,7 +33,7 @@ impl Job {
 /// A block of `size` by `size` by `size` whose old sizes are 11 mm in the jaw of the empty vise.
 /// Its shape goes from its near side to `y1` past the face of that jaw.
 fn block_to(size: f64, y1: f64, z0: f64) -> (Job, String) {
-    let mut j = two_vises(false);
+    let mut j = one_vise(false);
     let name = j.block([size, size, size], spot(85.0, 33.0 - 0.5 * size, 0.0, 0.0));
     let h = 0.5 * size;
     j.import_over(&name, cuboid(Point3::new(-h, -h, z0), Point3::new(h, h - 11.0 + y1, size)));
@@ -93,7 +86,7 @@ fn an_imported_pair_in_the_jaw_does_not_post() {
         for soft in [false, true] {
             for (y1, held) in [(9.0, true), (0.0, false)] {
                 let case = format!("sizes by {unit}, soft jaws {soft}, {y1} in the jaw");
-                let mut j = two_vises(soft);
+                let mut j = one_vise(soft);
                 let (tall, thick) = (15.0 * unit, 10.0 * unit);
                 let pair = Accessory::Parallels { height: tall, thickness: thick, length: 20.0, spacing: 44.0 - 2.0 * thick };
                 let name = j.insert(&pair, spot(85.0, 11.0, 0.0, 0.0));
@@ -110,49 +103,6 @@ fn an_imported_pair_in_the_jaw_does_not_post() {
     }
 }
 
-/// The imported vise: the box round it has the room between its jaws in it, so each piece that
-/// its old sizes hold there stays held.
-#[test]
-fn a_block_in_an_imported_vise_does_not_post() {
-    let mut j = two_vises(false);
-    let name = stop(&mut j, 1.0, 11.0, 0.0);
-    let vise = j.empty.clone();
-    j.import_over(&vise, other_vise(false));
-    let f = j.boxed(&format!("mm in the vise '{vise}'"), &vise, "an imported vise");
-    assert!(f.what.contains(&format!("the block '{name}' stands ")), "{f:?}");
-    // The jaw of the real vise is not where the old one was: the box ends before the stop.
-    let mut j = two_vises(false);
-    stop(&mut j, 1.0, 11.0, 0.0);
-    let vise = j.empty.clone();
-    j.import_over(&vise, cuboid(Point3::new(-62.5, -100.0, -30.0), Point3::new(62.5, 13.0, 30.0)));
-    j.silent("the shape ends before the stop");
-    j.posts(AWAY, "the shape ends before the stop");
-}
-
-/// A soft jaw with a nest that is cut for the block: `y` is the wall of the nest behind it.
-fn nested(y: f64) -> Vec<Triangle> {
-    let mut t = cuboid(Point3::new(-62.5, y, 0.0), Point3::new(62.5, 20.0, 20.0));
-    t.extend(cuboid(Point3::new(-62.5, 0.0, 0.0), Point3::new(-15.0, y, 20.0)));
-    t.extend(cuboid(Point3::new(15.0, 0.0, 0.0), Point3::new(62.5, y, 20.0)));
-    t
-}
-
-/// The price: the box round an imported soft jaw says nothing of the nest in it. The block that
-/// is clear in the nest is held, as by the old sizes, and so is the one in the wall of it.
-#[test]
-fn a_block_in_the_nest_of_an_imported_soft_jaw_stays_held() {
-    for wall in [12.0, 8.0] {
-        let mut j = two_vises(false);
-        let vise = j.empty.clone();
-        j.import_over(&vise, super::imported_vise_soft_jaws::base_only());
-        let soft = Accessory::SoftJaw { width: 125.0, height: 20.0, thickness: 20.0, spec: JawSpec::default() };
-        let jaw = j.insert(&soft, spot(128.5, 22.0, 0.0, 0.0));
-        j.import_over(&jaw, nested(wall));
-        let name = j.block([20.0, 20.0, 20.0], spot(128.5, 23.0, 0.0, 0.0));
-        j.boxed(&format!("the block '{name}' stands 11.000 mm in the soft jaw '{jaw}'"), &jaw, &format!("the wall at {wall}"));
-    }
-}
-
 /// Turned and tilted the vise has the same answers.
 #[test]
 fn a_tilted_vise_holds_an_imported_block_too() {
@@ -160,7 +110,6 @@ fn a_tilted_vise_holds_an_imported_block_too() {
         for (y1, held) in [(-1.0, false), (5.0, true)] {
             let case = format!("{deg} about {axis}, the shape to {y1}");
             let mut j = Job::new([60.0, 44.0, 15.0], spot(0.0, 0.0, 8.0, 0.0));
-            j.vise(&sized(CENTRED, 44.0), Location::default());
             j.block([40.0, 40.0, 8.0], Location::default());
             let at = Location { pos: Point3::new(500.0, 40.0, 10.0), rot: quat_from_axis_angle(axis, deg.to_radians()) };
             j.empty = j.vise(&sized(CENTRED, 44.0), at);
@@ -179,7 +128,7 @@ fn a_tilted_vise_holds_an_imported_block_too() {
 /// hold is in the jaw by its shape. The job was refused, and it stays refused, for the second.
 #[test]
 fn a_job_that_was_held_does_not_post_with_another_piece_in_steel() {
-    let mut j = two_vises(false);
+    let mut j = one_vise(false);
     let clear = stop(&mut j, 1.0, 11.0, 0.0);
     j.import_over(&clear, stop_shape(-10.0, -1.0));
     let deep = j.block([20.0, 20.0, 20.0], spot(120.0, 12.0, 0.0, 0.0));

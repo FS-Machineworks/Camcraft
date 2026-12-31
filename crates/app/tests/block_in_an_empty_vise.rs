@@ -27,6 +27,8 @@ use camcraft_app::tools::catalog;
 use camcraft_app::vise::{self, ViseParams, ViseStyle};
 use camcraft_app::world::new_world;
 
+#[path = "block_in_an_empty_vise/by_the_sizes.rs"]
+mod by_the_sizes;
 #[path = "block_in_an_empty_vise/imported_and_elsewhere.rs"]
 mod imported_and_elsewhere;
 #[path = "block_in_an_empty_vise/imported_and_held.rs"]
@@ -35,8 +37,6 @@ mod imported_and_held;
 mod imported_pairs;
 #[path = "block_in_an_empty_vise/imported_shapes.rs"]
 mod imported_shapes;
-#[path = "block_in_an_empty_vise/imported_vise_soft_jaws.rs"]
-mod imported_vise_soft_jaws;
 
 const CENTRED: &str = "125 mm self-centering";
 const STRIKES: &str = "strikes a fixture";
