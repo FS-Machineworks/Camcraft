@@ -152,7 +152,7 @@ fn can_meet(a: &Steel, b: &Steel) -> bool {
 }
 
 /// Do two boxes share more than a touch?
-pub(super) fn boxes_meet(a: &Aabb, b: &Aabb) -> bool {
+fn boxes_meet(a: &Aabb, b: &Aabb) -> bool {
     let over = |a0: f64, a1: f64, b0: f64, b1: f64| a1.min(b1) - a0.max(b0) > TOL;
     over(a.min.x, a.max.x, b.min.x, b.max.x) && over(a.min.y, a.max.y, b.min.y, b.max.y) && over(a.min.z, a.max.z, b.min.z, b.max.z)
 }

@@ -27,6 +27,8 @@ use camcraft_app::tools::catalog;
 use camcraft_app::vise::{self, ViseParams, ViseStyle};
 use camcraft_app::world::new_world;
 
+#[path = "block_in_an_empty_vise/a_soft_jaw_as_drawn.rs"]
+mod a_soft_jaw_as_drawn;
 #[path = "block_in_an_empty_vise/by_the_sizes.rs"]
 mod by_the_sizes;
 #[path = "block_in_an_empty_vise/imported_and_elsewhere.rs"]

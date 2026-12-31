@@ -1,7 +1,7 @@
 //! #9966, the orders of 2026-12-30: with one vise, the hold by the old sizes of an imported block
 //! goes away only where the box round the real shape meets no other fixture of the setup, and no
-//! two fixtures stand in each other. A soft jaw is read where it stands on the machine too:
-//! against the jaw of the vise, also when it is drawn in it.
+//! two fixtures stand in each other. Each soft jaw here is drawn against its jaw; one that is not
+//! is in `a_soft_jaw_as_drawn`.
 //! Provenance: our own fixtures over plain vise practice; the jobs are those of the reviews of
 //! #9983.
 
@@ -37,7 +37,7 @@ pub(super) fn fixture(j: &mut Job, name: &str, facets: Vec<Triangle>, at: Locati
 
 impl Job {
     /// One hold, on the empty vise, with each of `words`, and no program.
-    fn still_held(&mut self, words: &[&str], case: &str) {
+    pub(super) fn still_held(&mut self, words: &[&str], case: &str) {
         let holds = self.holds();
         assert!(holds.len() == 1 && holds[0].fixture == self.empty && !holds[0].seats(), "{case}: {holds:?}");
         for w in words {
@@ -48,11 +48,11 @@ impl Job {
     }
 
     /// A plain fixture: a mesh with no sizes.
-    fn plain(&mut self, lo: [f64; 3], hi: [f64; 3]) -> String {
+    pub(super) fn plain(&mut self, lo: [f64; 3], hi: [f64; 3]) -> String {
         fixture(self, "steel", solid(lo, hi), Location::default(), None)
     }
 
-    /// A block that its old sizes hold 11 mm in the soft jaw of [`too_deep`]. Its real shape is far
+    /// A block that its old sizes hold 1 mm in the soft jaw of [`with_a_soft_jaw`]. Its real shape is far
     /// from each fixture.
     fn old_hold(&mut self) {
         let name = self.block([20.0, 20.0, 20.0], spot(75.5, 23.0, 0.0, 0.0));
@@ -60,27 +60,26 @@ impl Job {
     }
 }
 
-/// One vise with its jaws at Y42 and Y-42, and a soft jaw drawn from Y27 to Y47: 5 mm in the jaw.
-/// On the machine its face is at Y22.
-fn too_deep() -> (Job, String) {
+/// One vise with its jaws at Y42 and Y-42, and a soft jaw from Y22 to Y42, against the + jaw.
+fn with_a_soft_jaw() -> (Job, String) {
     let mut j = one_vise_open(84.0);
-    let jaw = j.insert(&soft(125.0), spot(128.5, 27.0, 0.0, 0.0));
+    let jaw = j.insert(&soft(125.0), spot(128.5, 22.0, 0.0, 0.0));
     (j, jaw)
 }
 
 /// The shape of the block ends at `Y25` or at `Y22`.
 #[test]
-fn an_imported_block_is_read_against_the_soft_jaw_where_it_stands() {
+fn an_imported_block_is_read_against_the_soft_jaw() {
     for (y1, held) in [(2.0, true), (-1.0, false)] {
-        let (mut j, jaw) = too_deep();
+        let (mut j, jaw) = with_a_soft_jaw();
         let name = j.block([20.0, 20.0, 20.0], spot(75.5, 23.0, 0.0, 0.0));
         j.import_over(&name, stop_shape(-10.0, y1));
         if held {
             let words = format!("the block '{name}' stands 3.000 mm in the soft jaw '{jaw}' ('{name}' has an imported shape");
             j.still_held(&[&words, "or import the shape as it stands clear"], "1b");
         } else {
-            j.silent("against the soft jaw as it stands");
-            j.posts(AWAY, "against the soft jaw as it stands");
+            j.silent("against the soft jaw");
+            j.posts(AWAY, "against the soft jaw");
         }
     }
 }
@@ -198,18 +197,16 @@ fn two_fixtures_in_each_other_keep_the_hold() {
     }
 }
 
-/// A soft jaw that is drawn in the jaw of its vise is no overlap: it stands against that jaw. One
-/// that goes 4 mm down into the bed is, and so are two soft jaws in each other, said one time.
+/// A soft jaw against its jaw is no overlap. One that goes 4 mm down into the bed is, and so are two
+/// soft jaws in each other at the same jaw, said one time.
 #[test]
 fn a_soft_jaw_in_other_steel_keeps_the_hold() {
-    for (y, z, two, held) in
-        [(27.0, 0.0, false, None), (22.0, -4.0, false, Some("4.000 mm in the vise '")), (27.0, 0.0, true, Some("mm in the soft jaw '"))]
-    {
-        let case = format!("a soft jaw at Y{y}, Z{z}, a second one {two}");
+    for (z, two, held) in [(0.0, false, None), (-4.0, false, Some("4.000 mm in the vise '")), (0.0, true, Some("mm in the soft jaw '"))] {
+        let case = format!("a soft jaw at Z{z}, a second one {two}");
         let mut j = one_vise_open(84.0);
-        j.insert(&soft(125.0), spot(128.5, y, z, 0.0));
+        j.insert(&soft(125.0), spot(128.5, 22.0, z, 0.0));
         if two {
-            j.insert(&soft(60.0), spot(140.0, 12.0, 0.0, 0.0));
+            j.insert(&soft(60.0), spot(140.0, 22.0, 0.0, 0.0));
         }
         j.old_hold();
         match held {
@@ -219,50 +216,18 @@ fn a_soft_jaw_in_other_steel_keeps_the_hold() {
     }
 }
 
-/// The soft jaw is drawn from Y27, and it stands from Y22, against the jaw of the vise. The other
-/// fixture ends at Y26: 1 mm clear of the drawn one and 4 mm in the real one. With its end at Y15
-/// it is clear of the two.
+/// A plain fixture ends 4 mm in the soft jaw, or 7 mm before it.
 #[test]
-fn a_soft_jaw_where_it_stands_in_another_fixture_keeps_the_hold() {
-    for plain in [true, false] {
-        for (end, held) in [(26.0, true), (15.0, false)] {
-            let case = format!("a plain fixture {plain}, to Y{end}");
-            let (mut j, jaw) = too_deep();
-            j.old_hold();
-            let other = if plain { j.plain([118.5, end - 3.0, 0.0], [138.5, end, 20.0]) } else { j.insert(&soft(60.0), spot(128.5, end - 20.0, 0.0, 0.0)) };
-            if held {
-                let whose = if plain { "the box round the fixture" } else { "the soft jaw" };
-                j.still_held(&[&format!("the soft jaw '{jaw}' stands 4.000 mm in {whose} '{other}'")], &case);
-            } else {
-                j.posts(AWAY, &case);
-            }
-        }
-    }
-}
-
-/// Behind the moving jaw of a vise with a screw housing, a soft jaw is drawn 4 mm in the back of
-/// that jaw and 3 mm in the housing. Against the face of the jaw it is clear of the two, but it is
-/// not drawn to stand there. One that ends before the housing is free.
-#[test]
-fn a_soft_jaw_in_the_screw_housing_keeps_the_hold() {
-    let p = sized("6 in", 228.0);
-    let (back, housing) = (-p.opening - p.jaw_body_depth, p.jaw_body_depth - p.length + p.housing_length);
-    for (deep, held) in [(3.0, true), (-1.0, false)] {
-        let mut j = Job::new([60.0, 44.0, 15.0], Location::default());
-        j.block([40.0, 40.0, 20.0], spot(0.0, 0.0, -20.0, 0.0));
-        j.empty = j.vise(&p, spot(400.0, 0.0, -20.0, 0.0));
-        let thickness = back + 4.0 - (housing - deep);
-        assert!(thickness > 10.0, "{p:?}");
-        let what = Accessory::SoftJaw { width: 60.0, height: 20.0, thickness, spec: JawSpec::default() };
-        j.insert(&what, spot(400.0, housing - deep, -20.0, 0.0));
-        // 11 mm in the fixed jaw by its old sizes.
-        let name = j.block([20.0, 20.0, 20.0], spot(400.0, 1.0, -20.0, 0.0));
-        j.import_over(&name, solid([-10.0, 600.0, 0.0], [10.0, 620.0, 20.0]));
+fn a_soft_jaw_in_another_fixture_keeps_the_hold() {
+    for (end, held) in [(26.0, true), (15.0, false)] {
+        let case = format!("a plain fixture to Y{end}");
+        let (mut j, jaw) = with_a_soft_jaw();
+        j.old_hold();
+        let other = j.plain([118.5, end - 30.0, 0.0], [138.5, end, 20.0]);
         if held {
-            let words = format!("3.000 mm in the vise '{}'", j.empty);
-            j.still_held(&[&words], "in the housing");
+            j.still_held(&[&format!("the soft jaw '{jaw}' stands 4.000 mm in the box round the fixture '{other}'")], &case);
         } else {
-            j.posts(AWAY, "before the housing");
+            j.posts(AWAY, &case);
         }
     }
 }
@@ -270,7 +235,7 @@ fn a_soft_jaw_in_the_screw_housing_keeps_the_hold() {
 /// A far point that can be read makes a box over all, so the plain fixture is not clear.
 #[test]
 fn a_box_over_all_keeps_the_hold() {
-    let (mut j, _) = too_deep();
+    let (mut j, _) = with_a_soft_jaw();
     j.old_hold();
     let mut shape = solid([110.0, 200.0, 0.0], [147.0, 210.0, 20.0]);
     shape.push(Triangle { a: Point3::new(-1e6, -1e6, -1e6), ..shape[0] });

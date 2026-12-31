@@ -16,15 +16,15 @@
 //! - **In the frame of the vise**: each piece is read as it stands from the vise, so a tilted
 //!   vise has the same rule as an upright one.
 //! - **An imported shape has no sizes** (#9966). In a setup with one vise whose shape is that of
-//!   its sizes, and with soft jaws that have theirs ([`one_vise`]), a block or a pair with an
-//!   imported shape is read by the box round its real shape. A hold by its old sizes goes away
+//!   its sizes, and with soft jaws that have theirs and are drawn against its jaws ([`one_vise`]),
+//!   a block or a pair with an imported shape is read by the box round its real shape. A hold by its old sizes goes away
 //!   only where that box is clear of each other fixture, and no two fixtures of the setup stand
 //!   in each other (`by_a_box`). Where nothing is held and the box is in a jaw, the post says
 //!   that nothing checked the two ([`may_be_in`]).
 //! - **In each other setup only the sizes are read**, also under an imported shape: a second
-//!   vise or a mod vise, an imported vise or soft jaw, a shape that cannot be read. Where a soft
-//!   jaw stands on the machine is not known there, or not one place (#10234). The hold can be on
-//!   a right job.
+//!   vise or a mod vise, an imported vise or soft jaw, a soft jaw that is drawn short of its jaw or
+//!   into it, a shape that cannot be read. The drawing does not say there where a soft jaw stands
+//!   on the machine (#10234). The hold can be on a right job.
 //! - **Not read here**: the jaws of a mod vise (#9966, #9984).
 //!
 //! Provenance: our own geometry over `seat_check_jaw`.
@@ -42,7 +42,7 @@ use crate::accessory::mesh::cuboid;
 use crate::geometry::{Aabb, Point3, Triangle, quat_conjugate, quat_mul, transform_inverse_point, transform_point};
 use crate::held_stock::{Plan, TOL};
 use crate::schema::{FixtureDef, Location};
-use crate::vise_grip::around;
+use crate::vise_grip::{self, around};
 use crate::{fixture, model};
 
 #[path = "seat_check_by_a_box.rs"]
@@ -127,12 +127,37 @@ pub(super) fn judge(world: &World, declared: Option<&str>, from: &str, out: &mut
 
 /// Is this a setup where the box round an imported block or pair is read in place of its old
 /// sizes? It has one vise, and no jaw of a mod vise beside it. That vise and each soft jaw have
-/// the shape of their sizes, and each fixture has a shape that can be read. In each other setup
-/// the sizes stay the rule.
+/// the shape of their sizes, each soft jaw is drawn against a jaw of the vise, and each fixture
+/// has a shape that can be read. In each other setup the sizes stay the rule.
 fn one_vise(drawn: &[Drawn], others: &[Drawn]) -> bool {
-    let one = drawn.iter().filter(|d| d.def.vise.is_some()).count() == 1 && !others.iter().any(|d| d.def.mod_jaw.is_some());
-    let known = !drawn.iter().any(|d| d.reshaped && !d.is_block());
-    one && known && drawn.iter().chain(others).all(|d| d.solid().is_some())
+    let mut vises = drawn.iter().filter(|d| d.def.vise.is_some());
+    let (Some(v), None) = (vises.next(), vises.next()) else { return false };
+    let known = !drawn.iter().any(|d| d.reshaped && !d.is_block()) && !others.iter().any(|d| d.def.mod_jaw.is_some());
+    let placed = drawn.iter().filter(|d| d.is_soft_jaw()).all(|j| off_its_jaw(v, j).is_some());
+    known && placed && drawn.iter().chain(others).all(|d| d.solid().is_some())
+}
+
+/// How far the soft jaw `j` is drawn off its place against a jaw of the vise `v`, mm: the most of
+/// its corners, across the vise. At its place its back is on the face of the jaw, and its body is
+/// before it. `None` for more than [`TOL`], for one that is beside, over or under the jaw, and for
+/// what is no soft jaw.
+fn off_its_jaw(v: &Drawn, j: &Drawn) -> Option<f64> {
+    let (Some(p), Some(Accessory::SoftJaw { width, height, thickness, .. })) = (&v.def.vise, &j.def.accessory) else { return None };
+    let (at, faces) = (frame_in(&v.at, &j.at), vise_grip::jaws(p));
+    let own = box_of(&at, [*width, *thickness, *height]);
+    let share = |a: (f64, f64), b: (f64, f64)| a.1.min(b.1) - a.0.max(b.0) > TOL;
+    if !share((own.min.x, own.max.x), around(0.0, p.width)) || !share((own.min.z, own.max.z), (0.0, vise_grip::jaw_reach(p))) {
+        return None;
+    }
+    let off = |back: f64, front: f64| {
+        let across = |k: i32, y: f64| {
+            let corner = Point3::new(if k & 1 == 0 { -0.5 } else { 0.5 } * width, y, if k & 2 == 0 { 0.0 } else { *height });
+            transform_point(corner, at.pos, at.rot).y
+        };
+        (0..4).flat_map(|k| [(across(k, *thickness) - back).abs(), (across(k, 0.0) - front).abs()]).fold(0.0, f64::max)
+    };
+    let off = off(faces.1, faces.1 - thickness).min(off(faces.0, faces.0 + thickness));
+    (off <= TOL).then_some(off)
 }
 
 /// The vises, the blocks, the pairs and the soft jaws of setup `declared`: as they are, and

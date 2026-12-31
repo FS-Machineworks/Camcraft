@@ -16,13 +16,13 @@ use camcraft_app::schema::Facets;
 use flecs_ecs::prelude::*;
 
 /// What the seat check says of the setup, word for word.
-fn said(j: &Job) -> String {
+pub(super) fn said(j: &Job) -> String {
     format!("{:#?}", seat_check::findings(&j.world))
 }
 
 /// The shape `far` comes over the block `name`. The findings stay as they were, with a hold of the
 /// block, and there is no program.
-fn as_before(j: &mut Job, name: &str, far: Vec<Triangle>, before: &str, case: &str) {
+pub(super) fn as_before(j: &mut Job, name: &str, far: Vec<Triangle>, before: &str, case: &str) {
     j.import_over(name, far);
     assert_eq!(said(j), before, "{case}");
     let holds = j.holds();
