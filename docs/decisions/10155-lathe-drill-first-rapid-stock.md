@@ -1,6 +1,7 @@
 ## #10155 - The first rapid of a lathe's axial drill is judged against the stock that still stands
 
-Agent: rock-mk · mkinney
+Agent: rock-mk · mkinney (the law), rock-once-93 · mkinney (the ride's edge,
+R on a face, the proof)
 
 A turning post opens an on-centre Drill with one block, `G00 X0. Z<R>`,
 from the place where the tool stands. The program does not state that place,
@@ -23,6 +24,12 @@ and the clearance height is not in the block.
   axis to the skin, all the material over that station is gone, also when the
   bite was deeper than two nose radii. Only an insert's Facing gives this
   credit. A parting blade gives none, as the prior grid already decides.
+- **An outside ride cuts with its edge.** A Profile Rough or a Profile Finish
+  gets credit for its nose and also for the stock outside the nose, at each
+  station that the nose passes along the spindle. The credit goes out by half
+  the size of the insert. Without it, a finish ride that takes a collar off in
+  one pass held a correct drill that `main` posts. Half the size is our own
+  choice: it is shorter than the edge, so it credits less and not more.
 - **Unknown is stock.** A body or an axis that cannot be read gets no
   credit, so its highest point stands.
 - **Both reads.** Generation and the live read at the post call the same
@@ -54,8 +61,12 @@ and the clearance height is not in the block.
   is not changed here.
 - A cut that is not turning or axial drilling (a milled cut on a mill-turn)
   gets no credit: the material reads as standing, and the post is refused.
-- A ring between two boring or turning passes that are more than two nose
-  radii apart reads as standing.
+- An outside ride that bites deeper than half the size of its insert leaves
+  the rest of that stock standing in this reading. The post is refused, and
+  `main` posts it.
+- A ring between two boring passes that are more than two nose radii apart
+  reads as standing. The same is true for the other turning kinds that are
+  not an outside profile ride or a Facing.
 - A wall of the skin thinner than about 0.02 mm reads as gone. It is in the
   tolerance of the revolved outline.
 

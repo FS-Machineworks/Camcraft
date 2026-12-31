@@ -142,6 +142,7 @@ fn relief_groove_wider_than_insert_passes_when_grooved_and_refuses_when_uncut_or
         nose: 0.0,
         band: 1.5,
         faces: false,
+        edge: 0.0,
         moves: vec![Move {
             kind: MoveKind::Feed,
             from: Point3::new(6.05, 0.0, 14.0),

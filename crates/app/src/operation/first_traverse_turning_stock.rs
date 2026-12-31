@@ -87,7 +87,9 @@ fn top_over(cx: &Standing, r: f64) -> Option<f64> {
     let Ok(frame) = Frame::about(cx.part) else { return Some(raw) };
     let Some(read) = bodies.iter().map(|b| Revolved::of(b, &frame)).collect::<Option<Vec<_>>>() else { return Some(raw) };
     let cuts = Cuts::of(cx, &frame);
-    let bottom = frame.station_of(r) + Z_TOL;
+    // Twice the tolerance: the hole is read `Z_TOL` to each side of a station,
+    // and the solid under a face at R is not over R.
+    let bottom = frame.station_of(r) + 2.0 * Z_TOL;
     let mut top = read.iter().flat_map(Revolved::knots).fold(f64::NEG_INFINITY, f64::max);
     if let Some(faced) = cuts.faced_off(&read) {
         top = top.min(faced);
@@ -121,6 +123,9 @@ struct Kerf {
     p: (f64, f64),
     q: (f64, f64),
     reach: f64,
+    /// An outside ride's: at each station that the nose passes, its cutting
+    /// edge takes this much out of the nose centre too.
+    edge: f64,
     /// A Facing's: what it cuts from the skin to the axis comes off.
     faces: bool,
 }
@@ -148,7 +153,7 @@ impl Cuts {
                     .filter(|m| m.kind != MoveKind::Rapid)
                     .filter_map(|m| kerf_of(m, &sm, Z_TOL))
                     .filter(|(p, q)| [p.0, p.1, q.0, q.1].iter().all(|v| v.is_finite()))
-                    .map(|(p, q)| Kerf { p, q, reach: nose + margin, faces: a.faces && nose > 0.0 }),
+                    .map(|(p, q)| Kerf { p, q, reach: nose + margin, edge: a.edge, faces: a.faces && nose > 0.0 }),
             );
         }
         let sm = SignedMeridian::of(frame, &Toolpath::new(Vec::new()));
@@ -224,7 +229,14 @@ impl Kerf {
                 }
             }
         }
-        (lo <= hi).then(|| if lo <= 0.0 && hi >= 0.0 { (0.0, hi.max(-lo)) } else { (lo.abs().min(hi.abs()), lo.abs().max(hi.abs())) })
+        let nose = (lo <= hi).then(|| if lo <= 0.0 && hi >= 0.0 { (0.0, hi.max(-lo)) } else { (lo.abs().min(hi.abs()), lo.abs().max(hi.abs())) });
+        // Only where the nose goes by, never in the round of its ends, and
+        // only on a way along the spindle: a radial lead has no such edge.
+        let t = (s - self.p.0) / ds;
+        match nose {
+            Some((a, b)) if self.edge > 0.0 && ds != 0.0 && (0.0..=1.0).contains(&t) => Some((a, b.max((self.p.1 + dr * t).abs() + self.edge))),
+            other => other,
+        }
     }
 }
 

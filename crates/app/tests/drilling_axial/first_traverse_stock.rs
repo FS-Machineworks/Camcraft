@@ -167,6 +167,31 @@ fn a_stock_collar_over_r_is_refused_though_the_face_at_the_axis_is_under_it() {
     assert!(why.contains("AX1") && why.contains("Z25.000"), "{why}");
 }
 
+/// One finish ride comes in from the front along the finished skin and takes
+/// a collar of 5 mm off with its cutting edge. The drill then posts.
+#[test]
+fn a_collar_that_one_finish_ride_takes_off_first_does_not_hold_the_drill() {
+    let (world, mut h) = on("lathe", bored(), None);
+    let raw = revolve(&[(0.0, END), (15.0, END), (15.0, 25.0), (12.0, 25.0), (12.0, TOP), (0.0, TOP)]);
+    h.execute(&world, ImportModel::from_mesh("raw", raw));
+    set_stock(&world, &mut h, StockShape::FromModel { source: "raw".into() }, 0.0);
+    h.execute(&world, camcraft_app::commands::SetStockSourceOnly::new(&world, true).expect("raw stock only"));
+    let finish = OpParams::ProfileFinish {
+        tolerance: 0.05,
+        clearance_z: Height::fixed(30.0),
+        top_z: Height::fixed(25.0),
+        bottom_z: Height::fixed(-10.0),
+        feed: 120.0,
+        plunge_feed: 60.0,
+        picks: Default::default(),
+    };
+    h.execute(&world, CreateOperation::new(&world, "Finish", "TN-1600-0R8", SrcRef::Entity("bar".into()), finish).expect("finish"));
+    h.execute(&world, GenerateOperation::new(&world, "Finish").expect("the finish generates"));
+    create(&world, &mut h, "AX1", bar_drill());
+    assert_eq!(stock_low(&world, "AX1"), None, "the finish ride took the collar");
+    post(&world, "finished").unwrap_or_else(|e| panic!("the drill after the finish ride posts: {e}"));
+}
+
 /// A mill-turn writes its on-centre drill through a turning post: the same
 /// block and the same answers.
 #[test]

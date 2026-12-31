@@ -49,7 +49,7 @@ fn feed(a: (f64, f64), b: (f64, f64)) -> Move {
 const NOSE: f64 = 0.8;
 
 fn turned(faces: bool, moves: Vec<Move>) -> TurnedAhead {
-    TurnedAhead { nose: NOSE, band: 0.0, faces, moves }
+    TurnedAhead { nose: NOSE, band: 0.0, faces, edge: 0.0, moves }
 }
 
 /// One Facing pass from `from` to `to` (radii) that leaves the end at `z`.
@@ -79,6 +79,33 @@ fn stock_over_r_stands_at_any_radius_and_r_on_the_top_is_clear() {
     assert!(near(over(&long, Some(&bar), &[], &[], 21.0), 22.0));
 }
 
+/// R on the inner face of a stock whose collar the passes ahead took off:
+/// the face under R is not over it. A collar with one pass less stands.
+#[test]
+fn r_on_a_face_that_stood_inside_a_turned_off_collar_is_clear() {
+    let part = bar();
+    let raw = revolve(&[(0.0, -20.0), (15.0, -20.0), (15.0, 22.0), (10.5, 22.0), (10.5, 20.0), (0.0, 20.0)]);
+    let passes = |to: usize| [turned(false, (0..=to).map(|k| 15.0 - 0.5 * k as f64).map(|r| feed((r + NOSE, 23.0), (r + NOSE, -10.0))).collect())];
+    assert_eq!(over(&part, Some(&raw), &passes(9), &[], 20.0), None);
+    assert!(over(&part, Some(&raw), &passes(7), &[], 20.0).is_some(), "a ring from r10.5 to r11.5 stands");
+    assert!(over(&part, Some(&raw), &passes(9), &[], 19.99).is_some(), "the end itself is over a lower R");
+}
+
+/// One outside ride takes a collar deeper than its nose with its cutting
+/// edge, where it goes by and as far out as the edge is long.
+#[test]
+fn one_outside_ride_takes_the_collar_that_its_edge_reaches() {
+    let part = bar();
+    let raw = |r: f64| revolve(&[(0.0, -20.0), (r, -20.0), (r, 25.0), (12.0, 25.0), (12.0, 20.0), (0.0, 20.0)]);
+    let ride = |edge: f64, from: f64| [TurnedAhead { edge, ..turned(false, vec![feed((10.8, from), (10.8, -10.0))]) }];
+    assert_eq!(over(&part, Some(&raw(15.0)), &ride(8.0, 25.85), &[], 21.0), None);
+    assert!(near(over(&part, Some(&raw(15.0)), &ride(0.0, 25.85), &[], 21.0), 25.0), "a tool that states no edge");
+    assert!(near(over(&part, Some(&raw(19.0)), &ride(8.0, 25.85), &[], 21.0), 25.0), "a ring out of the edge's reach stands");
+    assert!(near(over(&part, Some(&raw(15.0)), &ride(8.0, 23.0), &[], 21.0), 25.0), "the ride starts under the rim");
+    let lead = [TurnedAhead { edge: 8.0, ..turned(false, vec![feed((16.0, 22.0), (10.8, 22.0))]) }];
+    assert!(near(over(&part, Some(&raw(15.0)), &lead, &[], 21.0), 25.0), "a radial lead takes its own kerf");
+}
+
 /// One bite 5 mm deep, far over two noses: what is over a full face came
 /// off. A box stock comes off only when the pass reaches its corner.
 #[test]
@@ -104,7 +131,7 @@ fn a_cut_to_the_axis_that_is_no_facing_does_not_credit_the_end_over_it() {
     let round = revolve(&[(0.0, -20.0), (12.0, -20.0), (12.0, 25.0), (0.0, 25.0)]);
     let cut = vec![feed((13.0, 20.8), (0.0, 20.8))];
     assert!(near(over(&part, Some(&round), &[turned(false, cut.clone())], &[], 21.0), 25.0));
-    let blade = TurnedAhead { nose: 0.0, band: 1.5, faces: true, moves: cut };
+    let blade = TurnedAhead { nose: 0.0, band: 1.5, faces: true, edge: 0.0, moves: cut };
     assert!(near(over(&part, Some(&round), &[blade], &[], 21.0), 25.0));
 }
 
@@ -159,7 +186,7 @@ fn a_body_that_cannot_be_read_stands_whole() {
 /// The swept capsule at a station: on a slope, on the flat and past its end.
 #[test]
 fn the_radii_of_a_kerf_are_its_capsule() {
-    let k = |p, q| Kerf { p, q, reach: 1.0, faces: false };
+    let k = |p, q| Kerf { p, q, reach: 1.0, edge: 0.0, faces: false };
     let is = |a: Option<(f64, f64)>, b: (f64, f64)| a.is_some_and(|a| (a.0 - b.0).abs() < 1e-9 && (a.1 - b.1).abs() < 1e-9);
     assert!(is(k((0.0, 2.0), (0.0, 8.0)).radii(0.0), (1.0, 9.0)), "radial, at its centre line");
     assert!(is(k((0.0, 5.0), (10.0, 5.0)).radii(5.0), (4.0, 6.0)), "axial, between its ends");
