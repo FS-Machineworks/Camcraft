@@ -127,6 +127,33 @@ fn a_soft_jaw_that_is_at_no_jaw_keeps_the_hold() {
     }
 }
 
+/// A low soft jaw that is on its side or upside down has its frame under the top of the jaw, so
+/// `soft::in_the_jaws` finds it. That rule reads the width as the size along the vise, and the height as
+/// the size up from the frame. So it also finds one that is beside the vise, or under its floor. The
+/// real corners say that it is at no jaw (`off_its_jaw`), and the hold stays.
+#[test]
+fn a_low_soft_jaw_beside_the_jaw_or_under_it_keeps_the_hold() {
+    let about_y = |x: f64, z: f64, deg: f64| Location { pos: Point3::new(x, 22.0, z), rot: quat_from_axis_angle(1, deg.to_radians()) };
+    // The vise ends at X191. On its side the soft jaw is 10 mm along the vise and 30 mm high.
+    for (case, width, height, at, held) in [
+        ("on its side, against the jaw", 30.0, 10.0, about_y(180.0, 15.0, 90.0), false),
+        ("on its side, beside the vise", 30.0, 10.0, about_y(192.0, 15.0, 90.0), true),
+        ("upside down, against the jaw", 60.0, 12.0, about_y(128.5, 12.0, 180.0), false),
+        ("upside down, under the floor", 60.0, 12.0, about_y(128.5, -1.0, 180.0), true),
+    ] {
+        let (mut j, name) = held_by_the_sizes();
+        j.insert(&Accessory::SoftJaw { width, height, thickness: 20.0, spec: JawSpec::default() }, at);
+        let before = said(&j);
+        if held {
+            as_before(&mut j, &name, far(), &before, case);
+        } else {
+            j.import_over(&name, far());
+            j.silent(case);
+            j.posts(AWAY, case);
+        }
+    }
+}
+
 /// Behind a soft jaw that is wider than the vise there is room at its end. The soft jaw is drawn
 /// 0.015 mm short, a touch, and the steel is 0.015 mm in its back, a touch too. On the machine that
 /// is 0.03 mm, and the job stays held. The rule for known sizes, asked one more time with the box
