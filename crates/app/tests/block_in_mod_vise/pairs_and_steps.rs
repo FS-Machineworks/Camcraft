@@ -5,8 +5,10 @@
 use super::*;
 
 use camcraft_app::accessory::mesh::cuboid;
-use camcraft_app::commands::UpdateModel;
+use camcraft_app::commands::{InsertFixture, UpdateModel};
+use camcraft_app::fixture_library::FixtureEntry;
 use camcraft_app::geometry::Mesh;
+use camcraft_app::model;
 
 /// The steel of the issue: its middle in X is at 60, clear of the stock.
 const AT: f64 = 60.0;
@@ -39,7 +41,7 @@ fn one_bar_in_a_mod_vise_jaw_holds_the_post() {
 }
 
 /// Steel that is wider than the opening of 60 mm is in the two jaws. A move out of the one goes
-/// deeper into the other, so the text asks for steel that fits. The first pair is the one that
+/// deeper into the other, so the text asks for steel that fits too. The first pair is the one that
 /// the program offers.
 #[test]
 fn steel_in_the_two_jaws_is_told_to_fit_between_them() {
@@ -53,11 +55,62 @@ fn steel_in_the_two_jaws_is_told_to_fit_between_them() {
         for jaw in [&j.fixed, &j.moving] {
             let one = holds.iter().find(|f| f.what.contains(jaw.as_str())).expect("a hold for each jaw");
             assert!(one.fixture == name && one.what.starts_with(stands) && one.what.contains(deep), "{one:?}");
-            assert!(one.what.contains("use steel that fits between the jaws") && !one.what.contains("move"), "{one:?}");
+            assert!(one.what.contains("in 2 jaws at one time") && one.what.contains("use steel that fits between the jaws"), "{one:?}");
         }
         let why = j.post("Face1", "EM-0600-4FL", face(TALL - 1.0)).expect_err("held");
         assert!(why.contains(deep), "{why}");
     }
+}
+
+/// Long steel in the two fixed jaws of two vises side by side: it fits between the jaws of each
+/// vise, and one move clears the two. The text names the move, and the job posts after it.
+#[test]
+fn steel_in_two_jaws_side_by_side_is_told_to_move() {
+    let long = 150.0;
+    let block = Accessory::Block { length: long, width: 50.0, height: 25.4 };
+    let pair = Accessory::Parallels { height: 25.4, thickness: 6.0, length: long, spacing: 20.0 };
+    let steps = Accessory::StepBlock { steps: 4, rise: 6.0, run: 8.0, width: long };
+    for (what, y, them) in [(block, -15.0, "it"), (pair, -24.0, "them"), (steps, -40.0, "it")] {
+        for (out, held) in [(0.0, true), (10.0, false)] {
+            let mut j = plain();
+            let second = second_fixed_jaw(&mut j);
+            // From X35 to X185: clear of the stock, in the jaw that ends at X63.5 and in the next.
+            let at = j.spot(110.0, y + out, 0.0, 0.0);
+            let name = j.stand(&what, at);
+            if !held {
+                j.posts("10 mm out of the two jaws");
+                continue;
+            }
+            let holds = j.holds();
+            assert_eq!(holds.len(), 2, "{what:?}: {holds:?}");
+            for jaw in [&j.fixed, &second] {
+                let one = holds.iter().find(|f| f.what.contains(&format!("'{jaw}'"))).expect("a hold for each jaw");
+                assert!(one.fixture == name && one.what.contains("10.000 mm"), "{one:?}");
+                assert!(one.what.contains(&format!("move {them} clear of each jaw, or ")), "{one:?}");
+            }
+            assert!(j.post("Face1", "EM-0600-4FL", face(TALL - 1.0)).is_err(), "{what:?}");
+        }
+    }
+}
+
+/// The fixed jaw of a second vise, 130 mm along the jaws from the first one.
+fn second_fixed_jaw(j: &mut Job) -> String {
+    let first = model::find_by_name(&j.world, &j.fixed).expect("the fixed jaw");
+    let mut at = model::transform_of(&j.world, &first).expect("its place");
+    at.pos.x += 130.0;
+    let jaw = pair().0;
+    let entry = FixtureEntry {
+        name: jaw.base_name(),
+        note: None,
+        datum: Location::default(),
+        facets: jaw.mesh().expect("a jaw"),
+        step_source: None,
+        profile: None,
+    };
+    let cmd = InsertFixture::new(&j.world, &entry, j.setup, at).expect("a second jaw").with_mod_jaw(jaw);
+    let name = cmd.name().to_owned();
+    j.h.execute(&j.world, cmd);
+    name
 }
 
 /// The usual pair: it fills the opening and touches the two jaws.

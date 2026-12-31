@@ -17,8 +17,9 @@
 //! - **The depth is the shortest way out**, mm, of all of the steel out of all
 //!   of the jaw ([`way_out`]). Steel that is in no part of the jaw by more than
 //!   [`TOL`] is a touch.
-//! - **In more than one jaw** the move out of one can go deeper into the other: the
-//!   text then asks for steel that fits between the jaws, and not for a move.
+//! - **In more than one jaw** the move out of one can go deeper into the other, where the
+//!   two are the sides of one opening. Two jaws side by side let one move clear them.
+//!   The text names the two repairs: clear of each jaw, or steel that fits.
 //! - **An imported shape has no sizes.** A jaw that is cut for a block keeps the
 //!   sizes that it was made with, and they say nothing of the cut. Where the
 //!   boxes round the two real shapes meet, the post says that it was not checked.
@@ -212,7 +213,7 @@ pub(super) fn judge(tagged: &[Steel], setup: &str, from: &str) -> Vec<Finding> {
             held.push((&o.name, deep));
         }
         let advice = if held.len() > 1 {
-            format!(". {they_are} in {} jaws at one time: use steel that fits between the jaws", held.len())
+            format!(". {they_are} in {} jaws at one time: move {them} clear of each jaw, or use steel that fits between the jaws", held.len())
         } else {
             format!(": move {them} clear of the jaw")
         };
