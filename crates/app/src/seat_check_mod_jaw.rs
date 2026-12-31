@@ -36,7 +36,7 @@ use crate::modvise::JawParams;
 use crate::schema::Location;
 
 /// A box in space: its middle, and the three half edges as vectors.
-struct Solid {
+pub(super) struct Solid {
     mid: Point3,
     half: [Point3; 3],
 }
@@ -57,7 +57,7 @@ fn unit(a: Point3) -> Option<Point3> {
 
 impl Solid {
     /// The box from `lo` to `hi` in the frame `at`.
-    fn new(at: &Location, lo: Point3, hi: Point3) -> Self {
+    pub(super) fn new(at: &Location, lo: Point3, hi: Point3) -> Self {
         let mid = Point3::new(0.5 * (lo.x + hi.x), 0.5 * (lo.y + hi.y), 0.5 * (lo.z + hi.z));
         let edges = [
             Point3::new(0.5 * (hi.x - lo.x), 0.0, 0.0),
@@ -88,7 +88,7 @@ impl Solid {
     }
 
     /// How far it must move to be clear of `o`; zero or less when it is clear.
-    fn depth_in(&self, o: &Solid) -> f64 {
+    pub(super) fn depth_in(&self, o: &Solid) -> f64 {
         let apart = self.from(o);
         self.axes(o).into_iter().map(|n| self.reach(n) + o.reach(n) - dot(apart, n).abs()).fold(f64::INFINITY, f64::min)
     }
@@ -166,6 +166,13 @@ fn boxes_of(a: &Accessory, at: &Location) -> Option<Vec<Solid>> {
     })
 }
 
+/// How deep `steel` stands in the jaw `j` at `at`, mm, as [`way_out`] has it; `None` for a touch.
+fn deep_in(steel: &[Solid], j: &JawParams, at: &Location) -> Option<f64> {
+    let jaw = steel_of(j, at);
+    let up = quat_rotate_point(at.rot, Point3::new(0.0, 0.0, 1.0));
+    steel.iter().any(|s| jaw.iter().any(|j| s.depth_in(j) > TOL)).then(|| way_out(steel, &jaw, up))
+}
+
 /// Can the real shapes of `a` and `b` meet, by the boxes round them? Two that
 /// have no box can.
 fn can_meet(a: &Steel, b: &Steel) -> bool {
@@ -173,7 +180,7 @@ fn can_meet(a: &Steel, b: &Steel) -> bool {
 }
 
 /// Do two boxes share more than a touch?
-pub(super) fn boxes_meet(a: &Aabb, b: &Aabb) -> bool {
+fn boxes_meet(a: &Aabb, b: &Aabb) -> bool {
     let over = |a0: f64, a1: f64, b0: f64, b1: f64| a1.min(b1) - a0.max(b0) > TOL;
     over(a.min.x, a.max.x, b.min.x, b.max.x) && over(a.min.y, a.max.y, b.min.y, b.max.y) && over(a.min.z, a.max.z, b.min.z, b.max.z)
 }
@@ -201,11 +208,8 @@ pub(super) fn judge(tagged: &[Steel], setup: &str, from: &str) -> Vec<Finding> {
                 }
                 continue;
             }
-            let jaw = steel_of(jaw, &o.at);
-            if !steel.iter().any(|s| jaw.iter().any(|j| s.depth_in(j) > TOL)) {
-                continue;
-            }
-            held.push((&o.name, way_out(&steel, &jaw, quat_rotate_point(o.at.rot, Point3::new(0.0, 0.0, 1.0)))));
+            let Some(deep) = deep_in(&steel, jaw, &o.at) else { continue };
+            held.push((&o.name, deep));
         }
         let advice = if held.len() > 1 {
             format!(". {they_are} in {} jaws at one time: use steel that fits between the jaws", held.len())

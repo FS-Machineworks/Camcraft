@@ -51,11 +51,6 @@ pub(super) fn steel(p: &ViseParams) -> Vec<JawSteel> {
 }
 
 impl JawSteel {
-    /// The steel of one soft jaw in its own frame: from `across.0`, its face, to its back.
-    pub(super) fn of_soft(across: Range, up: Range) -> Self {
-        Self { plus: true, across, up, body: false }
-    }
-
     /// The face that a block must stand clear of.
     pub(super) fn face(&self) -> f64 {
         if self.plus { self.across.0 } else { self.across.1 }
