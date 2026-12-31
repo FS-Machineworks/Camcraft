@@ -124,8 +124,16 @@ fn a_record_a_little_off_the_axis_reads_the_axis_of_the_model() {
 #[test]
 fn two_meshes_of_one_hole_are_one_wall_and_a_flat_is_not() {
     let mut model = wall(3.4, 96, 1, 20.0, 12.0).mesh();
-    model.extend(Wall { turn: 0.1, ..wall(3.4, 16, 2, 12.0, -10.0) }.mesh());
+    let fine = model.clone();
+    model.extend(Wall { turn: 0.1, ..wall(3.4, 20, 2, 12.0, -10.0) }.mesh());
     assert_eq!(inside(hole(4.0, 4.0, 4.0), &model), 0, "a coarse mesh under a fine one");
+    // 16 sides beside 96 on one circle: a polygon and a coarse mesh have the same
+    // shape, so it is not proven. A record as wide as its flats says it.
+    let model = [fine, Wall { turn: 0.1, ..wall(3.4, 16, 2, 12.0, -10.0) }.mesh()].concat();
+    assert_eq!(inside(hole(4.0, 4.0, 4.0), &model), 64);
+    let width = narrowest_width(&hole(4.0, 4.0, 4.0), &[&model]).expect("open");
+    assert!((width - 6.8 * (std::f64::consts::PI / 16.0).cos()).abs() < 1e-9, "{width}");
+    assert_eq!(inside(hole(width / 2.0, 4.0, 4.0), &model), 0);
     // One flat, 0.2 mm inside a fine hole, with its two ends on the circle.
     let mut flat = wall(3.4, 96, 1, 20.0, -10.0).mesh();
     let half = (3.2f64 / 3.4).acos();
@@ -220,6 +228,8 @@ fn each_random_step_is_found_and_no_plain_hole_is() {
         let gone = cuts.len() > 2 && g.pick(5) == 0;
         let mut model = Vec::new();
         let mut drawn = Vec::new();
+        let mut sags: Vec<(f64, f64)> = Vec::new();
+        let mut turns: Vec<(usize, f64)> = Vec::new();
         for (k, z) in cuts.windows(2).enumerate() {
             let r = if k == small && cuts.len() > 2 { own - step } else { own };
             let n = [16, 18, 22, 24, 32, 48, 96, 200][g.pick(8)];
@@ -228,6 +238,10 @@ fn each_random_step_is_found_and_no_plain_hole_is() {
             let mesh = if g.pick(3) == 0 { Wall { split: 1, ..w }.pocketed(t0, t0 + g.within(0.2, n as f64 * 0.5)) } else { w.mesh() };
             if k > 0 || !gone {
                 drawn.push((z[0], r));
+                if z[0] > 4.0 {
+                    turns.push((n, w.turn.rem_euclid(std::f64::consts::TAU / n as f64)));
+                    sags.push((r, r * (1.0 - (std::f64::consts::PI / n as f64).cos())));
+                }
                 model.extend(mesh);
             }
         }
@@ -241,6 +255,29 @@ fn each_random_step_is_found_and_no_plain_hole_is() {
         let floor = [4.0, cuts[1].max(4.0)][g.pick(2)];
         let meant = drawn.iter().filter(|d| d.0 > floor).map(|d| d.1).reduce(f64::max).unwrap_or(radius);
         let is_step = drawn.iter().any(|d| d.0 > 4.0 && d.1 < meant);
+        // Sides deeper than 0.05 mm (or than those of an 18-gon) beside a different
+        // mesh of the circle are not proven: held. One near the line is not judged.
+        let own_sags = || sags.iter().filter(|s| (s.0 - meant).abs() < 1e-9).map(|s| s.1);
+        let most = own_sags().fold(0.0, f64::max);
+        let line = WALL_SAG.min(FINE * own);
+        // Two lengths with one count of sides that happen to stand in one line are one
+        // prism, or the wider one stays behind the outline of the other: not judged.
+        let in_line = turns.iter().enumerate().any(|(k, t)| {
+            turns[..k].iter().any(|o| {
+                let (turn, by) = (std::f64::consts::TAU / t.0 as f64, (t.1 - o.1).abs());
+                t.0 == o.0 && by.min(turn - by) * own * (turn / 2.0).sin() < step + 0.02
+            })
+        });
+        if (most - line).abs() < 0.002 || in_line {
+            continue;
+        }
+        // The coarse sides of a slightly wider hole can stand inside the own wall, as
+        // the flats of a polygon do: held too.
+        let dip = sags.iter().filter(|s| s.0 > meant + WALL_TOL).map(|s| meant - WALL_TOL - (s.0 - s.1)).fold(f64::NEG_INFINITY, f64::max);
+        if dip.abs() < 0.002 {
+            continue;
+        }
+        let is_step = is_step || dip > 0.0 || (most > line && own_sags().count() > 1);
         let found = inside(hole(radius, own + 0.6, floor), &model);
         assert_eq!(found > 0, is_step, "job {job}: own {own}, step {step} at {small} of {cuts:?}, off {off}, record {radius} to {floor}, unit {unit}: gone {gone}: {found} of {}", model.len());
         wrong += usize::from(is_step);

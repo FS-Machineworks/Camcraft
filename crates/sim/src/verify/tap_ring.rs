@@ -4,6 +4,11 @@
 //! together first, so a point on a chord (a split side, or the edge of a
 //! pocket) is never read as a corner. The axis is read from the corners too,
 //! because a record can stand a little off the axis of the model.
+//!
+//! A steep cone (a hole with draft) and a wall of leaning triangles have their
+//! level edges on circles too. Such a facet is read by its level edge, and a
+//! cone by the edges of its narrow end. Bands that make one straight cone are
+//! one hole with one narrow end.
 
 use super::hole_wall::WALL_SAG;
 use super::swept::seg_dist;
@@ -27,10 +32,16 @@ const SAME_TURN: f64 = 0.02;
 /// How far a corner may stand off the fitted circle, mm.
 pub(super) const FIT_TOL: f64 = 0.003;
 
-/// How much a chord is longer than its circle says, mm. The rounding of a
-/// corner moves the end of a flat chord by some hundredths. The added length is
-/// outside the circle, so it takes in no point of a smaller hole.
-const CHORD_END: f64 = 0.02;
+/// A facet that leans in or out by more than this over its own height is read
+/// by its level edge, mm: over the rounding of a file with three decimals.
+const LEAN: f64 = 0.002;
+
+/// Two heights nearer than this are one, mm.
+const SAME_Z: f64 = 1e-4;
+
+/// A side shorter than this share of its chord (a rest beside a pocket) has no
+/// sure line.
+const WHOLE: f64 = 0.3;
 
 /// A chord nearer to the axis than this share of its corners' radius is not
 /// a side of a round hole (a hexagon's is 0.866).
@@ -56,20 +67,37 @@ struct Flat {
     turn: f64,
     p: [P2; 3],
     z: [f64; 2],
+    lean: Option<Lean>,
 }
 
-/// One side of a prism: its two ends in plan and its span in Z.
+/// The rest of a facet that is read by its level edge: the height of that
+/// edge, and the corner at the other height.
+#[derive(Clone, Copy, Debug)]
+pub(super) struct Lean {
+    edge_z: f64,
+    tip_z: f64,
+    tip: P2,
+}
+
+impl Lean {
+    fn meets(&self, o: &Self) -> bool {
+        (self.edge_z - o.edge_z).abs() <= SAME_Z && (self.tip_z - o.tip_z).abs() <= SAME_Z
+    }
+}
+
+/// One side of a hole: its two ends in plan and its span in Z.
 #[derive(Clone, Copy, Debug)]
 pub(super) struct Side {
     pub a: P2,
     pub b: P2,
     pub z: [f64; 2],
-    /// The two ends in the mesh, where `a` and `b` are those of the chord.
-    pub ends: [P2; 2],
+    /// How far its farther end stands from the axis of its ring, mm.
+    pub r: f64,
+    lean: Option<Lean>,
 }
 
-/// One cylinder of the model: its axis in the plan of the facets, its
-/// radius, and the full chord of each of its sides.
+/// One round wall of the model: its axis in the plan of the facets, its
+/// radius, and its sides.
 #[derive(Clone, Debug)]
 pub(super) struct Ring {
     pub c: P2,
@@ -87,15 +115,28 @@ fn flat(f: &Triangle, xy: P2) -> Option<Flat> {
     }
     let p = [[f.a.x, f.a.y], [f.b.x, f.b.y], [f.c.x, f.c.y]].map(|p| minus(p, xy));
     let z = [f.a.z.min(f.b.z).min(f.c.z), f.a.z.max(f.b.z).max(f.c.z)];
-    // A cone leans in or out over its own height, and is not of a cylinder.
-    if (z[1] - z[0]) * n.z.abs() / flat > WALL_TOL {
+    let out = |n: P2, p: P2| if dot(n, p) < 0.0 { [-n[0], -n[1]] } else { n };
+    let lean = (z[1] - z[0]) * n.z.abs() / flat;
+    if lean > LEAN {
+        let h = [f.a.z, f.b.z, f.c.z];
+        let level = [(0, 1, 2), (1, 2, 0), (2, 0, 1)].into_iter().find(|&(i, j, _)| (h[i] - h[j]).abs() <= SAME_Z);
+        if let Some((i, j, k)) = level {
+            let e = minus(p[j], p[i]);
+            let len = e[0].hypot(e[1]);
+            if len <= 1e-9 {
+                return None;
+            }
+            let n = out([e[1] / len, -e[0] / len], p[i]);
+            let lean = Some(Lean { edge_z: h[i], tip_z: h[k], tip: p[k] });
+            return Some(Flat { n, turn: n[1].atan2(n[0]), p: [p[i], p[j], p[j]], z, lean });
+        }
+    }
+    // A piece of a cone with no level edge names nothing.
+    if lean > WALL_TOL {
         return None;
     }
-    let mut n = [n.x / flat, n.y / flat];
-    if dot(n, p[0]) < 0.0 {
-        n = [-n[0], -n[1]];
-    }
-    Some(Flat { n, turn: n[1].atan2(n[0]), p, z })
+    let n = out([n.x / flat, n.y / flat], p[0]);
+    Some(Flat { n, turn: n[1].atan2(n[0]), p, z, lean: None })
 }
 
 fn overlap(a: [f64; 2], b: [f64; 2]) -> bool {
@@ -118,6 +159,7 @@ fn sides(mut walls: Vec<Flat>) -> Vec<Side> {
         let along = [-seed.n[1], seed.n[0]];
         let d = dot(seed.n, seed.p[0]);
         let mut z = seed.z;
+        let mut lean = seed.lean;
         let mut ends = [seed.p[0], seed.p[0]];
         let widen = |ends: &mut [P2; 2], p: &[P2; 3]| {
             for &q in p {
@@ -146,7 +188,12 @@ fn sides(mut walls: Vec<Flat>) -> Vec<Side> {
         }
         near.sort_unstable();
         near.dedup();
-        near.retain(|&k| !taken[k] && walls[k].p.iter().all(|&q| (dot(seed.n, q) - d).abs() <= ON_LINE));
+        let one = |w: &Flat| match (&seed.lean, &w.lean) {
+            (None, None) => true,
+            (Some(a), Some(b)) => a.meets(b),
+            _ => false,
+        };
+        near.retain(|&k| !taken[k] && one(&walls[k]) && walls[k].p.iter().all(|&q| (dot(seed.n, q) - d).abs() <= ON_LINE));
         loop {
             let before = near.len();
             near.retain(|&k| {
@@ -160,13 +207,19 @@ fn sides(mut walls: Vec<Flat>) -> Vec<Side> {
                 taken[k] = true;
                 widen(&mut ends, &w.p);
                 z = [z[0].min(w.z[0]), z[1].max(w.z[1])];
+                // The farthest corner over a split edge is the one on the circle.
+                if let (Some(l), Some(o)) = (&mut lean, &w.lean) {
+                    if dot(o.tip, o.tip) > dot(l.tip, l.tip) {
+                        l.tip = o.tip;
+                    }
+                }
                 false
             });
             if near.len() == before {
                 break;
             }
         }
-        out.push(Side { a: ends[0], b: ends[1], z, ends });
+        out.push(Side { a: ends[0], b: ends[1], z, r: 0.0, lean });
     }
     out
 }
@@ -196,7 +249,13 @@ fn linked(sides: &[Side]) -> (Vec<usize>, Vec<Vec<P2>>) {
     for (i, &(x, k, p)) in ends.iter().enumerate() {
         for &(x2, j, q) in ends[i + 1..].iter().take_while(|e| e.0 - x <= ON_LINE) {
             debug_assert!(x2 >= x);
-            if j != k && (p[1] - q[1]).abs() <= ON_LINE && overlap(sides[k].z, sides[j].z) {
+            // Two level edges meet at one height only: the bands of a slight draft
+            // stand a few microns apart.
+            let level = match (&sides[k].lean, &sides[j].lean) {
+                (Some(a), Some(b)) => (a.edge_z - b.edge_z).abs() <= SAME_Z,
+                _ => true,
+            };
+            if j != k && level && (p[1] - q[1]).abs() <= ON_LINE && overlap(sides[k].z, sides[j].z) {
                 let (a, b) = (root(&mut of, k), root(&mut of, j));
                 of[a] = b;
                 met.extend([(k, p), (j, q)]);
@@ -259,7 +318,7 @@ fn axis_of(corners: &[P2]) -> Option<P2> {
 }
 
 /// The degrees of the circle about `c` that `sides` cover.
-fn cover(sides: &[&Side], c: P2) -> usize {
+pub(super) fn cover(sides: &[&Side], c: P2) -> usize {
     let mut seen = [false; 360];
     let deg = |p: P2| (p[1] - c[1]).atan2(p[0] - c[0]).to_degrees().rem_euclid(360.0);
     for s in sides {
@@ -273,59 +332,94 @@ fn cover(sides: &[&Side], c: P2) -> usize {
     seen.iter().filter(|s| **s).count()
 }
 
-/// The full chord of the circle `c`, `r` on the line of `s`, and
-/// [`CHORD_END`] more at each end.
-fn chord(s: &Side, c: P2, r: f64) -> Side {
-    let (a, e) = (minus(s.a, c), minus(s.b, s.a));
-    let len = e[0].hypot(e[1]);
-    let u = [e[0] / len, e[1] / len];
-    let foot = -dot(a, u);
-    let mid = [s.a[0] + foot * u[0], s.a[1] + foot * u[1]];
-    let h = (r * r - dot(minus(mid, c), minus(mid, c))).max(0.0).sqrt() + CHORD_END;
-    Side { a: [mid[0] - h * u[0], mid[1] - h * u[1]], b: [mid[0] + h * u[0], mid[1] + h * u[1]], ..*s }
-}
-
 impl Side {
-    /// Whether `p` stands on the chord. The chord itself is read from two
-    /// rounded points, so the band is twice the one of a point on a line.
-    pub(super) fn has(&self, p: P2) -> bool {
-        seg_dist(p, self.a, self.b) <= 2.0 * ON_LINE
+    /// The unit normal of the line of the side, away from `c`, and how far the
+    /// line stands from `c`.
+    pub(super) fn line(&self, c: P2) -> (P2, f64) {
+        let e = minus(self.b, self.a);
+        let len = e[0].hypot(e[1]).max(1e-12);
+        let n = [e[1] / len, -e[0] / len];
+        let d = dot(n, minus(self.a, c));
+        if d < 0.0 { ([-n[0], -n[1]], -d) } else { (n, d) }
     }
 
-    /// How far the side, as the mesh has it, stands inside the circle `r`
-    /// about `c`. A short rest of a side beside a pocket has no sure line, so
-    /// it is not read on its full chord.
-    pub(super) fn sag(&self, c: P2, r: f64) -> f64 {
-        r - seg_dist(c, self.ends[0], self.ends[1])
+    /// Whether the side is long enough to have a sure line.
+    pub(super) fn is_whole(&self, c: P2) -> bool {
+        let (e, d) = (minus(self.b, self.a), self.line(c).1);
+        e[0].hypot(e[1]) >= WHOLE * 2.0 * (self.r * self.r - d * d).max(0.0).sqrt()
+    }
+
+    /// How far the side stands inside the circle of its own corners. A rest of a
+    /// side is read where the mesh has it.
+    pub(super) fn sag(&self, c: P2) -> f64 {
+        self.r - if self.is_whole(c) { self.line(c).1 } else { seg_dist(c, self.a, self.b) }
     }
 }
 
-/// The steep cone facets of `walls` that stand round the axis `xy` between
-/// the radii `over` and `reach`: a hole with draft. Empty where they cover no
-/// part of a circle, as the facets of a cross bore.
-pub(super) fn drafts<'a>(walls: &[&'a Triangle], xy: P2, over: f64, reach: f64) -> Vec<&'a Triangle> {
-    let on: Vec<(&Triangle, Side)> = walls
-        .iter()
-        .filter(|f| flat(f, xy).is_none())
-        .filter_map(|f| {
-            let p = [[f.a.x, f.a.y], [f.b.x, f.b.y], [f.c.x, f.c.y]].map(|p| minus(p, xy));
-            let r = p.map(|p| p[0].hypot(p[1]));
-            if r.iter().any(|r| *r <= over || *r > reach) {
-                return None;
+/// One band of a cone about an axis: its narrow end and its wide end.
+struct Band {
+    edge_z: f64,
+    tip_z: f64,
+    r: f64,
+    wide: f64,
+    of: Vec<usize>,
+}
+
+/// Join the bands of each straight cone about `c`: the sides of its narrow end
+/// stay, over the height of the whole cone, and those of the bands before it go.
+/// The wide edge of a cone goes too: it is the narrow one of no hole.
+fn join_cones(on: &mut Vec<Side>, c: P2) {
+    let far = |p: P2| (p[0] - c[0]).hypot(p[1] - c[1]);
+    on.retain(|s| s.lean.is_none_or(|l| far(l.tip) >= s.r - FIT_TOL));
+    let mut bands: Vec<Band> = Vec::new();
+    for (k, s) in on.iter().enumerate() {
+        let Some(l) = s.lean.filter(|l| far(l.tip) > s.r + FIT_TOL) else { continue };
+        let wide = far(l.tip);
+        let same = |b: &&mut Band| (b.edge_z - l.edge_z).abs() <= SAME_Z && (b.tip_z - l.tip_z).abs() <= SAME_Z && (b.r - s.r).abs() <= FIT_TOL;
+        if let Some(b) = bands.iter_mut().find(same) {
+            b.wide = b.wide.max(wide);
+            b.of.push(k);
+        } else {
+            bands.push(Band { edge_z: l.edge_z, tip_z: l.tip_z, r: s.r, wide, of: vec![k] });
+        }
+    }
+    // The narrow end of each cone is first.
+    let way = |b: &Band| (b.tip_z - b.edge_z).signum();
+    bands.sort_by(|a, b| (a.edge_z * way(a)).total_cmp(&(b.edge_z * way(b))));
+    let mut gone = vec![false; on.len()];
+    let mut taken = vec![false; bands.len()];
+    for i in 0..bands.len() {
+        if taken[i] {
+            continue;
+        }
+        let (z0, r0) = (bands[i].edge_z, bands[i].r);
+        let (mut end, mut wide) = (bands[i].tip_z, bands[i].wide);
+        let mut joints: Vec<[f64; 2]> = Vec::new();
+        loop {
+            let next = (0..bands.len()).find(|&j| {
+                let b = &bands[j];
+                let straight = |q: &[f64; 2]| (r0 + (b.wide - r0) * (q[0] - z0) / (b.tip_z - z0) - q[1]).abs() <= FIT_TOL;
+                !taken[j] && j != i && way(b) == way(&bands[i]) && (b.edge_z - end).abs() <= SAME_Z && (b.r - wide).abs() <= FIT_TOL
+                    && joints.iter().chain([&[end, wide]]).all(straight)
+            });
+            let Some(j) = next else { break };
+            taken[j] = true;
+            joints.push([end, wide]);
+            (end, wide) = (bands[j].tip_z, bands[j].wide);
+            for &k in &bands[j].of {
+                gone[k] = true;
             }
-            // The longest edge in plan goes round the axis, or the facet is no side.
-            let edges = [(0, 1), (1, 2), (2, 0)].map(|(i, j)| Side { a: p[i], b: p[j], z: [f.a.z, f.b.z], ends: [p[i], p[j]] });
-            let len = |s: &Side| (s.a[0] - s.b[0]).hypot(s.a[1] - s.b[1]);
-            let s = edges.into_iter().reduce(|a, b| if len(&a) >= len(&b) { a } else { b })?;
-            is_chord(&s).then_some((*f, s))
-        })
-        .collect();
-    let sides: Vec<&Side> = on.iter().map(|s| &s.1).collect();
-    if on.len() < 3 || cover(&sides, [0.0, 0.0]) < LEAST_COVER { Vec::new() } else { on.into_iter().map(|s| s.0).collect() }
+        }
+        for &k in &bands[i].of {
+            on[k].z = [z0.min(end), z0.max(end)];
+        }
+    }
+    let mut keep = gone.iter().map(|g| !g);
+    on.retain(|_| keep.next().unwrap_or(true));
 }
 
-/// Each cylinder that the vertical facets of `walls` draw about the axis
-/// `xy`, or within [`AXIS_OFF`] of it. `reach` is the widest radius of use.
+/// Each round wall that the facets of `walls` draw about the axis `xy`, or
+/// within [`AXIS_OFF`] of it. `reach` is the widest radius of use.
 pub(super) fn rings<'a>(walls: impl Iterator<Item = &'a Triangle>, xy: P2, reach: f64) -> Vec<Ring> {
     let near = walls.filter_map(|f| flat(f, xy)).filter(|f| f.p.iter().any(|p| p[0].hypot(p[1]) <= reach + WALL_SAG + AXIS_OFF));
     let all: Vec<Side> = sides(near.collect()).into_iter().filter(is_chord).collect();
@@ -346,26 +440,27 @@ pub(super) fn rings<'a>(walls: impl Iterator<Item = &'a Triangle>, xy: P2, reach
     let mut out = Vec::new();
     for (k, &c) in axes.iter().enumerate() {
         // A side with an axis of its own is not read about a different one.
-        let mut on: Vec<(f64, &Side)> = all
+        let far = |p: P2| (p[0] - c[0]).hypot(p[1] - c[1]);
+        let mut on: Vec<Side> = all
             .iter()
             .zip(&group)
             .filter(|(_, g)| read[**g].is_none_or(|a| a == k))
-            .map(|(s, _)| (minus(s.a, c), minus(s.b, c), s))
-            .map(|(a, b, s)| (a[0].hypot(a[1]).max(b[0].hypot(b[1])), s))
+            .map(|(s, _)| Side { r: far(s.a).max(far(s.b)), ..*s })
             .collect();
-        on.sort_by(|a, b| b.0.total_cmp(&a.0));
+        join_cones(&mut on, c);
+        on.sort_by(|a, b| b.r.total_cmp(&a.r));
         let mut from = 0;
         while from < on.len() {
-            let to = from + on[from..].iter().take_while(|s| on[from].0 - s.0 <= WALL_TOL).count();
-            let members: Vec<&Side> = on[from..to].iter().map(|s| s.1).collect();
+            let to = from + on[from..].iter().take_while(|s| on[from].r - s.r <= WALL_TOL).count();
+            let members: Vec<&Side> = on[from..to].iter().collect();
             let covered = if members.len() < 3 { 0 } else { cover(&members, c) };
             if covered < LEAST_COVER {
-                from += 1; // no cylinder has this one as its widest side
+                from += 1; // no round wall has this one as its widest side
                 continue;
             }
-            let r = median(on[from..to].iter().map(|s| s.0).collect());
+            let r = median(on[from..to].iter().map(|s| s.r).collect());
             let back = |p: P2| [p[0] + xy[0], p[1] + xy[1]];
-            let chords = members.iter().map(|s| chord(s, c, r)).map(|s| Side { a: back(s.a), b: back(s.b), z: s.z, ends: s.ends.map(back) }).collect();
+            let chords = on[from..to].iter().map(|s| Side { a: back(s.a), b: back(s.b), ..*s }).collect();
             out.push(Ring { c: back(c), r, cover: covered, chords });
             from = to;
         }

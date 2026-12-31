@@ -5358,7 +5358,7 @@ fn run_job_arms(job: GenJob) -> Result<(Toolpath, Vec<Warning>), GenError> {
             });
             // #10189: the core excuses the wall of the tapped hole, not a smaller hole on its axis.
             let judged: [&[Triangle]; 3] = [if depth_law == DepthLaw::Contain { &material.facets } else { &[] }, if parts_holed { &keep_parts } else { &[] }, &neighbour_parts];
-            super::tap_core::keep_past_own_wall(&mut warns, &tool, &params, &path, &[&material.facets, &keep_parts, &neighbour_parts], &judged, |facets| {
+            super::tap_core::keep_past_own_wall(&mut warns, &tool, &params, &path, &[judged[0], &keep_parts, &neighbour_parts], &judged, |facets| {
                 let mut w = Vec::new();
                 contain_into(&mut w, &path, facets, &cutter, DepthLaw::Keep, stl.max(0.0), material.excess, material.file_tolerance, &params, &[]);
                 w

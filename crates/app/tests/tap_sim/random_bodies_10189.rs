@@ -60,7 +60,9 @@ fn draw(seed: u64) -> Job {
             };
             // A coarse side of a small hole is in the core of the tap, and a
             // different law holds it: the coarse meshes are for the own hole.
-            let sides = [24, 32, 48, 96, 16, 18][g.pick(if r >= own && off == 0.0 { 6 } else { 4 })];
+            // 16 or 18 sides beside a finer plate on one circle are not proven, so
+            // they stand alone (the limit of the decision file).
+            let sides = [24, 32, 48, 96, 16, 18][g.pick(if count == 1 && r >= own && off == 0.0 { 6 } else { 4 })];
             let sides = if off != 0.0 { sides.max(48) } else { sides };
             Plate { hi: z[0], lo: z[1], r, sides, split: 1 + g.pick(4), turn: g.within(0.0, 20.0), off }
         })
