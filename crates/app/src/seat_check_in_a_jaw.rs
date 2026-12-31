@@ -17,10 +17,10 @@
 //!   vise has the same rule as an upright one.
 //! - **An imported shape has no sizes** (#9966). In a setup with one vise whose shape is that of
 //!   its sizes, and with soft jaws that have theirs and are drawn against its jaws ([`one_vise`]),
-//!   a block or a pair with an imported shape is read by the box round its real shape. A hold by its old sizes goes away
-//!   only where that box is clear of each other fixture, and no two fixtures of the setup stand
-//!   in each other (`by_a_box`). Where nothing is held and the box is in a jaw, the post says
-//!   that nothing checked the two ([`may_be_in`]).
+//!   a block or a pair with an imported shape is read by the box round its real shape. A hold by
+//!   its old sizes goes away only where that box is clear of each other fixture, and no two
+//!   fixtures of the setup stand in each other (`by_a_box`). Where nothing is held and the box is
+//!   in a jaw, the post says that nothing checked the two ([`may_be_in`]).
 //! - **In each other setup only the sizes are read**, also under an imported shape: a second
 //!   vise or a mod vise, an imported vise or soft jaw, a soft jaw that is drawn short of its jaw or
 //!   into it, a shape that cannot be read. The drawing does not say there where a soft jaw stands
