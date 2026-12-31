@@ -147,7 +147,7 @@ fn a_steep_cone_of_a_twentieth_does_not_take_the_wall_down_to_the_smaller_hole()
 fn a_cross_bore_with_a_corner_on_the_declared_radius_is_not_the_wall() {
     // The corner at 4.0 is of the cross bore. The 6.8 mm wall is the hole.
     let cross = Triangle::new(Point3::new(3.4, 0.0, 8.0), Point3::new(4.0, 0.0, 8.0), Point3::new(4.0, 0.0, 9.0));
-    let whole: Vec<_> = ring(3.4, 96, 0.0, 20.0).into_iter().chain([cross.clone()]).collect();
+    let whole: Vec<_> = ring(3.4, 96, 0.0, 20.0).into_iter().chain([cross]).collect();
     assert_eq!(inside(hole(4.0, 0.0), &whole), 0);
     // And it does not take the wall down to a smaller hole.
     let low = Triangle::new(Point3::new(3.35, 0.0, 8.0), Point3::new(4.0, 0.0, 8.0), Point3::new(4.0, 0.0, 9.0));
