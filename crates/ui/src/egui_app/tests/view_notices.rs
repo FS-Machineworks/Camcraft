@@ -204,9 +204,8 @@ fn an_ordinary_status_waits_behind_a_running_import_and_a_refusal_does_not() {
     assert!(!shows(&h, "saved part.camproj"), "the progress row speaks while the import runs");
     *h.state_mut().state.status = "cannot add an operation: no tool".to_owned();
     h.run_steps(2);
-    let texts: Vec<String> = painted(&h).into_iter().map(|(t, _)| t).collect();
-    let status = &h.state().state.status;
-    assert!(shows(&h, "cannot add an operation: no tool"), "a refusal shows during an import: status {status:?}; painted {texts:?}");
+    let st = &h.state().state;
+    assert!(shows(&h, "cannot add an operation: no tool"), "a refusal shows during an import. status={:?} serial={} alert={} import={} painted={:?}", *st.status, st.status.serial(), crate::egui_app::status_alert::is_alert(st), st.import_in_progress(), painted(&h).iter().map(|(t, _)| t.clone()).collect::<Vec<_>>());
 }
 
 #[test]
