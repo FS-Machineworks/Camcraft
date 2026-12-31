@@ -405,7 +405,7 @@ issues = [10280, 10284, 10291, 10292, 10312, 10313, 10322, 10332, 10348]
 [[area.milestone]]
 id = "cut-0-36-0-t44"
 name = "Train 36-44 (safety): Added after the plan [simulation, multi-axis]"
-issues = [10360, 10361]
+issues = [10360, 10361, 10366]
 
 # ---------------------------------------------------------------- 3
 [[area]]
