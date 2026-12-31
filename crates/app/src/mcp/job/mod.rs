@@ -278,6 +278,11 @@ pub(super) fn verify(env: &mut Env, a: &Map<String, Value>) -> Result<Value, Str
                             f["message"] = json!(format!("{msg}{extra}"));
                         }
                     }
+                    // #10189: a tap in a smaller hole has the ways round here too.
+                    let way = model::operation_of(env.session.world(), &e).map_or("", |op| operation::way_round(env.session.world(), w, &op));
+                    if let (false, Some(msg)) = (way.is_empty(), f.get("message").and_then(Value::as_str)) {
+                        f["message"] = json!(format!("{msg}{way}"));
+                    }
                     f
                 }),
         );

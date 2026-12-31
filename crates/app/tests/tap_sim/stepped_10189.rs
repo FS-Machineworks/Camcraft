@@ -171,7 +171,7 @@ fn a_record_at_the_nominal_radius_does_not_take_the_smaller_hole_as_its_wall() {
 }
 
 #[test]
-fn a_part_with_a_smaller_lower_hole_added_after_the_tap_is_refused_at_the_post() {
+fn the_check_of_moved_parts_names_a_smaller_lower_hole_added_after_the_tap() {
     let why = part_added_later(stepped(8.0, 7.0, -2.0)).expect("the live check refuses");
     assert!(why.contains("Op1 now cuts part 'block'") && why.contains("cuts past the finish surface"), "{why}");
     assert_eq!(part_added_later(stepped(8.0, 8.0, -2.0)), None, "one 8.0 mm hole is the tap's own wall");

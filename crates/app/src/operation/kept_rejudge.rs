@@ -75,7 +75,9 @@ fn part_problem(world: &World, name: &str, op: &Operation, path: &Toolpath, know
             return Some(format!("{name}: {e}"));
         }
     }
-    if job.keep_parts.is_empty() && job.neighbour_parts.is_empty() {
+    // #10189: a tap's own source is judged again too (at the end of this function).
+    let alone = job.keep_parts.is_empty() && job.neighbour_parts.is_empty();
+    if alone && !super::tap_core::has_own_wall(&job.tool, &job.params) {
         return None;
     }
     let parts = keep_law::kept_parts_named(world, op.setup.as_deref(), &op.params, &op.src, job.part_solid);
@@ -141,13 +143,6 @@ fn part_problem(world: &World, name: &str, op: &Operation, path: &Toolpath, know
                     let g = core.geom();
                     judge(&verify::Cutter::of(core).with_body(&g, &crate::tool_body::stack(&g, job.body.as_ref()).with_neck(holder.neck.clone())), &[])
                 });
-                // #10189: as at generation, a smaller hole on the axis is not the tap's own wall.
-                let source = job.frame.as_ref().map_or_else(|| job.material.facets.to_vec(), |f| f.local_facets(&job.material.facets));
-                super::tap_core::keep_past_own_wall(&mut warns, &job.tool, &job.params, judged, &[&source, &facets], &[&facets], |inside| {
-                    let mut w = Vec::new();
-                    contain_into(&mut w, judged, inside, &cutter, DepthLaw::Keep, stl, excess, job.material.file_tolerance, &job.params, &[]);
-                    w
-                });
                 warns.iter().find(|w| w.blocks_post()).map(|w| {
                     if local.is_none() {
                         w.to_string()
@@ -173,7 +168,8 @@ fn part_problem(world: &World, name: &str, op: &Operation, path: &Toolpath, know
             });
         }
     }
-    None
+    // #10189: the tap's own wall is read from all the bodies, as at generation.
+    super::tap_core::own_wall_problem(world, (name, op), &job, judged, &cutter, local.is_none())
 }
 
 /// Which of generation's part laws a kept part answers to (#1691).
