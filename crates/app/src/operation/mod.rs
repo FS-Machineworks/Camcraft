@@ -306,6 +306,8 @@ pub(crate) use contour_chain_rows::{reconcile_chain_rows, side_edit_sane, side_p
 mod chamfer_edge_z;
 mod chamfer_sketch;
 pub(crate) use chamfer_sketch::is_sketch_chamfer;
+mod dxf_hatch;
+pub(crate) use dxf_hatch::unsure_chain;
 mod dxf_outline;
 mod dxf_way_out;
 pub(crate) use dxf_outline::unsure_role;
